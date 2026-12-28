@@ -381,7 +381,7 @@ pub struct Opt<'a> {
 impl Opt<'_> {
     fn to_c(self) -> sys::Opt {
         sys::Opt {
-            unit: self.unit.map_or(ptr::null(), CStr::as_ptr),
+            unit: optional(self.unit),
             decimals: self.decimals,
             ink: self.ink as u8,
             motion: self.motion as u8,
@@ -790,6 +790,10 @@ macro_rules! control {
     };
 }
 
+fn optional(text: Option<&CStr>) -> *const c_char {
+    text.map_or(ptr::null(), CStr::as_ptr)
+}
+
 fn pointers(names: &[&CStr]) -> ([*const c_char; MAX_NAMES], c_int) {
     let mut out = [ptr::null(); MAX_NAMES];
     for (slot, name) in out.iter_mut().zip(names) {
@@ -885,7 +889,7 @@ impl<'f> Frame<'f> {
 
     /// An icon as large as fits, with an optional name.
     pub fn icon(&mut self, icon: &CStr, label: Option<&CStr>, opt: Opt<'_>) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         // SAFETY: as for `label`.
         unsafe { sys::bi_icon(self.raw, icon.as_ptr(), label, &opt.to_c()) }
     }
@@ -915,7 +919,7 @@ impl<'f> Frame<'f> {
 
     /// A picture, dithered for the panel. The pixels stay borrowed for as long as the screen exists.
     pub fn image(&mut self, label: Option<&CStr>, picture: Picture<'f>, opt: Opt<'_>) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         // SAFETY: the core copies the description, and the pixels are borrowed for as long as the
         // `Ui` that will read them.
         unsafe { sys::bi_image(self.raw, label, &picture.raw, &opt.to_c()) }
@@ -923,7 +927,7 @@ impl<'f> Frame<'f> {
 
     /// An artificial horizon, in degrees. Nose up and right wing down are positive.
     pub fn horizon(&mut self, label: Option<&CStr>, pitch: i32, roll: i32, opt: Opt<'_>) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         // SAFETY: as for `label`.
         unsafe { sys::bi_horizon(self.raw, label, pitch, roll, &opt.to_c()) }
     }
@@ -955,7 +959,7 @@ impl<'f> Frame<'f> {
         newest: u16,
         opt: Opt<'_>,
     ) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         let rows = data.len().checked_div(across.into()).unwrap_or(0);
         // SAFETY: `Cell<u8>` has the layout of `u8`, `data` holds at least `across * rows` of them for as
         // long as the `Ui` that reads them, and cells cannot be written from another thread meanwhile.
@@ -974,7 +978,7 @@ impl<'f> Frame<'f> {
 
     /// Where something has been, from oldest to newest. Older parts fade.
     pub fn trail(&mut self, label: Option<&CStr>, path: &[Blip], opt: Opt<'_>) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         // SAFETY: as for `label`.
         unsafe {
             sys::bi_trail(
@@ -1027,7 +1031,7 @@ impl<'f> Frame<'f> {
 
     /// A drawing at the largest whole size that fits. Frames wrap.
     pub fn art(&mut self, label: Option<&CStr>, art: Drawing<'f>, frame: i32, opt: Opt<'_>) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         // SAFETY: the core copies the description, and the bits are borrowed for as long as the `Ui` that
         // will read them.
         unsafe { sys::bi_art(self.raw, label, &art.raw, frame, &opt.to_c()) }
@@ -1036,15 +1040,15 @@ impl<'f> Frame<'f> {
     /// A QR code for up to 134 bytes of text. It is always dark on light. Returns false if the text is too
     /// long or the cell too small.
     pub fn qr(&mut self, label: Option<&CStr>, text: &CStr, opt: Opt<'_>) -> bool {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         // SAFETY: as for `label`.
         unsafe { sys::bi_qr(self.raw, label, text.as_ptr(), &opt.to_c()) }
     }
 
     /// What is being edited: `big` in a solid block, with a name and a note beside it.
     pub fn plate(&mut self, label: Option<&CStr>, big: &CStr, note: Option<&CStr>, opt: Opt<'_>) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
-        let note = note.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
+        let note = optional(note);
         // SAFETY: as for `label`.
         unsafe { sys::bi_plate(self.raw, label, big.as_ptr(), note, &opt.to_c()) }
     }
@@ -1059,7 +1063,7 @@ impl<'f> Frame<'f> {
         at: Option<u8>,
         opt: Opt<'_>,
     ) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         let (list, named) = pointers(names);
         let (list, n) = match named {
             0 => (ptr::null(), values.len().min(MAX_NAMES) as c_int),
@@ -1083,7 +1087,7 @@ impl<'f> Frame<'f> {
 
     /// A curve on a dotted grid with a fixed range, such as a filter or a heating plan.
     pub fn curve(&mut self, label: Option<&CStr>, data: &[i32], lo: i32, hi: i32, opt: Opt<'_>) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         let n = data.len() as c_int;
         // SAFETY: as for `label`.
         unsafe { sys::bi_curve(self.raw, label, data.as_ptr(), n, lo, hi, &opt.to_c()) }
@@ -1091,7 +1095,7 @@ impl<'f> Frame<'f> {
 
     /// A needle meter.
     pub fn vu(&mut self, label: Option<&CStr>, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         // SAFETY: as for `label`.
         unsafe { sys::bi_vu(self.raw, label, value, lo, hi, &opt.to_c()) }
     }
@@ -1104,7 +1108,7 @@ impl<'f> Frame<'f> {
         solid: core::ops::Range<u16>,
         opt: Opt<'_>,
     ) {
-        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let label = optional(label);
         // SAFETY: as for `label`.
         unsafe {
             sys::bi_wave(
