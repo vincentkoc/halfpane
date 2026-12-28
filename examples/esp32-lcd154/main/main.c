@@ -42,7 +42,9 @@ typedef struct {
 } key;
 
 static const page pages[] = {
-    {BOARD, 2, bi_theme_dark},        {DEMO_WEATHER, 2, bi_theme_dark},  {DEMO_GROOVE, 2, bi_theme_dark},
+    {BOARD, 2, bi_theme_dark},        {DEMO_FLIGHT, 2, bi_theme_dark},   {DEMO_PHOTO, 2, bi_theme_dark},
+    {DEMO_HEALTH, 2, bi_theme_dark},  {DEMO_MONEY, 2, bi_theme_light},   {DEMO_TRIP, 2, bi_theme_dark},
+    {DEMO_WEATHER, 2, bi_theme_dark},  {DEMO_GROOVE, 2, bi_theme_dark},
     {DEMO_LANGUAGE, 2, bi_theme_dark}, {DEMO_ROOM, 2, bi_theme_light},   {DEMO_RADAR, 2, bi_theme_amber},
     {DEMO_POWER, 2, bi_theme_dark},   {DEMO_ICONS, 2, bi_theme_light},   {DEMO_CONSOLE, 1, bi_theme_dark},
     {DEMO_PLAYER, 2, bi_theme_dark},  {DEMO_SERVER, 2, bi_theme_dark},   {DEMO_WATCH, 2, bi_theme_dark},
