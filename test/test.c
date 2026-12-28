@@ -1,4 +1,6 @@
 #include "../src/bistable.c"
+#include "../src/bistable_icons.c"
+#include "cjk.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +57,8 @@ static void dev_flush(void *user, const bi_rect *r, const uint8_t *px, size_t le
         case BI_FMT_1V: v = px[y / 8 * stride + x] >> (y & 7) & 1; break;
         case BI_FMT_1H:
         case BI_FMT_BWR: v = px[y * stride + x / 8] >> (7 - (x & 7)) & 1; break;
+        case BI_FMT_4I: v = px[y * stride + x / 2] >> (4 - 4 * (x & 1)) & 15; break;
+        case BI_FMT_2I:
         case BI_FMT_2H: v = px[y * stride + x / 4] >> (6 - 2 * (x & 3)) & 3; break;
         case BI_FMT_565: v = px[y * stride + 2 * x] ^ px[y * stride + 2 * x + 1]; break;
         default: v = px[y * stride + x]; break;
@@ -93,6 +97,7 @@ static rig *make(bi_panel p, size_t strip) {
   r->dev.panel.user = &r->dev;
   r->dev.thin = strip != 0;
   CHECK(bi_init(&r->ui, &r->dev.panel, r->mem, sizeof r->mem, r->strip, strip ? strip : sizeof r->strip), "init");
+  CHECK(bi_font(&r->ui, bi_icons, sizeof bi_icons) && bi_font(&r->ui, test_cjk, sizeof test_cjk), "font");
   return r;
 }
 
@@ -100,6 +105,7 @@ typedef struct {
   uint32_t shape;
   int32_t v[8];
   bool on;
+  uint32_t bits;
   int32_t hist[40];
   bi_blip blips[4];
   bi_event events[5];
@@ -109,7 +115,10 @@ static const char *const names3[] = {"A", "B", "C"};
 static const char *const modes[] = {"AUTO", "HEAT", "COOL", "OFF"};
 static const char *const lanes[] = {"KCK", "SNR", "HAT"};
 
-enum { WIDGETS = 17 };
+enum { WIDGETS = 20, CONTROLS_FROM = 9, CONTROLS_TO = 17, CJK = 128 };
+
+static const char *const cjk_names[] = {"客厅温度", "风扇", BI_ICON_FAN "湿度"};
+static const char *const badges[] = {"09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_2 "52"};
 
 static int widget_at(bi_ui *ui, int kind, model *m, int flavor) {
   bi_opt o;
@@ -125,6 +134,22 @@ static int widget_at(bi_ui *ui, int kind, model *m, int flavor) {
     o.peak = m->v[1];
   }
   o.ink = (uint8_t)(flavor >> 4 & 7);
+  if (flavor & CJK) switch (kind) {
+      case 0: bi_label(ui, "今天多云转晴，湿度 48%。风扇 ON\n目标温度", &o); return 0;
+      case 1: bi_title(ui, "客厅 A", &o); return 0;
+      case 2: bi_value(ui, "温度", m->v[0], &o); return 0;
+      case 3: bi_meter(ui, BI_ICON_WATER "湿度", m->v[1], 0, 1000, &o); return 0;
+      case 9: return bi_press(ui, "制热模式", &o);
+      case 10: return bi_switch(ui, "风扇", &m->on, &o);
+      case 11: return bi_select(ui, "模式", cjk_names, 3, &m->v[3], &o);
+      case 13: return bi_fader(ui, "目标", &m->v[5], 0, 1000, &o);
+      case 14: return bi_knob(ui, "温度", &m->v[6], -500, 500, &o);
+      case 15: return bi_stepper(ui, "目标", &m->v[7], 0, 1000, &o);
+      case 17: return bi_steps(ui, "电池", &m->bits, 16, (int)(m->v[2] & 15), &o);
+      case 18: bi_icon(ui, BI_ICON_SUN, "今天", &o); return 0;
+      case 19: bi_status(ui, "客厅", badges, 3, &o); return 0;
+      default: break;
+    }
   switch (kind) {
     case 0: bi_label(ui, "The quick brown fox jumps over it", &o); return 0;
     case 1: bi_title(ui, "Bistable", &o); return 0;
@@ -142,6 +167,9 @@ static int widget_at(bi_ui *ui, int kind, model *m, int flavor) {
     case 13: return bi_fader(ui, "MIX", &m->v[5], 0, 1000, &o);
     case 14: return bi_knob(ui, "PAN", &m->v[6], -500, 500, &o);
     case 15: return bi_stepper(ui, "STEP", &m->v[7], 0, 1000, &o);
+    case 17: return bi_steps(ui, "KCK", &m->bits, 16, (int)(m->v[2] & 15), &o);
+    case 18: bi_icon(ui, BI_ICON_SUN, "SUNNY", &o); return 0;
+    case 19: bi_status(ui, "KITCHEN", badges, 3, &o); return 0;
     default: return bi_xy(ui, "PAD", &m->v[5], &m->v[7], 0, 1000, &o);
   }
 }
@@ -168,7 +196,7 @@ static void scene(bi_ui *ui, model *m, uint32_t *h, int depth) {
       bi_group(ui, "GROUP");
       n = 1;
       break;
-    default: widget_at(ui, (int)(mix(h) % WIDGETS), m, (int)(mix(h) & 127)); return;
+    default: widget_at(ui, (int)(mix(h) % WIDGETS), m, (int)(mix(h) & 255)); return;
   }
   for (int i = 0; i < n; i++) scene(ui, m, h, depth + 1);
   bi_done(ui);
@@ -187,6 +215,7 @@ static void randomize(model *m) {
   m->v[4] = pick(0, 3);
   m->v[6] = pick(-500, 500);
   m->on = rnd() & 1;
+  m->bits = rnd();
   for (int i = 0; i < 40; i++) m->hist[i] = pick(-300, 300);
   for (int i = 0; i < 4; i++) {
     m->blips[i].x = (int8_t)pick(-100, 100);
@@ -203,10 +232,11 @@ static void randomize(model *m) {
 }
 
 static bi_panel random_panel(void) {
-  static const uint8_t formats[] = {BI_FMT_1H, BI_FMT_1V, BI_FMT_2H, BI_FMT_BWR, BI_FMT_565, BI_FMT_IDX8};
-  bi_panel p = make_panel(pick(16, MAX_W), pick(16, MAX_H), formats[pick(0, 5)], pick(0, 1));
+  static const uint8_t formats[] = {BI_FMT_1H, BI_FMT_1V, BI_FMT_2H, BI_FMT_BWR, BI_FMT_565, BI_FMT_IDX8, BI_FMT_2I, BI_FMT_4I};
+  bi_panel p = make_panel(pick(16, MAX_W), pick(16, MAX_H), formats[pick(0, 7)], pick(0, 1));
   p.zoom = (uint8_t)pick(1, 3);
   p.align = pick(0, 1) ? 8 : 1;
+  p.palette = p.format == BI_FMT_2I ? bi_colors_bwry : p.format == BI_FMT_4I ? bi_colors_e6 : NULL;
   if (p.format == BI_FMT_1V) p.h = (int16_t)(p.h / 8 * 8);
   return p;
 }
@@ -225,9 +255,16 @@ static void check_text(const bi_ui *ui) {
     bi_rect r = ui->items[i].r;
     for (int k = ui->items[i].cmd; k < last; k++) {
       if (c[k].op != OP_TEXT) continue;
-      int adv = c[k].a ? TW * c[k].a : 4, gap = c[k].a ? c[k].a : 1, high = c[k].a ? TH * c[k].a : 5;
-      CHECK(c[k].x >= r.x && c[k].y >= r.y && c[k].x + c[k].len * adv - gap <= r.x + r.w && c[k].y + high <= r.y + r.h,
-            "text outside its cell %d,%d %dx%d: text %d,%d size %d len %d", r.x, r.y, r.w, r.h, c[k].x, c[k].y, c[k].a, c[k].len);
+      int size = imax(c[k].a, 1), high = c[k].a ? TH * c[k].a : 5, wide = -size;
+      for (int n = 0; n < c[k].len; n++) {
+        bool two = ui->arena[c[k].data + n] & 0x80;
+        n += two;
+        CHECK(n < c[k].len, "half a character was stored");
+        wide += c[k].a ? (two ? WIDE : TW) * size : 4;
+      }
+      CHECK(c[k].x >= r.x && c[k].y >= r.y && c[k].x + wide <= r.x + r.w && c[k].y + high <= r.y + r.h,
+            "text outside its cell %d,%d %dx%d: text %d,%d size %d wide %d", r.x, r.y, r.w, r.h, c[k].x, c[k].y,
+            c[k].a, wide);
     }
   }
 }
@@ -329,7 +366,8 @@ static void test_detail(void) {
   rig *r = make(make_panel(320, 320, BI_FMT_IDX8, 0), 0);
   r->dev.panel.flush = NULL;
   for (int kind = 0; kind < WIDGETS; kind++)
-    for (int flavor = 0; flavor < 8; flavor++) {
+    for (int flavor = 0; flavor < 8 + 2; flavor++) {
+      int look = flavor < 8 ? flavor : CJK | (flavor & 1);
       model m;
       rng_state = 77;
       randomize(&m);
@@ -337,7 +375,7 @@ static void test_detail(void) {
       int most = 0;
       for (int w = 1; w <= W; w++)
         for (int h = 1; h <= H; h++) {
-          int now = parts_at(r, kind, &m, w, h, flavor);
+          int now = parts_at(r, kind, &m, w, h, look);
           seen[w][h] = (uint8_t)now;
           most |= now;
           if (w > 1)
@@ -372,7 +410,7 @@ static int tap_button(rig *r, int kind, model *m, uint32_t *now, uint32_t hold) 
 }
 
 static void test_one_button(void) {
-  for (int kind = 9; kind < WIDGETS; kind++) {
+  for (int kind = CONTROLS_FROM; kind <= CONTROLS_TO; kind++) {
     rig *r = make(bi_panel_epd_250x122(), 0);
     r->dev.panel.busy = NULL;
     model m;
@@ -500,6 +538,89 @@ static void test_limits(void) {
   CHECK(scale_from(100, 100, INT32_MIN, INT32_MAX, 1) == INT32_MAX, "wide range back");
 }
 
+static void test_fonts(void) {
+  rig *r = make(bi_panel_web(160, 60, 1), 0);
+  bi_ui *ui = &r->ui;
+  const char *s = "A" BI_ICON_WIFI_OFF "温\xC2\xB0" "\xF0\x9F\x98\x80" "龘";
+  int first = next_glyph(ui, &s), icon = next_glyph(ui, &s), cjk = next_glyph(ui, &s);
+  CHECK(first == 'A' - 32 && icon == GLYPHS && cjk >= GLYPHS + 48, "glyphs %d %d %d", first, icon, cjk);
+  CHECK(next_glyph(ui, &s) == 95 && next_glyph(ui, &s) == '?' - 32 && next_glyph(ui, &s) == '?' - 32, "fallback");
+  CHECK(next_glyph(ui, &s) == -1, "end");
+  static const char *const broken[] = {"\xE6", "\xE6\xB8", "\xFF\xFF", "\x80", "A\xC2"};
+  for (int i = 0; i < 5; i++) {
+    const char *b = broken[i];
+    for (int n = 0; n < 4 && next_glyph(ui, &b) >= 0; n++) {}
+    CHECK(!*b, "ran past the end of broken text %d", i);
+  }
+  CHECK(!bi_font(ui, test_cjk, sizeof test_cjk - 1), "cut-off font accepted");
+  CHECK(!bi_font(ui, (const uint8_t *)"XX\1\0\0\0", 6), "wrong header accepted");
+  CHECK(bi_font(ui, test_cjk, sizeof test_cjk) && bi_font(ui, test_cjk, sizeof test_cjk), "four fonts");
+  CHECK(!bi_font(ui, test_cjk, sizeof test_cjk), "a fifth font accepted");
+  bi_begin(ui, 0);
+  bi_label(ui, "今天多云转晴，温度今天多云转晴，温度今天多云转晴，", NULL);
+  CHECK(bi_end(ui) == BI_DREW, "draw");
+  const bi_cmd *c = (const bi_cmd *)(const void *)ui->arena;
+  const char *comma = "，";
+  int mark = next_glyph(ui, &comma), lines = 0;
+  for (int i = 0; i < ui->cmd_n; i++) {
+    if (c[i].op != OP_TEXT) continue;
+    const uint8_t *code = ui->arena + c[i].data;
+    lines++;
+    CHECK(((code[0] & 0x7F) << 8 | code[1]) != mark, "a line starts with a comma");
+  }
+  CHECK(lines == 2, "%d lines", lines);
+  free(r);
+}
+
+static void test_colors(void) {
+  bi_panel panels[2] = {bi_panel_epd_bwry_250x122(), bi_panel_epd_e6_800x480()};
+  panels[1].w = 320;
+  panels[1].h = 160;
+  for (int i = 0; i < 2; i++) {
+    rig *r = make(panels[i], 0);
+    r->dev.panel.busy = NULL;
+    model m;
+    rng_state = 5;
+    randomize(&m);
+    bi_opt red;
+    memset(&red, 0, sizeof red);
+    red.ink = BI_C;
+    int counts[16] = {0};
+    for (uint32_t t = 0; t < 3; t++) {
+      bi_begin(&r->ui, t);
+      bi_title(&r->ui, t ? "HOT!" : "HOT", &red);
+      CHECK(bi_end(&r->ui) == BI_DREW || t == 2, "draw %u", t);
+    }
+    CHECK(r->dev.fulls == 2 && r->dev.partials == 0, "%d full, %d partial", r->dev.fulls, r->dev.partials);
+    for (int y = 0; y < r->dev.panel.h; y++)
+      for (int x = 0; x < r->dev.panel.w; x++) counts[r->dev.screen[y][x] & 15]++;
+    CHECK(counts[1] > 0 && counts[3] > 0 && counts[1] + counts[3] == r->dev.panel.w * r->dev.panel.h,
+          "only white and red expected");
+    free(r);
+  }
+}
+
+static void test_steps(void) {
+  rig *r = make(bi_panel_tft_240x135(), 0);
+  model m;
+  memset(&m, 0, sizeof m);
+  single(r, 17, &m, 0);
+  bi_key(&r->ui, BI_KEY_NEXT);
+  bi_key(&r->ui, BI_KEY_OK);
+  single(r, 17, &m, 0);
+  bi_turn(&r->ui, 3);
+  single(r, 17, &m, 0);
+  bi_key(&r->ui, BI_KEY_OK);
+  CHECK(single(r, 17, &m, 0) == BI_COMMITTED && m.bits == 8, "steps %x", m.bits);
+  bi_key(&r->ui, BI_KEY_BACK);
+  single(r, 17, &m, 0);
+  CHECK(!r->ui.edit && m.bits == 8, "back leaves");
+  bi_touch(&r->ui, 234, 10, true);
+  bi_touch(&r->ui, 234, 10, false);
+  CHECK(single(r, 17, &m, 0) == BI_COMMITTED && m.bits == 0x8008, "tap gave %x", m.bits);
+  free(r);
+}
+
 static void test_paging(void) {
   rig *r = make(bi_panel_oled_128x64(), 0);
   int visited = 0;
@@ -617,6 +738,7 @@ int main(int argc, char **argv) {
   } tests[] = {{"strips", test_strips},       {"detail", test_detail},   {"button", test_one_button},
                {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
                {"limits", test_limits},       {"paging", test_paging},
+               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps},
                {"golden", test_golden},       {"parity", test_parity}};
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
     if (*only && strcmp(only, tests[i].name)) continue;

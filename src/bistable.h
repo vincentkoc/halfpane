@@ -14,6 +14,9 @@ extern "C" {
 #define BI_MAX_DEPTH 6
 #define BI_MAX_WEIGHTS 8
 #define BI_MAX_PAGERS 4
+#define BI_MAX_FONTS 4
+#define BI_DITHER 0x8000u
+#define BI_RGB(r, g, b) ((uint16_t)(((r) >> 3 << 11) | ((g) >> 2 << 5) | ((b) >> 3)))
 
 typedef struct {
   int16_t x, y, w, h;
@@ -27,10 +30,12 @@ enum {
   BI_FMT_2H,
   BI_FMT_BWR,
   BI_FMT_565,
-  BI_FMT_IDX8
+  BI_FMT_IDX8,
+  BI_FMT_2I,
+  BI_FMT_4I
 };
 
-enum { BI_PAPER_IS_1 = 1, BI_BISTABLE = 2, BI_OLD_PLANE = 4 };
+enum { BI_PAPER_IS_1 = 1, BI_BISTABLE = 2, BI_OLD_PLANE = 4, BI_FULL_ONLY = 8 };
 
 enum { BI_PLANE_NEW, BI_PLANE_OLD, BI_PLANE_RED };
 
@@ -137,6 +142,8 @@ typedef struct {
   uint32_t strip_len;
   uint32_t bytes;
   uint16_t item_cap, item_n, shown_n, cmd_n;
+  const uint8_t *fonts[BI_MAX_FONTS];
+  uint8_t font_n;
 
   bi_box stack[BI_MAX_DEPTH];
   uint8_t depth;
@@ -167,6 +174,7 @@ typedef struct {
 
 bool bi_init(bi_ui *ui, const bi_panel *panel, void *mem, size_t mem_len, uint8_t *strip,
              size_t strip_len);
+bool bi_font(bi_ui *ui, const uint8_t *font, size_t len);
 void bi_begin(bi_ui *ui, uint32_t now_ms);
 int bi_end(bi_ui *ui);
 bool bi_poll(bi_ui *ui, uint32_t now_ms);
@@ -191,6 +199,8 @@ bi_rect bi_peek(const bi_ui *ui);
 
 void bi_label(bi_ui *ui, const char *text, const bi_opt *opt);
 void bi_title(bi_ui *ui, const char *text, const bi_opt *opt);
+void bi_icon(bi_ui *ui, const char *icon, const char *label, const bi_opt *opt);
+void bi_status(bi_ui *ui, const char *title, const char *const *items, int n, const bi_opt *opt);
 void bi_value(bi_ui *ui, const char *label, int32_t value, const bi_opt *opt);
 void bi_meter(bi_ui *ui, const char *label, int32_t value, int32_t lo, int32_t hi,
               const bi_opt *opt);
@@ -205,6 +215,7 @@ void bi_timeline(bi_ui *ui, const char *const *lanes, int lane_n, const bi_event
 
 int bi_press(bi_ui *ui, const char *label, const bi_opt *opt);
 int bi_switch(bi_ui *ui, const char *label, bool *on, const bi_opt *opt);
+int bi_steps(bi_ui *ui, const char *label, uint32_t *bits, int n, int now, const bi_opt *opt);
 int bi_select(bi_ui *ui, const char *label, const char *const *names, int n, int32_t *index,
               const bi_opt *opt);
 int bi_fader(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t hi,
@@ -216,6 +227,12 @@ int bi_stepper(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t
 int bi_xy(bi_ui *ui, const char *label, int32_t *x, int32_t *y, int32_t lo, int32_t hi,
           const bi_opt *opt);
 
+extern const uint16_t bi_theme_dark[BI_INKS];
+extern const uint16_t bi_theme_light[BI_INKS];
+extern const uint16_t bi_theme_amber[BI_INKS];
+extern const uint16_t bi_colors_bwry[BI_INKS];
+extern const uint16_t bi_colors_e6[BI_INKS];
+
 bi_panel bi_panel_oled_128x64(void);
 bi_panel bi_panel_epd_212x104(void);
 bi_panel bi_panel_epd_250x122(void);
@@ -223,6 +240,8 @@ bi_panel bi_panel_epd_296x128(void);
 bi_panel bi_panel_epd_400x300(void);
 bi_panel bi_panel_epd_800x480(void);
 bi_panel bi_panel_epd_bwr_296x128(void);
+bi_panel bi_panel_epd_bwry_250x122(void);
+bi_panel bi_panel_epd_e6_800x480(void);
 bi_panel bi_panel_tft_240x135(void);
 bi_panel bi_panel_tft_320x240(void);
 bi_panel bi_panel_web(int w, int h, int zoom);
