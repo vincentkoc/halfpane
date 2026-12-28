@@ -34,6 +34,7 @@ typedef struct {
 typedef struct {
   esp_lcd_panel_handle_t lcd;
   SemaphoreHandle_t sent;
+  bool sending, checking;
   uint32_t bytes, hash;
 } screen;
 
@@ -67,12 +68,18 @@ static bool sent(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *ev
   return false;
 }
 
+static void finish(screen *s) {
+  if (s->sending) xSemaphoreTake(s->sent, portMAX_DELAY);
+  s->sending = false;
+}
+
 static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
   screen *s = user;
+  finish(s);
   ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(s->lcd, r->x, r->y, r->x + r->w, r->y + r->h, px));
-  for (size_t i = 0; i < len; i++) s->hash = (s->hash ^ px[i]) * 16777619u;
+  s->sending = true;
   s->bytes += len;
-  xSemaphoreTake(s->sent, portMAX_DELAY);
+  for (size_t i = 0; s->checking && i < len; i++) s->hash = (s->hash ^ px[i]) * 16777619u;
 }
 
 static void start_screen(screen *s) {
@@ -146,6 +153,20 @@ static void board_scene(bi_ui *ui, int battery, bool charging, int chip, const i
   bi_done(ui);
 }
 
+static int draw_page(bi_ui *ui, uint32_t now, int scene, demo_state *demo, pocket_state *cards, int battery, int chip,
+                     const int32_t *warmth) {
+  bi_begin(ui, now);
+  if (scene == BOARD)
+    board_scene(ui, battery, gpio_get_level(PIN_CHARGING), chip, warmth);
+  else if (scene >= WALL)
+    pocket_wall(ui, cards, scene - WALL, 4, 3);
+  else if (scene >= CARD)
+    pocket_draw(ui, cards, scene - CARD);
+  else
+    demo_draw(ui, demo, scene);
+  return bi_end(ui);
+}
+
 static int pressed(key *k, int pin, uint32_t now) {
   bool down = gpio_get_level(pin) == 0;
   uint32_t held = now - k->since;
@@ -180,7 +201,7 @@ void app_main(void) {
   ESP_ERROR_CHECK(temperature_sensor_enable(sensor));
 
   uint8_t *strip = heap_caps_malloc(SIZE * ROWS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-  bi_panel panel = {.w = SIZE, .h = SIZE, .format = BI_FMT_565, .zoom = 2, .align = 1, .flush = flush, .user = &lcd};
+  bi_panel panel = {.w = SIZE, .h = SIZE, .format = BI_FMT_565, .zoom = 2, .align = 1, .flags = BI_TWO_STRIPS, .flush = flush, .user = &lcd};
   if (!strip || !bi_init(&ui, &panel, memory, sizeof memory, strip, SIZE * ROWS * 2)) return;
   bi_font(&ui, bi_icons, BI_ICONS_SIZE);
   bi_font(&ui, bi_smooth, BI_SMOOTH_SIZE);
@@ -226,7 +247,6 @@ void app_main(void) {
       pocket_init(&cards);
       bi_invalidate(&ui);
       stepped = now;
-      lcd.hash = 2166136261u;
     }
     if (now - stepped >= 120) {
       demo_step(&demo);
@@ -235,20 +255,18 @@ void app_main(void) {
     }
     lcd.bytes = 0;
     int64_t start = esp_timer_get_time();
-    bi_begin(&ui, now);
-    if (pages[at].scene == BOARD)
-      board_scene(&ui, battery, gpio_get_level(PIN_CHARGING), chip, warmth);
-    else if (pages[at].scene >= WALL)
-      pocket_wall(&ui, &cards, pages[at].scene - WALL, 4, 3);
-    else if (pages[at].scene >= CARD)
-      pocket_draw(&ui, &cards, pages[at].scene - CARD);
-    else
-      demo_draw(&ui, &demo, pages[at].scene);
-    int result = bi_end(&ui);
+    int result = draw_page(&ui, now, pages[at].scene, &demo, &cards, battery, chip, warmth);
+    finish(&lcd);
     int took = (int)(esp_timer_get_time() - start);
     if (turning) {
       shown = at;
       gpio_set_level(PIN_LIGHT, 1);
+      lcd.bytes = 0;
+      lcd.hash = 2166136261u;
+      lcd.checking = true;
+      bi_invalidate(&ui);
+      draw_page(&ui, now, pages[at].scene, &demo, &cards, battery, chip, warmth);
+      lcd.checking = false;
       printf("page %d scene %d zoom %d result %d hash %08lx bytes %lu time %d us memory %u battery %d%% raw %d chip %d.%d\n", at,
              pages[at].scene, pages[at].zoom, result, (unsigned long)lcd.hash, (unsigned long)lcd.bytes, took,
              (unsigned)bi_used(&ui), battery, raw, chip / 10, chip % 10);
