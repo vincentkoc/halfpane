@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - run: CC=gcc tools/check.sh
+      - run: CC=clang tools/check.sh
+      - name: Header works from C++
+        run: echo '#include "bistable.h"' | g++ -std=c++11 -Wall -Wextra -Werror -Isrc -fsyntax-only -x c++ -
+      - name: Strict warnings
+        run: gcc -std=c99 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion -Werror -O2 -c src/bistable.c -o /dev/null
+      - name: Core stays under 24 kB on Cortex-M0+
+        run: tools/size.sh arm-none-eabi-gcc arm-none-eabi-size 24576
+
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt -t thumbv6m-none-eabi && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --all-features
+      - run: cargo build --release --all-features --target thumbv6m-none-eabi
+
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+      - run: go vet ./go/...
+      - run: test "$(go run ./go/parity)" = "$(cat test/parity.txt)"
+      - uses: acifani/setup-tinygo@v2
+        with:
+          tinygo-version: "0.41.1"
+      - run: test "$(tinygo run ./go/parity)" = "$(cat test/parity.txt)"
+      - run: tinygo build -size short -target=pico -o /tmp/pico.elf ./go/parity
+      - run: tinygo build -size short -target=esp32c3-generic -o /tmp/c3.elf ./go/parity
+      - run: tinygo build -size short -target=esp32s3-generic -o /tmp/s3.elf ./go/parity
+
+  micropython:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MPY_DIR: ${{ github.workspace }}/.scratch/micropython
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi gcc-riscv64-unknown-elf picolibc-riscv64-unknown-elf
+          pip install --break-system-packages 'pyelftools>=0.25' ar
+          git clone -q --depth 1 --branch v1.26.1 https://github.com/micropython/micropython.git "$MPY_DIR"
+          make -s -C "$MPY_DIR/mpy-cross" -j4
+      - name: Built into the firmware
+        run: |
+          make -s -C "$MPY_DIR/ports/unix" -j4 MICROPY_PY_SSL=0 MICROPY_SSL_MBEDTLS=0 MICROPY_PY_FFI=0 MICROPY_PY_BTREE=0 MICROPY_PY_BLUETOOTH=0 FROZEN_MANIFEST= USER_C_MODULES="$PWD"
+          "$MPY_DIR/ports/unix/build-standard/micropython" mpy/test_parity.py
+      - name: Loaded as a native module
+        run: |
+          make -s -C "$MPY_DIR/ports/unix" -j4 BUILD=build-plain MICROPY_PY_SSL=0 MICROPY_SSL_MBEDTLS=0 MICROPY_PY_FFI=0 MICROPY_PY_BTREE=0 MICROPY_PY_BLUETOOTH=0 FROZEN_MANIFEST=
+          make -C mpy ARCH=x64
+          "$MPY_DIR/ports/unix/build-plain/micropython" mpy/test_parity.py
+      - name: RP2040, Cortex-M4 and ESP32-C3 modules
+        run: for arch in armv6m armv7emsp rv32imc; do make -C mpy clean ARCH=$arch && make -C mpy ARCH=$arch && ls -l mpy/_bistable.mpy; done
+      - name: ESP32 and ESP32-S3 module
+        run: |
+          curl -fsSL https://github.com/espressif/crosstool-NG/releases/download/esp-14.2.0_20241119/xtensa-esp-elf-14.2.0_20241119-x86_64-linux-gnu.tar.xz | tar -xJ -C .scratch
+          PATH="$PWD/.scratch/xtensa-esp-elf/bin:$PATH" make -C mpy clean ARCH=xtensawin
+          PATH="$PWD/.scratch/xtensa-esp-elf/bin:$PATH" make -C mpy ARCH=xtensawin
+          ls -l mpy/_bistable.mpy
+
+  arduino:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sketch: OledSynth, core: "arduino:avr", board: "arduino:avr:mega", libs: "Adafruit SSD1306" }
+          - { sketch: EpaperPower, core: "esp32:esp32", board: "esp32:esp32:esp32s3", libs: "GxEPD2" }
+          - { sketch: TftRoom, core: "rp2040:rp2040", board: "rp2040:rp2040:rpipico", libs: "Adafruit ILI9341" }
+    env:
+      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Bistable
+      - uses: arduino/setup-arduino-cli@v2
+      - run: arduino-cli core update-index && arduino-cli core install "${{ matrix.core }}"
+      - run: arduino-cli lib install "${{ matrix.libs }}"
+      - run: arduino-cli compile --warnings default -b "${{ matrix.board }}" --library Bistable "Bistable/examples/${{ matrix.sketch }}"
+
+  esp-idf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: espressif/idf:v5.4
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          cd examples/idf && idf.py set-target esp32s3 build
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq clang lld
+      - run: OUT=build/bistable.wasm tools/wasm.sh
+      - run: node test/web.mjs build/bistable.wasm && node test/web.mjs site/bistable.wasm
