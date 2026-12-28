@@ -370,25 +370,22 @@ SHARED bi_rect within(const raster *r, int x, int y, int w, int h) {
 }
 
 static void run(const raster *r, int X, int Y, int n, int ink, int cover, bool fill) {
-  int group = 0;
   if (n <= 0) return;
   if (IS(r->format, BI_FMT_565)) {
     if (cover >= FULL) {
       flood(r->px + (Y - r->by) * r->stride + (X - r->bx) * 2, r->palette[ink] >> 8, r->palette[ink], (size_t)n);
       return;
     }
-  } else if (!IS(r->format, BI_FMT_1V)) {
-    group = row_bytes(r->format, 8);
-  }
-  for (int drawn = 1; n > 0; n--, drawn++) {
-    pixel(r, X++, Y, ink, cover, fill);
-    if (!group || drawn < 8 || n < 9 || (X - r->bx) & 7) continue;
+  } else if (n > 15 && !IS(r->format, BI_FMT_1V)) {
+    int group = row_bytes(r->format, 8);
+    for (; (X - r->bx) & 7; n--) pixel(r, X++, Y, ink, cover, fill);
     uint8_t *p = r->px + (Y - r->by) * r->stride + ((X - r->bx) >> 3) * group;
-    int more = (n - 1) >> 3;
-    for (int left = more * group; left > 0; left--, p++) *p = *(p - group);
-    X += more * 8;
-    n -= more * 8;
+    for (int i = 0; i < 8; i++) pixel(r, X + i, Y, ink, cover, fill);
+    for (int left = ((n >> 3) - 1) * group; left > 0; left--, p++) p[group] = *p;
+    X += n & ~7;
+    n &= 7;
   }
+  for (; n > 0; n--) pixel(r, X++, Y, ink, cover, fill);
 }
 
 static void block(const raster *r, int x, int y, int w, int h, int ink, int cover, bool fill) {
@@ -546,21 +543,25 @@ typedef struct {
 
 static void load_row(letter *l, int v) {
   uint8_t *out = l->cells[v & 1];
-  for (int want = (int)clamp32(v, 0, l->h - 1); l->seen < want; l->seen++) {
-    int from = *l->next >> 4, to = *l->next & 15;
-    if (*l->next != ROW_AGAIN) l->row = l->next;
-    l->next += to < from ? 1 : 2 + (to - from) / 2;
+  const uint8_t *next = l->next, *data = l->row;
+  int w = l->w, want = (int)clamp32(v, 0, l->h - 1);
+  for (int seen = l->seen; seen < want; seen++) {
+    int from = *next >> 4, to = *next & 15;
+    if (*next != ROW_AGAIN) data = next;
+    next += to < from ? 1 : 2 + (to - from) / 2;
   }
-  int from = *l->row >> 4, to = *l->row & 15;
-  for (int i = 0; i < l->w + 2; i++) out[i] = 0;
+  l->seen = imax(l->seen, want);
+  l->next = next;
+  l->row = data;
+  int from = *data >> 4, to = *data++ & 15;
   l->ends[v & 1] = to < from ? 0 : to + 1;
-  const uint8_t *data = l->row + 1;
+  for (int i = 0; i < w + 2; i++) out[i] = 0;
   for (int i = from; i <= to; i += 2, data++) {
     out[i + 1] = *data >> 4;
     out[i + 2] = *data & 15;
   }
   out[0] = out[1];
-  if (to == l->w - 1) out[l->w + 1] = out[l->w];
+  if (to == w - 1) out[w + 1] = out[w];
 }
 
 static void draw_field(const raster *r, const uint8_t *field, int w, int h, int x, int y, int W, int H, int ink) {
@@ -568,6 +569,7 @@ static void draw_field(const raster *r, const uint8_t *field, int w, int h, int 
   letter l;
   int slope = imax(H * 16 / h, 8), hop = w * 16 / W, spare = w * 16 % W, held = -9;
   int32_t first = (int32_t)(2 * (b.x - x) + 1) * (w * 8);
+  int blank = -((FULL * 256 + slope - 1) / slope), solid = imin(-blank, 1920);
   bool rich = IS(r->format, BI_FMT_565);
   if (empty(b)) return;
   l.next = field;
@@ -593,10 +595,14 @@ static void draw_field(const raster *r, const uint8_t *field, int w, int h, int 
         last = at;
       }
       if (left | right) {
-        int across = u & 15, level = left * 16 + (right - left) * across - 1920;
-        int cover = level == 1920 ? FULL : (int)clamp32(FULL / 2 + (int32_t)level * slope / 512, 0, FULL);
-        if (cover && rich) blend565(p, r->palette[ink], cover);
-        if (cover && !rich) pixel(r, X, Y, ink, cover, false);
+        int level = left * 16 + (right - left) * (u & 15) - 1920;
+        if (level > blank) {
+          int cover = level >= solid ? FULL : FULL / 2 + (int)((int32_t)level * slope / 512);
+          if (rich)
+            blend565(p, r->palette[ink], cover);
+          else
+            pixel(r, X, Y, ink, cover, false);
+        }
       }
       u += hop;
       rest += spare;
