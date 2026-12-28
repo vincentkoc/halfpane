@@ -5,13 +5,14 @@ import threading
 import time
 
 import serial
-import usb.core
-import usb.util
+import usb1
 from serial.serialutil import PortNotOpenError, SerialBase, SerialException, to_bytes
 
 VENDOR = 0x1A86
 PRODUCTS = (0x7522, 0x7523, 0x5523)
 CLOCK = 48_000_000
+QUEUED = 64
+PACKET = 32
 SWAPPED = os.environ.get("CH340_SWAPPED") == "1"
 
 
@@ -45,27 +46,32 @@ class Serial(SerialBase):
     def open(self):
         if self.is_open:
             raise SerialException("already open")
-        self._dev = usb.core.find(custom_match=lambda d: d.idVendor == VENDOR and d.idProduct in PRODUCTS)
+        self._usb = usb1.USBContext()
+        self._usb.open()
+        self._dev = next(
+            (d.open() for d in self._usb.getDeviceIterator(skip_on_error=True)
+             if d.getVendorID() == VENDOR and d.getProductID() in PRODUCTS), None)
         if self._dev is None:
+            self._usb.close()
             raise SerialException("no CH340 board found")
-        try:
-            self._dev.get_active_configuration()
-        except usb.core.USBError:
-            self._dev.set_configuration()
-        usb.util.claim_interface(self._dev, 0)
+        self._dev.claimInterface(0)
         self._buffer = bytearray()
         self._ready = threading.Condition()
-        self._dev.ctrl_transfer(0xC0, 0x5F, 0, 0, 2)
+        self._dev.controlRead(0xC0, 0x5F, 0, 0, 2, timeout=1000)
         self._out(0xA1, 0, 0)
         self._reconfigure_port()
         self.is_open = True
         self._lines()
         self._run = True
+        self._reads = [self._dev.getTransfer() for _ in range(QUEUED)]
+        for t in self._reads:
+            t.setBulk(0x82, PACKET, callback=self._received)
+            t.submit()
         self._thread = threading.Thread(target=self._pump, daemon=True)
         self._thread.start()
 
     def _out(self, request, value, index):
-        self._dev.ctrl_transfer(0x40, request, value, index)
+        self._dev.controlWrite(0x40, request, value, index, b"", timeout=1000)
 
     def _reconfigure_port(self):
         self._out(0x9A, 0x1312, divisor(self._baudrate) | 0x80)
@@ -84,24 +90,32 @@ class Serial(SerialBase):
     def _update_break_state(self):
         pass
 
-    def _pump(self):
-        while self._run:
-            try:
-                data = self._dev.read(0x82, 4096, timeout=50)
-            except usb.core.USBTimeoutError:
-                continue
-            except usb.core.USBError:
-                break
+    def _received(self, transfer):
+        if transfer.getStatus() == usb1.TRANSFER_COMPLETED:
             with self._ready:
-                self._buffer += data
+                self._buffer += transfer.getBuffer()[: transfer.getActualLength()]
                 self._ready.notify_all()
+            if self._run:
+                transfer.submit()
+
+    def _pump(self):
+        while self._run or any(t.isSubmitted() for t in self._reads):
+            self._usb.handleEventsTimeout(0.05)
 
     def close(self):
-        if self.is_open:
-            self.is_open = self._run = False
-            self._thread.join(1)
-            usb.util.release_interface(self._dev, 0)
-            usb.util.dispose_resources(self._dev)
+        if not self.is_open:
+            return
+        self.is_open = self._run = False
+        for t in self._reads:
+            if t.isSubmitted():
+                try:
+                    t.cancel()
+                except usb1.USBErrorNotFound:
+                    pass
+        self._thread.join(2)
+        self._dev.releaseInterface(0)
+        self._dev.close()
+        self._usb.close()
 
     @property
     def in_waiting(self):
@@ -123,7 +137,7 @@ class Serial(SerialBase):
 
     def write(self, data):
         data = to_bytes(data)
-        self._dev.write(0x02, data, timeout=5000)
+        self._dev.bulkWrite(0x02, data, timeout=5000)
         return len(data)
 
     def flush(self):
