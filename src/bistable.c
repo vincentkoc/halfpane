@@ -1731,17 +1731,19 @@ void bi_status(bi_ui *ui, const char *title, const char *const *items, int n, co
   o = w.o;
   bi_rect r = w.r;
   int size = imin(r.h / TH, 3), all = text_w(ui, title), shown = 0;
+  if (n < 1) items = NULL;
   for (int i = 0; i < n; i++) all += text_w(ui, items[i]) + 4;
   while (size > 1 && all * size > r.w) size--;
-  int gap = 4 * size, right = r.x + r.w;
+  int gap = 4 * size, right = r.x + r.w, keep = 0;
   while (size > 0 && n > 0) {
     int k = text_w(ui, items[--n]) * size;
-    if (right - k < r.x) break;
+    if (right - k - keep < r.x) break;
+    keep = (imin(text_w(ui, title), 23) + 4) * size;
     text(ui, right - k, r.y, size, accent(o, BI_INK), items[n], k);
     right -= k + gap;
     shown = BI_PART_VALUE;
   }
-  int bytes, fit = size > 0 ? fitting(ui, title, size, right - r.x, &bytes) : 0;
+  int bytes, fit = shown || !items ? fitting(ui, title, size, right - r.x, &bytes) : 0;
   if (fit && (bytes > 2 || fit == text_w(ui, title) * size)) {
     text(ui, r.x, r.y, size, BI_INK, title, fit);
     shown |= BI_PART_LABEL;
