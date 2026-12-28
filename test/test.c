@@ -26,6 +26,10 @@ typedef struct {
   int flushes, partials, fulls, busy;
   bool thin;
   int32_t flushed;
+  bi_rect late;
+  const uint8_t *late_px;
+  size_t late_len;
+  int late_plane;
 } device;
 
 typedef struct {
@@ -44,8 +48,7 @@ static uint32_t rnd(void) {
 }
 static int pick(int lo, int hi) { return lo + (int)(rnd() % (uint32_t)(hi - lo + 1)); }
 
-static void dev_flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
-  device *d = user;
+static void receive(device *d, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
   int f = d->panel.format, stride = row_bytes(f, r->w);
   d->flushes++;
   d->flushed += (int32_t)r->w * r->h;
@@ -71,8 +74,27 @@ static void dev_flush(void *user, const bi_rect *r, const uint8_t *px, size_t le
     }
 }
 
+static void settle(device *d) {
+  if (d->late_px) receive(d, &d->late, d->late_px, d->late_len, d->late_plane);
+  d->late_px = NULL;
+}
+
+static void dev_flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+  device *d = user;
+  settle(d);
+  if (!(d->panel.flags & BI_TWO_STRIPS)) {
+    receive(d, r, px, len, plane);
+    return;
+  }
+  d->late = *r;
+  d->late_px = px;
+  d->late_len = len;
+  d->late_plane = plane;
+}
+
 static void dev_refresh(void *user, const bi_rect *r, int mode) {
   device *d = user;
+  settle(d);
   if (mode == BI_REFRESH_FULL)
     d->fulls++;
   else
@@ -331,6 +353,26 @@ static int frame_of(rig *r, model *m, uint32_t now) {
   bi_begin(&r->ui, now);
   draw(&r->ui, m);
   return bi_end(&r->ui);
+}
+
+static void test_two_strips(void) {
+  for (int round = 0; round < 600; round++) {
+    model m;
+    randomize(&m);
+    bi_panel p = random_panel();
+    rig *whole = make(p, 0);
+    p.flags |= BI_TWO_STRIPS;
+    rig *pair = make(p, ((size_t)row_bytes(p.format, p.w) + 3) / 4 * 8 * (size_t)pick(1, 5));
+    for (uint32_t now = 0; now < 90000; now += 30000) {
+      frame_of(whole, &m, now);
+      frame_of(pair, &m, now);
+      randomize(&m);
+    }
+    settle(&pair->dev);
+    same_screen(whole, pair, "two strips", round);
+    free(whole);
+    free(pair);
+  }
 }
 
 static void test_strips(void) {
@@ -1087,7 +1129,7 @@ int main(int argc, char **argv) {
   struct {
     const char *name;
     void (*run)(void);
-  } tests[] = {{"strips", test_strips},       {"detail", test_detail},   {"button", test_one_button},
+  } tests[] = {{"strips", test_strips}, {"pair", test_two_strips},       {"detail", test_detail},   {"button", test_one_button},
                {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
                {"limits", test_limits},       {"paging", test_paging},
                {"fonts", test_fonts},         {"colors", test_colors}, {"qr", test_qr}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures}, {"input", test_input}, {"callout", test_callout},

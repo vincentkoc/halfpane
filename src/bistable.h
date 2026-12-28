@@ -37,7 +37,12 @@ enum {
   BI_FMT_4I
 };
 
-enum { BI_PAPER_IS_1 = 1, BI_BISTABLE = 2, BI_OLD_PLANE = 4, BI_FULL_ONLY = 8 };
+/**
+ * BI_TWO_STRIPS splits the strip in two, so one half can be sent while the next is drawn. `flush` may then
+ * return before the pixels are sent. It must first wait for the ones from the call before, and so must
+ * `refresh`.
+ */
+enum { BI_PAPER_IS_1 = 1, BI_BISTABLE = 2, BI_OLD_PLANE = 4, BI_FULL_ONLY = 8, BI_TWO_STRIPS = 16 };
 
 enum { BI_PLANE_NEW, BI_PLANE_OLD, BI_PLANE_RED };
 
@@ -185,7 +190,7 @@ typedef struct {
   uint8_t pager_n;
   uint8_t error;
   uint8_t parts;
-  bool recording, redraw, again, refreshing, refresh_full;
+  bool recording, redraw, again, refreshing, refresh_full, second;
   bi_rect refresh_rect;
 
   uint32_t now, last_refresh, last_full, wake;
