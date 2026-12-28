@@ -4,11 +4,11 @@
 
 Bistable needs three things from you.
 
-1. **Memory.** A block for the screen description. 2 kB suits about ten widgets. `bi_used` tells you how much a screen took.
+1. **Memory.** A block for the screen description. 2 kB suits about ten widgets. `bi_used` tells you how much a screen took. Also allow 136 bytes for every widget, counting those on other pages, or `bi_end` returns `BI_ERR_MEMORY`.
 2. **A strip.** A buffer for at least one row of pixels. A bigger strip means fewer, larger transfers.
 3. **A panel.** Its size, its pixel format and a `flush` function that sends pixels.
 
-Start from a ready-made panel, such as `bi_panel_oled_128x64()` or `bi_panel_epd_296x128()`, or fill in `bi_panel` yourself.
+Start from a ready-made panel, such as `bi_panel_oled_128x64()`, `bi_panel_oled_64x48()` or `bi_panel_epd_296x128()`, or fill in `bi_panel` yourself.
 
 | Format | Pixels |
 |---|---|
@@ -121,6 +121,52 @@ It leaves out lines that don't fit.
 
 These are for simulators, models and other projects. Don't rely on them to fly an aircraft.
 
+## Mixers and instruments
+
+| Call | Shows |
+|---|---|
+| `bi_levels` | Upright meters side by side. `at` picks one out |
+| `bi_vu` | A needle over a dial |
+| `bi_curve` | A filter, a heating plan or another line with a fixed range |
+| `bi_wave` | A recording, with the part you keep drawn solid |
+| `bi_plate` | One large number or letter in a solid block, for what is being edited |
+| `bi_hints` | What the real knobs beside the screen do now |
+| `bi_balance` | A control with a middle, such as pan |
+| `bi_ruler` | A tall ruler with a tag that carries the number |
+
+## Drawings
+
+```c
+#include "bistable_art.h"
+bi_art(&ui, "03:20", &bi_art_cup, tick / 3, NULL);
+```
+
+A drawing is one bit per dot and can have several frames. The frame number wraps around, so you can keep counting. Fourteen come with the kit: metronome, tape, plug, cup, plant, hourglass, bulb, fan, dice, speaker, moon, cat, printer and camera.
+
+To add one, edit `tools/art.py` and run `uv run --with pillow tools/art.py`. You can also fill in a `bi_drawing` yourself. Its bits are read when the screen is drawn, so keep them in memory.
+
+## QR codes
+
+```c
+bi_qr(&ui, "WI-FI", "WIFI:T:WPA;S:Workshop;P:correct horse;;", NULL);
+```
+
+This takes up to 134 bytes of text. It returns false when the text is too long or the cell is too small. A short web address needs 21 to 29 dots each way, plus a margin. The code stays dark on light in every theme, because some phones can't read it the other way round.
+
+## A 64×48 screen on its side
+
+The cards in `examples/pocket.h` are 48 wide and 64 high. A 64×48 SSD1306 shows them when you turn it a quarter turn. Draw in `BI_FMT_1H`, and send each byte to one column of one page:
+
+```c
+static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+  for (int row = 0; row < r->h; row++)
+    for (int byte = 0; byte < r->w / 8; byte++)
+      send(5 - r->x / 8 - byte, r->y + row, *px++);
+}
+```
+
+`send(page, column, bits)` is your driver. Many of these screens start at column 32, so add that there.
+
 ## Smooth letters
 
 ```c
@@ -128,7 +174,7 @@ These are for simulators, models and other projects. Don't rely on them to fly a
 bi_font(&ui, bi_smooth, BI_SMOOTH_SIZE);
 ```
 
-This replaces the pixel letters and icons with smooth ones wherever a dot is at least two pixels wide on an RGB565 screen, or four on other screens. The layout does not change. The font takes 19 kB of flash.
+This replaces the pixel letters and icons with smooth ones wherever a dot is at least two pixels wide on an RGB565 screen, or four on other screens. The layout does not change. The font takes 21 kB of flash.
 
 ## Icons
 
@@ -141,7 +187,7 @@ const char *badges[] = {"09:41", bi_icon_wifi(3), bi_icon_battery(52, false)};
 bi_status(&ui, "KITCHEN", badges, 3, NULL);
 ```
 
-Icons are ordinary characters, so they work in any text. All 48 are listed in `src/bistable_icons.h`. To add or change one, edit `fonts/icons.txt` and run `tools/font.py icons`.
+Icons are ordinary characters, so they work in any text. All 64 are listed in `src/bistable_icons.h`. To add or change one, edit `fonts/icons.txt` and run `tools/font.py icons`.
 
 ## Chinese, Japanese and Korean
 

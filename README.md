@@ -54,17 +54,21 @@ A radio waterfall, a boat's track, the on-screen keyboard and a Wi-Fi setup scre
 
 ![A waterfall with a callout, a trail on a chart, a keyboard and a Wi-Fi setup screen](docs/radio.png)
 
+Forty cards for a 48×64 screen, where each dot is on or off. They are all in [`examples/pocket.h`](examples/pocket.h):
+
+![Meters, dials, curves, small drawings and a QR code on forty tiny screens](docs/pocket.png)
+
 The [guide](docs/guide.md) covers layout, e-paper, input, color, pictures, icons and other languages.
 
 ## Widgets
 
 | Kind | Widgets |
 |---|---|
-| Numbers | Value, Meter, Gauge, Scale, Change, Count, Time |
-| Graphs | Spark, Bars, Scope, Waterfall, Trail, Callout, Timeline, Keys |
+| Numbers | Value, Meter, Gauge, Needle, Scale, Change, Count, Time |
+| Graphs | Spark, Bars, Levels, Curve, Wave, Scope, Waterfall, Trail, Callout, Timeline, Keys |
 | Flight | Horizon, Tape, Compass |
-| Text and pictures | Title, Label, Status, Notice, Table, Log, Icon, Image, Lamp |
-| Controls | Fader, Knob, Stepper, Range, XY pad, Pads, List, Select, Input, Steps, Switch, Press |
+| Text and pictures | Title, Plate, Label, Status, Notice, Table, Log, Icon, Drawing, Image, QR code, Knob hints, Lamp |
+| Controls | Fader, Knob, Balance, Ruler, Stepper, Range, XY pad, Pads, List, Select, Input, Steps, Switch, Press |
 | Layout | Rows, Columns, Auto, Group |
 
 Every control works by touch, keys, an encoder or a single button.
@@ -73,11 +77,11 @@ Every control works by touch, keys, an encoder or a single button.
 
 | Where | Result |
 |---|---|
-| ESP32-S3, 240×240 ST7789 color screen | Runs. Twenty test screens match the desktop build pixel for pixel |
+| ESP32-S3, 240×240 ST7789 color screen | Runs. 27 test screens match the desktop build pixel for pixel |
 | ESP-IDF 5.4.2 | Both examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | E-paper panels | Simulator only |
-| Arduino Mega 2560 | 138 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
+| Arduino Mega 2560 | 218 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
 | Raspberry Pi Pico | All three Arduino sketches build, and so does the TinyGo test. Not yet run on a board |
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
 | TinyGo 0.45 | Same pixels as C on a Mac. Builds for the Pico, ESP32-C3 and ESP32-S3 |
@@ -90,13 +94,13 @@ A program carries only the parts it uses. These are whole programs for a Cortex-
 
 | Program | clang 22 `-Os` | `-Oz` |
 |---|---|---|
-| Text only | 9,962 | 9,914 |
-| One picture | 12,720 | 12,904 |
-| Meter, fader and switch | 16,432 | 15,972 |
-| Eight widgets | 20,228 | 19,272 |
-| Everything | 52,447 | 48,077 |
+| Text only | 9,818 | 9,774 |
+| One picture | 12,764 | 12,980 |
+| Meter, fader and switch | 16,848 | 16,068 |
+| Eight widgets | 20,676 | 19,408 |
+| Everything | 62,989 | 56,183 |
 
-On an ESP32-S3, everything takes 44,369 bytes with gcc 14.2 `-Os`. The icon font adds 1,782 bytes and the smooth letters 18,962.
+On an ESP32-S3, everything takes 51,899 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 20,754 and all 14 drawings 4,960.
 
 This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 
