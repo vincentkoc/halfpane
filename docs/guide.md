@@ -21,7 +21,7 @@ Start from a ready-made panel, such as `bi_panel_oled_128x64()` or `bi_panel_epd
 | `BI_FMT_565` | RGB565, high byte first |
 | `BI_FMT_IDX8` | One ink number per byte |
 
-`zoom` draws each dot as a square of pixels. Use 2 on dense screens.
+`zoom` draws each dot as a square of pixels. Use 2 on dense screens. RGB565 screens get soft edges at every zoom.
 
 ## Lay out a screen
 
@@ -66,6 +66,15 @@ Widgets use roles, not colors: paper, ink, muted, ground and four accents, `BI_A
 
 Point `panel.palette` at `bi_theme_dark`, `bi_theme_light` or `bi_theme_amber`, or make your own list of eight with `BI_RGB(r, g, b)`.
 
+## Smooth letters
+
+```c
+#include "bistable_smooth.h"
+bi_font(&ui, bi_smooth, BI_SMOOTH_SIZE);
+```
+
+This replaces the pixel letters and icons with smooth ones wherever a dot is at least two pixels wide on an RGB565 screen, or four on other screens. The layout does not change. The font takes 19 kB of flash.
+
 ## Icons
 
 ```c
@@ -93,15 +102,15 @@ bi_font(&ui, my_font, sizeof my_font);
 bi_value(&ui, "温度", 215, &celsius);
 ```
 
-`--lang` is `zh_hans`, `zh_tw`, `ja` or `ko`. Each character takes 37 bytes, or 9 with `--small`. `--common` includes the everyday set for a language, which takes 88 to 204 kB. A screen can use up to four fonts, counting the icons.
+`--lang` is `zh_hans`, `zh_tw`, `ja` or `ko`. Each character takes 37 bytes, or 9 with `--small`. `--common` includes the everyday set for a language, which takes 88 to 204 kB. A screen can use up to four fonts, counting the icons but not the smooth letters.
 
 ## Other languages
 
-**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(bistable::icons::font())` for icons.
+**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(bistable::icons::font())` for icons and `ui.font(bistable::smooth())` for smooth letters.
 
-**Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons.
+**Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons and `ui.Smooth()` for smooth letters.
 
-**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board.
+**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. RGB565 screens then get smooth letters on their own. The native module leaves them out to save memory.
 
 **Arduino:** copy this folder into your libraries folder.
 

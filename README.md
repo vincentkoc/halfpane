@@ -42,13 +42,19 @@ void draw(uint32_t now_ms, int32_t battery) {
 
 Call `draw` as often as you like. It returns quickly when nothing changed. `bi_wake_ms` tells you how long you can sleep.
 
+![A keyboard with drum pads, a level gauge and a loop range](docs/keys.png)
+
 The [guide](docs/guide.md) covers layout, e-paper, input, color, icons and other languages.
 
 ## Widgets
 
-| Readouts | Controls | Layout |
-|---|---|---|
-| Label, Title, Value, Meter, Scale, Spark, Lamp, Scope, Timeline, Icon, Status | Press, Switch, Select, Fader, Knob, Stepper, Pad, Steps | Rows, Columns, Auto, Group |
+| Kind | Widgets |
+|---|---|
+| Numbers | Value, Meter, Gauge, Scale, Change, Count, Time |
+| Graphs | Spark, Bars, Scope, Timeline, Keys |
+| Text and status | Title, Label, Status, Notice, Table, Log, Icon, Lamp |
+| Controls | Fader, Knob, Stepper, Range, XY pad, Pads, List, Select, Steps, Switch, Press |
+| Layout | Rows, Columns, Auto, Group |
 
 Every control works by touch, keys, an encoder or a single button.
 
@@ -56,13 +62,13 @@ Every control works by touch, keys, an encoder or a single button.
 
 | Where | Result |
 |---|---|
-| ESP32-S3, 240×240 ST7789 color screen | Runs. Eight test screens match the desktop build pixel for pixel |
+| ESP32-S3, 240×240 ST7789 color screen | Runs. Twelve test screens match the desktop build pixel for pixel |
 | ESP-IDF 5.4.2 | Both examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | E-paper panels | Simulator only |
 | Arduino sketches, TinyGo, MicroPython native modules | Written, not yet built |
 
-On that ESP32-S3 board, drawing and sending the whole screen takes about 20 ms. Changing one value takes about 2 ms. A weather screen uses 584 bytes of the memory block.
+On that ESP32-S3 board, drawing and sending the whole screen takes 19 to 40 ms with smooth letters, depending on the screen. Changing one value takes about 4 ms. Both times include a checksum the example computes. It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
 
 ### Size
 
@@ -70,11 +76,11 @@ The core with every widget, without the icon font:
 
 | Chip | Compiler | Bytes |
 |---|---|---|
-| ESP32-S3 | gcc 14.2 `-Os` | 23,046 |
-| Cortex-M0+ | clang 22 `-Oz` | 25,525 |
-| Cortex-M0+ | clang 22 `-Os` | 27,857 |
+| ESP32-S3 | gcc 14.2 `-Os` | 31,382 |
+| Cortex-M0+ | clang 22 `-Oz` | 34,708 |
+| Cortex-M0+ | clang 22 `-Os` | 37,932 |
 
-The target is 24,576 bytes on Cortex-M0+, so this is still too big there. Unused widgets are left out if you compile with `-ffunction-sections` and link with `--gc-sections`. The icon font adds 1,782 bytes.
+The target is 24,576 bytes on Cortex-M0+, so the full set is too big there. Unused widgets are left out if you compile with `-ffunction-sections` and link with `--gc-sections`. A small Cortex-M0+ program with a meter, a fader and a switch then comes to 17,940 bytes with `-Os`, not counting the compiler's division routines. The icon font adds 1,782 bytes and the smooth letters 18,962.
 
 ## Examples
 
@@ -91,4 +97,4 @@ tools/check.sh
 
 ## Licence
 
-MIT. Chinese, Japanese and Korean glyphs come from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) under the [SIL Open Font License](fonts/OFL.txt).
+MIT. Chinese, Japanese and Korean glyphs come from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) under the [SIL Open Font License](fonts/OFL.txt). The smooth letters come from [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) under the [same licence](fonts/OFL-JetBrainsMono.txt).
