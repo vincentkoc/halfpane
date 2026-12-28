@@ -15,7 +15,7 @@
 <header>
   <a class="name" href="#top">BISTABLE</a>
   <nav aria-label="Sections">
-    <a href="#paper">E-paper</a><a href="#pictures">Pictures</a><a href="#catalog">Catalog</a><a href="#recipes">Recipes</a><a href="#panels">Panels</a><a href="#start">Start</a>
+    <a href="#paper">E-paper</a><a href="#pictures">Pictures</a><a href="#catalog">Catalog</a><a href="#recipes">Recipes</a><a href="#pocket">Pocket</a><a href="#panels">Panels</a><a href="#start">Start</a>
   </nav>
   <fieldset id="view">
     <legend>Show every screen as</legend>
@@ -83,6 +83,12 @@
     <div class="recipes" id="recipe-list"></div>
   </section>
 
+  <section id="pocket">
+    <h2>Pocket</h2>
+    <p class="lead">Forty screens of 48 by 64 dots. Each dot is on or off.</p>
+    <div id="pocket-list"></div>
+  </section>
+
   <section id="panels">
     <h2>Panels</h2>
     <p class="lead">Give the same widgets more room and they fill it.</p>
@@ -94,7 +100,7 @@
     <div class="split even">
       <div class="prose">
         <p>Give Bistable a block of memory, a buffer for a few rows of pixels, and a function that sends those pixels to your screen. Then describe the whole screen each time round your loop. It returns straight away when nothing changed.</p>
-        <p>Your program only carries the parts it uses. On a Cortex-M0+ that is 10 kB for text alone and 20 kB for eight widgets, before fonts.</p>
+        <p>Your program only carries the parts it uses. On a Cortex-M0+ that is 10 kB for text alone and 21 kB for eight widgets, before fonts.</p>
         <p>Smooth letters, icons and Chinese, Japanese and Korean text are optional fonts. A script builds a font holding only the characters you use.</p>
         <h3>On real hardware</h3>
         <p>Measured on an ESP32-S3 with a 1.54-inch 240×240 color screen, with smooth letters.</p>

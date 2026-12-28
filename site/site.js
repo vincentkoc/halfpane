@@ -22,6 +22,7 @@ const KINDS = {
   light: { name: "Light", fine: true, look: 1, colors: theme(1), chips: [4, 5, 6, 7] },
   amber: { name: "Amber", fine: true, look: 2, colors: theme(2), chips: [4, 6] },
   oled: { name: "OLED", bits: 1, format: 1, flags: 0, live: 0, colors: [[4, 6, 9], [206, 234, 255]], chips: [1] },
+  lcd: { bits: 1, format: 1, flags: 0, live: 0, colors: [[214, 219, 212], [24, 26, 30]] },
   epaper: { name: "E-paper", ...epaper, chips: [0, 1] },
   four: { name: "4-color", bits: 2, format: 6, flags: 10, live: 15000, full: 1500, colors: [[34, 34, 36], PAPER, [222, 178, 44], [184, 48, 42]], chips: [0, 1, 2, 3] },
   six: {
@@ -352,6 +353,7 @@ const CATALOG = {
     ["Value", 100, "A number as large as fits, with its history when there is room.", 'bi_value(&ui, "TEMP", 215, &celsius);'],
     ["Meter", 101, "A number and a bar. It can mark a peak.", 'bi_meter(&ui, "BATTERY", 72, 0, 100, &percent);'],
     ["Gauge", 119, "A number inside a dial.", 'bi_gauge(&ui, "CPU", 72, 0, 100, &percent);', 88],
+    ["Needle", 143, "A needle meter, for anything that swings.", 'bi_vu(&ui, "GAIN", level, 0, 100, NULL);', 88],
     ["Scale", 102, "A number on a ruler that slides past it.", 'bi_scale(&ui, "TUNING", 72, 0, 100, NULL);'],
     ["Change", 122, "A number and how far it moved.", 'bi_change(&ui, "LOAD", 72, 60, NULL);', 40],
     ["Count", 123, "How many out of a total.", 'bi_count(&ui, "STEPS", 7240, 9000, NULL);', 40],
@@ -360,6 +362,9 @@ const CATALOG = {
   Graphs: [
     ["Spark", 103, "Past values as a graph.", 'bi_spark(&ui, "LOAD", history, 48, NULL);'],
     ["Bars", 120, "Values side by side, such as a spectrum or a week.", 'bi_bars(&ui, "BANDS", bands, 16, 0, 100, NULL);'],
+    ["Levels", 141, "Upright meters side by side, with one of them marked.", 'bi_levels(&ui, "TRACKS", names, levels, 6, 0, 100, 2, NULL);', 88],
+    ["Curve", 142, "A filter, a heating plan or anything else with a fixed range.", 'bi_curve(&ui, "EQ", curve, 24, -30, 30, NULL);', 88],
+    ["Wave", 144, "A recording, with the part you keep drawn solid.", 'bi_wave(&ui, "TRIM", clip, 60, 14, 46, NULL);', 88],
     ["Scope", 105, "Marks on a round plot, with a sweep if you want one.", 'bi_scope(&ui, "RADAR", blips, 4, sweep, NULL);', 88],
     ["Waterfall", 136, "Readings over time as shades, newest at the top.", 'bi_waterfall(&ui, "120 MHZ", band, 48, 24, newest, NULL);', 88],
     ["Trail", 137, "Where something has been. Older parts fade.", 'bi_trail(&ui, "TRACK", path, 40, NULL);', 88],
@@ -374,18 +379,24 @@ const CATALOG = {
   ],
   "Text and pictures": [
     ["Title", 108, "One line, as large as fits.", 'bi_title(&ui, "KITCHEN", NULL);', 40],
+    ["Plate", 140, "What you are editing, in a solid block.", 'bi_plate(&ui, "TRACK", "4", "DRUMS", NULL);'],
     ["Label", 107, "Text that wraps, including Chinese, Japanese and Korean.", "bi_label(&ui, text, NULL);", 40],
     ["Status", 110, "A title with badges. The least important badge goes first when space runs out.", 'bi_status(&ui, "KITCHEN", badges, 3, NULL);', 24],
     ["Notice", 126, "A message with an icon.", "bi_notice(&ui, BI_ICON_ALERT, text, NULL);", 48],
     ["Table", 124, "Names and their values.", "bi_table(&ui, names, values, 4, NULL);", 56],
     ["Log", 125, "The last lines that fit, newest at the bottom.", "bi_log(&ui, lines, 4, NULL);", 48],
-    ["Icon", 109, "One of 48 icons, or your own. Icons also work inside text.", 'bi_icon(&ui, BI_ICON_RAIN, "RAIN", NULL);'],
+    ["Icon", 109, "One of 64 icons, or your own. Icons also work inside text.", 'bi_icon(&ui, BI_ICON_RAIN, "RAIN", NULL);'],
+    ["Drawing", 146, "One of 14 built-in drawings, or your own. Most of them move.", 'bi_art(&ui, "120 BPM", &bi_art_metronome, frame, NULL);', 88],
+    ["QR code", 147, "Wi-Fi details or a link, made on the device.", 'bi_qr(&ui, NULL, "WIFI:T:WPA;S:Bench;P:tea+solder;;", NULL);', 88],
+    ["Knob hints", 145, "What the real knobs beside the screen do on this page.", "bi_hints(&ui, names, values, 3, NULL);", 88],
     ["Image", 131, "A picture, scaled and dithered for the screen.", "bi_image(&ui, NULL, &photo, NULL);", 88],
     ["Lamp", 104, "On or off.", 'bi_lamp(&ui, "INVERTER", running, NULL);', 40],
   ],
   Controls: [
     ["Fader", 115, "Slide it, turn it or step it.", 'bi_fader(&ui, "MIX", &mix, 0, 100, NULL);'],
     ["Knob", 116, "The same idea, round.", 'bi_knob(&ui, "CUTOFF", &cutoff, 0, 127, NULL);'],
+    ["Balance", 148, "A value with a middle, such as pan.", 'bi_balance(&ui, "PAN", "L", "R", &pan, -50, 50, NULL);'],
+    ["Ruler", 149, "A tall ruler with a tag that carries the number.", 'bi_ruler(&ui, "SEND", &send, 0, 100, NULL);', 88],
     ["Stepper", 117, "A number with minus and plus.", 'bi_stepper(&ui, "TEMPO", &bpm, 40, 240, NULL);', 40],
     ["Range", 130, "Two ends that cannot cross.", 'bi_range(&ui, "LOOP", &from, &to, 0, 100, NULL);', 40],
     ["XY pad", 118, "Two values at once.", 'bi_xy(&ui, "AIM", &x, &y, 0, 100, NULL);', 88],
@@ -450,6 +461,17 @@ for (const [name, kind, w, h, scene, note] of RECIPES) {
   touchable(new Screen(figure.querySelector("canvas"), kind, scene, () => [w, h, Math.min((room(figure) - BEZEL) / w, 340 / h)], { zoom: 2 }));
 }
 
+const CARDS = ["Big number", "Battery and meters", "Channel two", "Channel volume", "Metronome", "Menu", "Stereo mode", "Main output", "Low cut", "Track EQ", "Compressor", "Track gain", "Track pan", "Solo", "Track levels", "Knob hints", "Return", "Chorus", "Reverb", "Trim a clip", "Tape deck", "Filter", "Coffee timer", "Plant is fine", "Plant needs water", "Tuner", "Focus timer", "Interval camera", "3D printer", "Fan speed", "Desk lamp", "Moon phase", "Dice", "Wi-Fi code", "Next bus", "Bike speed", "Cat feeder", "Heating plan", "Battery cells", "Charger"];
+const HANDS_ON = new Set([3, 5, 11, 12, 21, 39]);
+const pocket = document.querySelector("#pocket-list");
+CARDS.forEach((name, i) => {
+  const live = HANDS_ON.has(i);
+  const figure = make(`<figure title="${name}"><div class="device"><canvas aria-label="${name}" ${live ? 'tabindex="0" role="application"' : 'role="img"'}></canvas></div></figure>`);
+  pocket.append(figure);
+  const screen = new Screen(figure.querySelector("canvas"), "lcd", 200 + i, () => [48, 64, (room(figure) - 18) / 48]);
+  if (live) touchable(screen);
+});
+
 const PANELS = [
   ["Beat machine", "Four tracks, two dials and a fader. Click the steps.", "color", (w) => (w < 280 ? 170 : 210), 5],
   ["Flight deck", "Speed, attitude, altitude and heading, for a simulator or a drone.", "color", (w) => (w < 280 ? 200 : 220), 15],
@@ -467,13 +489,13 @@ for (const [name, about, kind, h, scene] of PANELS) {
 
 const view = document.querySelector("#view");
 const menu = document.querySelector("#menu");
-for (const [value, name, chips] of [["", "Mixed", ["#82a4ff", "#ffa028", "#e2e4e0"]], ...Object.entries(KINDS).map(([k, v]) => [k, v.name, v.chips.map((i) => `rgb(${v.colors[i].join(" ")})`)])]) {
+for (const [value, name, chips] of [["", "Mixed", ["#82a4ff", "#ffa028", "#e2e4e0"]], ...Object.entries(KINDS).filter(([, v]) => v.name).map(([k, v]) => [k, v.name, v.chips.map((i) => `rgb(${v.colors[i].join(" ")})`)])]) {
   view.append(make(`<label><input type="radio" name="view" value="${value}"><i>${chips.map((c) => `<b style="background:${c}"></b>`).join("")}</i>${name}</label>`));
   menu.append(new Option(name, value));
 }
 let turn = 0;
 function show(mode, save) {
-  if (!(mode in KINDS)) mode = "";
+  if (!KINDS[mode]?.name) mode = "";
   menu.value = mode;
   view.querySelector(`[value="${mode}"]`).checked = true;
   document.documentElement.dataset.view = mode;

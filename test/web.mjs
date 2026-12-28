@@ -19,7 +19,9 @@ assert.ok(ui.open(0, 296, 128, 0, 0, 1, 0, 0, 0));
 assert.equal(ui.parity(0), 1);
 assert.equal(hash.toString(16).padStart(8, "0"), readFileSync("test/parity.txt", "utf8").trim());
 
-const scenes = [...Array(23).keys(), ...Array.from({ length: 40 }, (_, i) => 100 + i)];
+const [part, parts] = (process.argv[3] || "0/1").split("/").map(Number);
+const mine = (list) => list.filter((_, i) => i % parts === part);
+const scenes = mine([...Array(23).keys(), ...Array.from({ length: 50 }, (_, i) => 100 + i)]);
 new Uint8Array(ui.memory.buffer, ui.photo(), 240 * 180 * 2).fill(90);
 const formats = [[0, 7], [1, 0], [4, 0], [6, 10], [7, 10]];
 for (const demo of scenes)
@@ -32,6 +34,17 @@ for (const demo of scenes)
         const result = ui.frame(1, demo, 0);
         assert.ok(result < 4, `scene ${demo} at ${w}x${high} format ${format} gave error ${result}`);
       }
+for (const card of mine(Array.from({ length: 40 }, (_, i) => 200 + i)))
+  for (const [w, h] of [[24, 32], [48, 64], [64, 48], [72, 40], [128, 32], [160, 160]])
+    for (const [format, flags] of formats) {
+      const zoom = format === 4 ? 3 : 1;
+      assert.ok(ui.open(1, w * zoom, h * zoom, format, flags, zoom, 0, 0, 0));
+      for (let now = 0; now < 3; now++) {
+        const result = ui.frame(1, card, now);
+        assert.ok(result < 4, `card ${card} at ${w}x${h} format ${format} gave error ${result}`);
+        ui.step(1);
+      }
+    }
 assert.ok(ui.open(2, 240, 176, 4, 0, 1, 0, 0, 0));
 ui.frame(2, 139, 0);
 for (const down of [1, 0]) ui.touch(2, 60, 20, down);

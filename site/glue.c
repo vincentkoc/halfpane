@@ -2,14 +2,16 @@
 #include "../examples/demo_ja.h"
 #include "../examples/demo_ko.h"
 #include "../examples/demo_zh.h"
+#include "../examples/pocket.h"
 #include "bistable_smooth.h"
 
-enum { SCREENS = 96, MEMORY = 8192, STRIP = 65536 };
+enum { SCREENS = 192, MEMORY = 9216, STRIP = 65536 };
 
 typedef struct {
   bi_ui ui;
   bi_panel panel;
   demo_state demo;
+  pocket_state cards;
   uint32_t memory[MEMORY / 4];
 } screen;
 
@@ -58,13 +60,19 @@ EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zo
   s->panel.palette = look == 1 ? bi_theme_light : look == 2 ? bi_theme_amber : bi_theme_dark;
   if (format == BI_FMT_2I) s->panel.palette = bi_colors_bwry;
   if (format == BI_FMT_4I) s->panel.palette = bi_colors_e6;
-  if (!keep) demo_init(&s->demo);
+  if (!keep) {
+    demo_init(&s->demo);
+    pocket_init(&s->cards);
+  }
   return bi_init(&s->ui, &s->panel, s->memory, sizeof s->memory, strip, sizeof strip) &&
          bi_font(&s->ui, bi_icons, BI_ICONS_SIZE) && bi_font(&s->ui, bi_smooth, BI_SMOOTH_SIZE) && bi_font(&s->ui, demo_zh, sizeof demo_zh) &&
          bi_font(&s->ui, demo_ja, sizeof demo_ja) && bi_font(&s->ui, demo_ko, sizeof demo_ko);
 }
 
-EXPORT(step) void step(int id) { demo_step(&screens[id].demo); }
+EXPORT(step) void step(int id) {
+  demo_step(&screens[id].demo);
+  pocket_step(&screens[id].cards, 1);
+}
 
 enum {
   ONE = 100,
@@ -108,7 +116,18 @@ enum {
   ONE_TRAIL,
   ONE_CALLOUT,
   ONE_INPUT,
-  ONE_END
+  ONE_PLATE,
+  ONE_LEVELS,
+  ONE_CURVE,
+  ONE_VU,
+  ONE_WAVE,
+  ONE_HINTS,
+  ONE_ART,
+  ONE_QR,
+  ONE_BALANCE,
+  ONE_RULER,
+  ONE_END,
+  POCKET = 200
 };
 
 static void prepare(bi_ui *ui, int id) {
@@ -144,7 +163,7 @@ EXPORT(photo) uint8_t *photo(void) {
   return photo_px;
 }
 
-static void one(bi_ui *ui, demo_state *d, int which) {
+static void one(bi_ui *ui, demo_state *d, pocket_state *p, int which) {
   static const char *const badges[] = {"09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_2};
   bi_opt percent = {0}, degrees = {0}, green = {0}, blue = {0}, bpm = {0}, feet = {0};
   percent.unit = "%";
@@ -214,6 +233,24 @@ static void one(bi_ui *ui, demo_state *d, int which) {
       break;
     }
     case ONE_INPUT: bi_input(ui, "NAME", d->secret, sizeof d->secret, NULL); break;
+    case ONE_PLATE: bi_plate(ui, "TRACK", "4", BI_ICON_STEREO " DRUMS", NULL); break;
+    case ONE_LEVELS: {
+      static const char *const names[] = {"1", "2", "3", "4", "5", "6"};
+      bi_levels(ui, "TRACKS", names, p->tracks, 6, 0, 100, 2, NULL);
+      break;
+    }
+    case ONE_CURVE: bi_curve(ui, "EQ", p->tone, 24, -30, 30, &blue); break;
+    case ONE_VU: bi_vu(ui, "GAIN", p->level[0], 0, 100, NULL); break;
+    case ONE_WAVE: bi_wave(ui, "TRIM", p->clip, 60, 14, 46, NULL); break;
+    case ONE_HINTS: {
+      static const char *const names[] = {"HIGH", "MID", "LOW"};
+      bi_hints(ui, names, p->knobs, 3, &blue);
+      break;
+    }
+    case ONE_ART: bi_art(ui, "120 BPM", &bi_art_metronome, (const uint8_t[]){0, 1, 2, 1}[p->tick / 4 & 3], NULL); break;
+    case ONE_QR: bi_qr(ui, NULL, "WIFI:T:WPA;S:Bench;P:tea+solder;;", NULL); break;
+    case ONE_BALANCE: bi_balance(ui, "PAN", "L", "R", &p->pan, -50, 50, NULL); break;
+    case ONE_RULER: bi_ruler(ui, "SEND", &p->spot, 0, 100, &blue); break;
     default: bi_xy(ui, "AIM", &d->pad_x, &d->pad_y, 0, 100, NULL); break;
   }
 }
@@ -225,8 +262,10 @@ EXPORT(frame) int frame(int id, int which, uint32_t now) {
     demo_draw(&s->ui, &s->demo, which);
   else if (which == ONE_PREPARED)
     prepare(&s->ui, id);
+  else if (which >= POCKET)
+    pocket_draw(&s->ui, &s->cards, which - POCKET);
   else
-    one(&s->ui, &s->demo, which);
+    one(&s->ui, &s->demo, &s->cards, which);
   return bi_end(&s->ui);
 }
 

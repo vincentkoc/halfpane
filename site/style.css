@@ -105,6 +105,8 @@ figcaption, .status { color: var(--quiet); font-size: 13px; line-height: 22px; }
 .recipes figure { display: grid; grid-template-rows: 1fr auto; }
 .recipes figcaption, .panel figcaption { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 12px; }
 .recipes .device { display: grid; place-items: center; width: 100%; }
+#pocket-list { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 14px; }
+#pocket-list .device { display: grid; place-items: center; width: 100%; padding: 8px; border-radius: 8px; }
 figcaption b { font-weight: 700; color: var(--ink); }
 .panel + .panel { margin-top: 64px; }
 .panel figcaption { margin: 0 0 14px; font-size: 14px; }
@@ -121,7 +123,9 @@ footer { margin-top: 120px; padding: 28px var(--edge) 44px; color: var(--quiet);
   #view { display: none; }
   .menu { display: flex; }
 }
+@media (max-width: 1240px) { #pocket-list { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
+  #pocket-list { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .split, .intro, .browse { grid-template-columns: minmax(0, 1fr); }
   .stage { order: -1; }
   #index { display: none; }
@@ -135,5 +139,9 @@ footer { margin-top: 120px; padding: 28px var(--edge) 44px; color: var(--quiet);
   header nav { display: none; }
   .intro { margin-top: 36px; }
   #cards { gap: 36px 24px; }
+}
+@media (max-width: 520px) {
+  #pocket-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  #pocket-list .device { padding: 4px; border-radius: 5px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
