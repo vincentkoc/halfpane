@@ -3461,7 +3461,7 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
         int left = i * (r.w + 2) / KEY_EXTRAS;
         bi_rect k = rect(r.x + left, board + 4 * pitch, (i + 1) * (r.w + 2) / KEY_EXTRAS - left - 2, pitch - 1);
         bool lit = (keys && chars + i == ui->key_at) || chars + i == hit;
-        if (!lit && pitch >= ROW + 2) well(ui, k.x, k.y, k.w, k.h, 0);
+        if (!lit && pitch >= ROW + 4) well(ui, k.x, k.y, k.w, k.h, 0);
         draw_key(ui, k, extras[i ? i + 2 : ui->key_page % 3], 1, lit, ink);
       }
     }

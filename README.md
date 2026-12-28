@@ -81,7 +81,7 @@ Every control works by touch, keys, an encoder or a single button.
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
 | TinyGo | Written, not yet built |
 
-On that ESP32-S3 board, drawing and sending the whole screen takes 21 to 46 ms with smooth letters, depending on the screen. A photo that fills the screen takes 105 ms. Changing one value takes about 4 ms. Both times include a checksum the example computes. It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
+On that ESP32-S3 board, drawing and sending the whole screen takes 21 to 46 ms with smooth letters, depending on the screen. A photo that fills the screen takes 107 ms. Changing one value takes about 4 ms. Both times include a checksum the example computes. It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
 
 ### Size
 
