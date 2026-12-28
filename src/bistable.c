@@ -177,6 +177,8 @@ static uint32_t hash_byte(uint32_t h, unsigned v) { return (h ^ (v & 255u)) * 16
 
 static uint32_t hash_16(uint32_t h, unsigned v) { return hash_byte(hash_byte(h, v), v >> 8); }
 
+static int part_of(int v, int of, int whole) { return (int)((int32_t)v * of / whole); }
+
 static int sine(int a) {
   a &= 255;
   int k = a & 127;
@@ -372,7 +374,7 @@ static void pixel(const raster *r, int X, int Y, int ink, int cover, bool fill) 
 
 static uint32_t root(uint32_t v) {
   uint32_t r = 0;
-  for (uint32_t b = 1u << 30; b; b >>= 2) {
+  for (uint32_t b = (uint32_t)1 << 30; b; b >>= 2) {
     if (v >= r + b) {
       v -= r + b;
       r = (r >> 1) + b;
@@ -383,7 +385,7 @@ static uint32_t root(uint32_t v) {
   return r;
 }
 
-static int cover_of(int depth) { return (int)clamp32(depth * 2 + FULL / 2, 0, FULL); }
+static int cover_of(int32_t depth) { return (int)clamp32(depth * 2 + FULL / 2, 0, FULL); }
 
 static int faint(const raster *r) { return IS(r->format, BI_FMT_565) ? HAIR : FULL; }
 
@@ -431,7 +433,7 @@ static void draw_box(const raster *r, int x, int y, int w, int h, int round, int
       }
       int j = X - x, dx = dy ? corner(j, w, round) : 0, out = FULL, in = FULL;
       if (dx) {
-        int depth = round * 8 - (int)root((uint32_t)(dx * dx + dy * dy) * 64u);
+        int depth = round * 8 - (int)root((uint32_t)((int32_t)dx * dx + (int32_t)dy * dy) * 64u);
         out = cover_of(depth);
         in = cover_of(depth - thick * 16);
       } else if (imin(side, imin(j, w - 1 - j)) < thick) {
@@ -444,13 +446,13 @@ static void draw_box(const raster *r, int x, int y, int w, int h, int round, int
 }
 
 static void draw_line(const raster *r, int x0, int y0, int x1, int y1, int half, int ink) {
-  int dx = x1 - x0, dy = y1 - y0, pad = half + 16;
-  int len = (int)root((uint32_t)(dx * dx) + (uint32_t)(dy * dy));
+  int pad = half + 16;
+  int32_t dx = x1 - x0, dy = y1 - y0, len = (int32_t)root((uint32_t)(dx * dx) + (uint32_t)(dy * dy));
   int left = (imin(x0, x1) - pad) >> 4, top = (imin(y0, y1) - pad) >> 4;
   bi_rect b = within(r, left, top, ((imax(x0, x1) + pad) >> 4) - left + 1, ((imax(y0, y1) + pad) >> 4) - top + 1);
   for (int Y = b.y; Y < b.y + b.h; Y++)
     for (int X = b.x; X < b.x + b.w; X++) {
-      int px = X * 16 + 8 - x0, py = Y * 16 + 8 - y0, along = px * dx + py * dy, far = px * dy - py * dx;
+      int32_t px = X * 16 + 8 - x0, py = Y * 16 + 8 - y0, along = px * dx + py * dy, far = px * dy - py * dx;
       if (far < 0) far = -far;
       if (far > pad * len) continue;
       if (along > 0 && along < len * len) {
@@ -460,7 +462,7 @@ static void draw_line(const raster *r, int x0, int y0, int x1, int y1, int half,
           px -= dx;
           py -= dy;
         }
-        far = (int)root((uint32_t)(px * px) + (uint32_t)(py * py));
+        far = (int32_t)root((uint32_t)(px * px) + (uint32_t)(py * py));
       }
       pixel(r, X, Y, ink, cover_of(half - far), false);
     }
@@ -470,18 +472,19 @@ static void draw_arc(const void *at, const bi_cmd *c, const uint8_t *arena) {
   const raster *r = at;
   (void)arena;
   int z = r->zoom, cx = c->x * z * 16 + z * 8, cy = c->y * z * 16 + z * 8;
-  int outer = c->w * z * 16 + z * 8, inner = outer - c->a * z * 16, reach = (outer >> 4) + 1;
+  int32_t outer = c->w * z * 16 + z * 8, inner = outer - c->a * z * 16;
+  int reach = (int)(outer >> 4) + 1;
   int ax = sine(c->b + 64), ay = sine(c->b), bx = sine(c->b + c->h + 64), by = sine(c->b + c->h);
   int cover = c->ink == BI_MUTED ? faint(r) : FULL;
   bi_rect b = within(r, (cx >> 4) - reach, (cy >> 4) - reach, 2 * reach + 1, 2 * reach + 1);
   for (int Y = b.y; Y < b.y + b.h; Y++)
     for (int X = b.x; X < b.x + b.w; X++) {
-      int px = X * 16 + 8 - cx, py = Y * 16 + 8 - cy, d = px * px + py * py;
+      int32_t px = X * 16 + 8 - cx, py = Y * 16 + 8 - cy, d = px * px + py * py;
       if (d > (outer + 16) * (outer + 16) || (inner > 16 && d < (inner - 16) * (inner - 16))) continue;
       bool after = ax * py >= ay * px, before = px * by >= py * bx;
       if (c->h > 128 ? !after && !before : !after || !before) continue;
-      int far = (int)root((uint32_t)d);
-      pixel(r, X, Y, c->ink, cover_of(imin(outer - far, far - inner)) * cover / FULL, false);
+      int32_t far = (int32_t)root((uint32_t)d), depth = outer - far < far - inner ? outer - far : far - inner;
+      pixel(r, X, Y, c->ink, cover_of(depth) * cover / FULL, false);
     }
 }
 
@@ -494,7 +497,7 @@ static void draw_mark(const raster *r, int x, int y, int s, int mark, int ink) {
     for (int Y = b.y; Y < b.y + b.h; Y++)
       for (int X = b.x; X < b.x + b.w; X++) {
         int dx = X * 16 + 8 - cx, dy = Y * 16 + 8 - cy;
-        int depth = (k + half - (dx < 0 ? -dx : dx) - (dy < 0 ? -dy : dy)) * 181 / 256;
+        int depth = part_of(k + half - (dx < 0 ? -dx : dx) - (dy < 0 ? -dy : dy), 181, 256);
         int out = cover_of(depth), in = s > 1 ? cover_of(depth - z * 16) : 0;
         pixel(r, X, Y, ink, out, false);
         pixel(r, X, Y, BI_PAPER, in, false);
@@ -523,10 +526,10 @@ static void draw_field(const raster *r, const uint8_t *field, int w, int h, int 
   bi_rect b = within(r, x, y, W, H);
   int slope = imax(H * 16 / h, 8);
   for (int Y = b.y; Y < b.y + b.h; Y++) {
-    int v = (2 * (Y - y) + 1) * h * 8 / H - 8, fv = v & 15, last = -1;
+    int v = part_of(2 * (Y - y) + 1, h * 8, H) - 8, fv = v & 15, last = -1;
     int nw = 0, ne = 0, sw = 0, se = 0;
     for (int X = b.x; X < b.x + b.w; X++) {
-      int u = (2 * (X - x) + 1) * w * 8 / W - 8, fu = u & 15;
+      int u = part_of(2 * (X - x) + 1, w * 8, W) - 8, fu = u & 15;
       if (u >> 4 != last || X == b.x) {
         last = u >> 4;
         nw = texel(field, w, h, last, v >> 4);
@@ -537,7 +540,7 @@ static void draw_field(const raster *r, const uint8_t *field, int w, int h, int 
       if (!(nw | ne | sw | se)) continue;
       int above = nw * (16 - fu) + ne * fu, below = sw * (16 - fu) + se * fu;
       int level = above * (16 - fv) + below * fv - 1920;
-      int cover = (int)clamp32(FULL / 2 + level * slope / 512, 0, FULL);
+      int cover = (int)clamp32(FULL / 2 + (int32_t)level * slope / 512, 0, FULL);
       if (cover) pixel(r, X, Y, ink, cover, false);
     }
   }
@@ -560,7 +563,7 @@ static bool draw_smooth(const void *at, const bi_cmd *c, int x, int y, int g) {
   const uint8_t *const *font = r->ui->fonts;
   g -= GLYPHS;
   while (g >= (int)font_count(*font)) g -= (int)font_count(*font++);
-  int sign = ((*font)[6 + g * 2] << 8 | (*font)[7 + g * 2]) - SIGNS;
+  int32_t sign = ((int32_t)(*font)[6 + g * 2] << 8 | (*font)[7 + g * 2]) - (int32_t)SIGNS;
   if (sign < 0 || sign >= (int)font_count(r->ui->smooth) - GLYPHS) return false;
   draw_field(r, smooth + GLYPHS * (LETTER_W * LETTER_H / 2) + sign * (SIGN_W * SIGN_H / 2), SIGN_W, SIGN_H, x, y,
              WIDE * scale, TH * scale, c->ink);
@@ -615,7 +618,7 @@ static int spark_y(const bi_cmd *c, const uint8_t *data, int col, int z) {
   int32_t pos = imax(c->w * z - 1, 1), at = (int32_t)imax(col, 0) * (c->len - 1);
   int i = (int)(at / pos), f = (int)(at % pos * 16 / pos), v = data[i] * 16;
   if (f) v += (data[i + 1] - data[i]) * f;
-  return (c->y + c->h) * z * 16 - z * 8 - v * ((c->h - 1) * z) / c->b;
+  return (c->y + c->h) * z * 16 - z * 8 - part_of(v, (c->h - 1) * z, c->b);
 }
 
 static void draw_spark(const void *at, const bi_cmd *c, const uint8_t *arena) {
@@ -676,7 +679,7 @@ static void op_ticks(const void *at, const bi_cmd *c, const uint8_t *arena) {
   (void)arena;
   for (int i = 0; i <= c->a; i++) {
     bool major = i == 0 || i == c->a || i * 2 == c->a;
-    block(r, (c->x + i * (c->w - 1) / c->a) * z, c->y * z, z, major ? h : imax(h - 2 * z, z), c->ink, FULL, false);
+    block(r, (c->x + part_of(i, c->w - 1, c->a)) * z, c->y * z, z, major ? h : imax(h - 2 * z, z), c->ink, FULL, false);
   }
 }
 
@@ -743,7 +746,7 @@ static int nearest(const int c[3], unsigned allowed) {
   uint32_t least = BI_NEVER;
   for (int i = 0; i < 8; i++) {
     if (!(allowed >> i & 1u)) continue;
-    int dr = c[0] - real[i][0], dg = c[1] - real[i][1], db = c[2] - real[i][2];
+    int32_t dr = c[0] - real[i][0], dg = c[1] - real[i][1], db = c[2] - real[i][2];
     uint32_t far = (uint32_t)(dr * dr * 3 + dg * dg * 5 + db * db * 2);
     if (far >= least) continue;
     least = far;
@@ -752,17 +755,20 @@ static int nearest(const int c[3], unsigned allowed) {
   return best;
 }
 
-static int bright(const int c[3]) { return (c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8; }
+static int bright(const int c[3]) { return (int)(((int32_t)c[0] * 77 + (int32_t)c[1] * 150 + (int32_t)c[2] * 29) >> 8); }
+
+static void split565(unsigned v, int c[3]) {
+  c[0] = (int)(v >> 11) * 33 >> 2;
+  c[1] = (int)(v >> 5 & 63) * 65 >> 4;
+  c[2] = (int)(v & 31) * 33 >> 2;
+}
 
 static void fetch(const bi_picture *p, int x, int y, int c[3]) {
   x = (int)clamp32(x, 0, p->w - 1);
   y = (int)clamp32(y, 0, p->h - 1);
   if (p->format == BI_PIC_565) {
     const uint8_t *s = p->px + ((size_t)y * p->w + (size_t)x) * 2;
-    int v = s[0] << 8 | s[1];
-    c[0] = (v >> 11) * 33 >> 2;
-    c[1] = (v >> 5 & 63) * 65 >> 4;
-    c[2] = (v & 31) * 33 >> 2;
+    split565((unsigned)s[0] << 8 | s[1], c);
     return;
   }
   int v;
@@ -828,7 +834,7 @@ static placing place(const bi_picture *p, int w, int h) {
 }
 
 static int even_out(int v, bool paper) {
-  int dark = v * v / 255;
+  int dark = part_of(v, v, 255);
   return paper ? (v + dark) / 2 : dark;
 }
 
@@ -897,10 +903,7 @@ static void op_image(const void *at, const bi_cmd *c, const uint8_t *arena) {
 static void color_of(const raster *r, int ink, bool paper, int c[3]) {
   int f = r->format;
   if (IS(f, BI_FMT_565)) {
-    int v = r->palette[ink];
-    c[0] = (v >> 11) * 33 >> 2;
-    c[1] = (v >> 5 & 63) * 65 >> 4;
-    c[2] = (v & 31) * 33 >> 2;
+    split565(r->palette[ink], c);
     return;
   }
   int code = ink == BI_PAPER ? paper : ink == BI_INK ? !paper : ink == BI_C && IS(f, BI_FMT_BWR) ? 3 : -1;
@@ -945,7 +948,7 @@ static void op_trail(const void *at, const bi_cmd *c, const uint8_t *arena) {
     int age = i * 3 / n, k[4];
     for (int j = 0; j < 4; j++) {
       int v = (int8_t)p[(i - 1) * 2 + j];
-      k[j] = j & 1 ? (c->y * 4 + 2 - v * c->h * 4 / 100) * z : (c->x * 4 + 2 + v * c->w * 4 / 100) * z;
+      k[j] = j & 1 ? (c->y * 4 + 2 - part_of(v, c->h * 4, 100)) * z : (c->x * 4 + 2 + part_of(v, c->w * 4, 100)) * z;
     }
     draw_line(r, k[0], k[1], k[2], k[3], (age == 2 ? 4 : 2) * z, age ? c->ink : BI_MUTED);
   }
@@ -960,13 +963,13 @@ static void op_horizon(const void *at, const bi_cmd *c, const uint8_t *arena) {
   (void)arena;
   for (int Y = b.y; Y < b.y + b.h; Y++)
     for (int X = b.x; X < b.x + b.w; X++) {
-      int px = X * 16 + 8 - cx, py = Y * 16 + 8 - cy;
-      int along = (px * cosine + py * slope) / 255, below = (py * cosine - px * slope) / 255 - rise;
+      int32_t px = X * 16 + 8 - cx, py = Y * 16 + 8 - cy;
+      int32_t along = (px * cosine + py * slope) / 255, below = (py * cosine - px * slope) / 255 - rise;
       if (along < 0) along = -along;
       bool sky = below < 0;
       if (sky == vivid) pixel(r, X, Y, vivid ? c->ink : BI_MUTED, FULL, true);
-      int rung = degree * 10, n = (below + (sky ? -rung : rung) / 2) / rung, far = below - n * rung;
-      int reach = n ? (n & 1 ? w : w * 2) * 16 / 10 : w * 32;
+      int32_t rung = degree * 10, n = (below + (sky ? -rung : rung) / 2) / rung, far = below - n * rung;
+      int32_t reach = n ? (n & 1 ? w : w * 2) * (int32_t)16 / 10 : w * (int32_t)32;
       if (n > 6 || n < -6 || along > reach) continue;
       int cover = cover_of(z * 8 - (far < 0 ? -far : far));
       if (cover) pixel(r, X, Y, BI_INK, n ? cover * 3 / 4 : cover, false);
@@ -1003,7 +1006,7 @@ static void paint(bi_ui *ui, bi_rect area, int plane) {
   if (empty(area) || !p->flush || !ui->strip_len) return;
   int unit = p->format == BI_FMT_1V ? 8 : 1;
   int stride = row_bytes(p->format, area.w);
-  int lines = imin((int)(ui->strip_len / (uint32_t)stride), 4096) * unit;
+  int lines = imin((int)(ui->strip_len / (uint32_t)stride), 4000) * unit;
   if (p->align > 1 && lines > p->align) lines -= lines % p->align;
   const bi_cmd *cmds = (const bi_cmd *)(const void *)ui->arena;
   raster r;
@@ -1125,8 +1128,9 @@ static void solid(bi_ui *ui, int x, int y, int w, int h) { fill(ui, x, y, w, h, 
 
 static void needle(bi_ui *ui, int x, int y, int angle, int from, int to, int width, int ink) {
   int dx = sine(angle + 64), dy = sine(angle);
-  bi_cmd *c = emit(ui, OP_LINE, op_line, ink, x * 4 + 2 + dx * from * 4 / 255, y * 4 + 2 + dy * from * 4 / 255,
-                   x * 4 + 2 + dx * to * 4 / 255, y * 4 + 2 + dy * to * 4 / 255);
+  bi_cmd *c = emit(ui, OP_LINE, op_line, ink, x * 4 + 2 + part_of(dx, from * 4, 255),
+                   y * 4 + 2 + part_of(dy, from * 4, 255),
+                   x * 4 + 2 + part_of(dx, to * 4, 255), y * 4 + 2 + part_of(dy, to * 4, 255));
   if (c) c->b = (uint8_t)width;
 }
 
@@ -1236,8 +1240,8 @@ static bi_rect cell(const bi_ui *ui, const bi_box *b) {
     if (!b->cap && row == rows - 1) across = b->n - row * cols;
     int W = b->r.w + b->gap, H = b->r.h + b->gap;
     int x = col * W / across, y = row * H / rows;
-    return rect(b->r.x + x, b->r.y + y, (col + 1) * W / across - b->gap - x,
-                (row + 1) * H / rows - b->gap - y);
+    return rect(b->r.x + x, b->r.y + y, part_of(col + 1, W, across) - b->gap - x,
+                part_of(row + 1, H, rows) - b->gap - y);
   }
   int weight = b->weighted ? b->weights[i] : 1;
   int from = b->fixed + i * b->gap + (b->sum ? (int)(b->acc * b->room / b->sum) : 0);
@@ -2008,7 +2012,8 @@ void bi_auto(bi_ui *ui, int n, int min_w, int min_h) {
     int rows = (n + cols - 1) / cols;
     int w = W / cols - g, h = H / rows - g;
     if (w < min_w || h < min_h) continue;
-    int32_t score = imin(w * min_h, h * min_w);
+    int32_t score = (int32_t)w * min_h, other = (int32_t)h * min_w;
+    if (other < score) score = other;
     if (score > best) {
       best = score;
       b->cols = (uint8_t)cols;
@@ -2356,12 +2361,12 @@ void bi_keys(bi_ui *ui, const char *label, int low, int n, uint32_t down, const 
       at = 0;
       for (int i = 0; i < n; i++) {
         bool dark = black[(low + i) % 12], on = down >> i & 1u;
-        int left = r.x + at * r.w / white, k = r.w / white;
+        int left = r.x + part_of(at, r.w, white), k = r.w / white;
         if (pass && dark) {
           int half = imax(k / 3, 1), from = imax(left - half - 1, r.x), to = imin(left + half, r.x + r.w);
           box(ui, from - (from > r.x), r.y, to - from + 1 + (from > r.x), h * 3 / 5, 2, on ? accent(w.o, BI_A) : BI_PAPER, BI_MUTED);
         } else if (!pass && !dark) {
-          int right = r.x + (at + 1) * r.w / white;
+          int right = r.x + part_of(at + 1, r.w, white);
           box(ui, left, r.y, right - left - 1, h, 3, on ? accent(w.o, BI_A) : BI_INK, 0);
         }
         at += !dark;
@@ -2473,7 +2478,7 @@ int bi_steps(bi_ui *ui, const char *label, uint32_t *bits, int n, int now, const
   if (room >= n * 2 && h >= 3) {
     if (named && r.h >= TH) label_text(ui, r.x, r.y + (h - TH) / 2, label, lw, w.edit);
     for (int i = 0; i < n; i++) {
-      int left = x + i * room / n, k = x + (i + 1) * room / n - left - 1;
+      int left = x + part_of(i, room, n), k = x + part_of(i + 1, room, n) - left - 1;
       bool on = *bits >> i & 1u;
       if (on)
         fill(ui, left, r.y, k, h, i == now ? BI_D : accent(o, BI_INK));
@@ -2627,9 +2632,9 @@ int bi_list(bi_ui *ui, const char *label, const char *const *names, int n, int32
       text(ui, r.x + 3, y + i * pitch + (pitch - TH) / 2, 1, on ? BI_PAPER : BI_INK, names[first + i], wide - 6);
     }
     if (rows < n) {
-      int tall = rows * pitch, bar = imax(tall * rows / n, 5);
+      int tall = rows * pitch, bar = imax(part_of(tall, rows, n), 5);
       fill(ui, r.x + r.w - 2, y, 1, tall, BI_MUTED);
-      box(ui, r.x + r.w - 3, y + (tall - bar) * first / (n - rows), 3, bar, 0, BI_INK, 0);
+      box(ui, r.x + r.w - 3, y + part_of(tall - bar, first, n - rows), 3, bar, 0, BI_INK, 0);
     }
     set_parts(ui, named ? 2 : 1, BI_PART_VALUE, BI_PART_LABEL, 0);
   }
@@ -2878,7 +2883,7 @@ void bi_scope(bi_ui *ui, const char *label, const bi_blip *blips, int n, int swe
       needle(ui, cx, cy, sweep - 64, 0, radius - 1, 2, accent(o, BI_B));
     for (int i = 0; blips && i < n; i++) {
       int bx = clamp32(blips[i].x, -100, 100), by = clamp32(blips[i].y, -100, 100);
-      mark(ui, cx + bx * (radius - 3) / 100, cy - by * (radius - 3) / 100, 2, blips[i].mark,
+      mark(ui, cx + part_of(bx, radius - 3, 100), cy - part_of(by, radius - 3, 100), 2, blips[i].mark,
            blips[i].ink ? blips[i].ink % BI_INKS : BI_B);
     }
     ui->parts = (uint8_t)(BI_PART_GRAPHIC | (named ? BI_PART_LABEL : 0));
@@ -3180,11 +3185,11 @@ void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt
     if (radius >= 22)
       for (int i = 0; i < 4; i++) {
         int a = i * 64 - turn - 64, far = radius - 9;
-        text(ui, cx + sine(a + 64) * far / 255 - 2, cy + sine(a) * far / 255 - 3, 1, i ? BI_INK : BI_C, points[i], 5);
+        text(ui, cx + part_of(sine(a + 64), far, 255) - 2, cy + part_of(sine(a), far, 255) - 3, 1, i ? BI_INK : BI_C, points[i], 5);
       }
     if (bug >= 0) {
       int a = degrees_to(bug) - turn - 64;
-      mark(ui, cx + sine(a + 64) * (radius - 2) / 255, cy + sine(a) * (radius - 2) / 255, 2, BI_MARK_DIAMOND, BI_D);
+      mark(ui, cx + part_of(sine(a + 64), radius - 2, 255), cy + part_of(sine(a), radius - 2, 255), 2, BI_MARK_DIAMOND, BI_D);
     }
     needle(ui, cx, cy, 192, radius - 5, radius, 6, accent(o, BI_D));
     int inner = 2 * (radius - (radius >= 22 ? 17 : 5));
@@ -3253,7 +3258,7 @@ void bi_trail(bi_ui *ui, const char *label, const bi_blip *path, int n, const bi
     if (path && n > 0) {
       const bi_blip *end = &path[n - 1];
       int x = (int)clamp32(end->x, -100, 100), y = (int)clamp32(end->y, -100, 100);
-      mark(ui, cx + x * rx / 100, cy - y * ry / 100, 2, end->mark, end->ink ? end->ink % BI_INKS : BI_INK);
+      mark(ui, cx + part_of(x, rx, 100), cy - part_of(y, ry, 100), 2, end->mark, end->ink ? end->ink % BI_INKS : BI_INK);
     }
   }
   close_item(ui);
@@ -3263,8 +3268,8 @@ void bi_callout(bi_ui *ui, int x, int y, const char *const *names, const char *c
                 const bi_opt *o) {
   bi_rect p = ui->plot, f = ui->field;
   if (empty(p) || !names || !values || n < 1) return;
-  int px = p.x + p.w / 2 + (int)clamp32(x, -100, 100) * ((p.w - 7) / 2) / 100;
-  int py = p.y + p.h / 2 - (int)clamp32(y, -100, 100) * ((p.h - 7) / 2) / 100;
+  int px = p.x + p.w / 2 + part_of((int)clamp32(x, -100, 100), (p.w - 7) / 2, 100);
+  int py = p.y + p.h / 2 - part_of((int)clamp32(y, -100, 100), (p.h - 7) / 2, 100);
   int right = f.x + f.w - px, left = px - f.x + 1, name_w = 0, value_w = 0, lines = 0, w = 0;
   int most = imin(n, (f.h - 5) / ROW);
   for (; lines < most; lines++) {

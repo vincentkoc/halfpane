@@ -2,7 +2,9 @@
 #define BISTABLE_DEMO_H
 
 #include "bistable_icons.h"
+#ifndef DEMO_PHOTO_READY
 #include "demo_lake.h"
+#endif
 
 enum {
   DEMO_POWER,
