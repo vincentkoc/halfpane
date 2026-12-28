@@ -143,6 +143,7 @@ typedef struct {
   uint32_t bytes;
   uint16_t item_cap, item_n, shown_n, cmd_n;
   const uint8_t *fonts[BI_MAX_FONTS];
+  const uint8_t *smooth;
   uint8_t font_n;
 
   bi_box stack[BI_MAX_DEPTH];
@@ -161,7 +162,7 @@ typedef struct {
   uint32_t focus_id, active_id;
   int16_t focus_idx, focus_n, focus_total, focus_want;
   int16_t nav, adjust;
-  uint8_t edit;
+  uint8_t edit, grip;
   bool focus_seen, focus_on, ok, back, one_button;
   int32_t undo[2];
 
@@ -208,6 +209,19 @@ void bi_scale(bi_ui *ui, const char *label, int32_t value, int32_t lo, int32_t h
               const bi_opt *opt);
 void bi_spark(bi_ui *ui, const char *label, const int32_t *data, int n, const bi_opt *opt);
 void bi_lamp(bi_ui *ui, const char *label, bool on, const bi_opt *opt);
+void bi_gauge(bi_ui *ui, const char *label, int32_t value, int32_t lo, int32_t hi,
+              const bi_opt *opt);
+void bi_bars(bi_ui *ui, const char *label, const int32_t *data, int n, int32_t lo, int32_t hi,
+             const bi_opt *opt);
+void bi_time(bi_ui *ui, const char *label, int32_t seconds, const bi_opt *opt);
+void bi_change(bi_ui *ui, const char *label, int32_t value, int32_t before, const bi_opt *opt);
+void bi_count(bi_ui *ui, const char *label, int32_t value, int32_t of, const bi_opt *opt);
+void bi_table(bi_ui *ui, const char *const *names, const char *const *values, int n,
+              const bi_opt *opt);
+void bi_log(bi_ui *ui, const char *const *lines, int n, const bi_opt *opt);
+void bi_notice(bi_ui *ui, const char *icon, const char *text, const bi_opt *opt);
+/** Piano keys from note `low` (0 is a C). Bit 0 of `down` is the first key. */
+void bi_keys(bi_ui *ui, const char *label, int low, int n, uint32_t down, const bi_opt *opt);
 void bi_scope(bi_ui *ui, const char *label, const bi_blip *blips, int n, int sweep,
               const bi_opt *opt);
 void bi_timeline(bi_ui *ui, const char *const *lanes, int lane_n, const bi_event *events,
@@ -218,6 +232,13 @@ int bi_switch(bi_ui *ui, const char *label, bool *on, const bi_opt *opt);
 int bi_steps(bi_ui *ui, const char *label, uint32_t *bits, int n, int now, const bi_opt *opt);
 int bi_select(bi_ui *ui, const char *label, const char *const *names, int n, int32_t *index,
               const bi_opt *opt);
+int bi_list(bi_ui *ui, const char *label, const char *const *names, int n, int32_t *index,
+            const bi_opt *opt);
+/** Returns the pad that was hit, or -1. */
+int bi_pads(bi_ui *ui, const char *label, const char *const *names, int n, int across,
+            const bi_opt *opt);
+int bi_range(bi_ui *ui, const char *label, int32_t *from, int32_t *to, int32_t lo, int32_t hi,
+             const bi_opt *opt);
 int bi_fader(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t hi,
              const bi_opt *opt);
 int bi_knob(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t hi,

@@ -214,8 +214,8 @@ static inline void demo_groove(bi_ui *ui, demo_state *d) {
   }
   bi_done(ui);
   bi_auto(ui, 4, 52, 20);
-  bi_knob(ui, "CUTOFF", &d->cutoff, 0, 127, NULL);
-  bi_knob(ui, "SWING", &d->swing, 0, 50, &percent);
+  bi_knob(ui, "CUT", &d->cutoff, 0, 127, NULL);
+  bi_knob(ui, "SWG", &d->swing, 0, 50, &percent);
   bi_fader(ui, BI_ICON_VOLUME, &d->volume, 0, 100, &percent);
   bi_switch(ui, "RUN", &d->run, NULL);
   bi_done(ui);
@@ -278,17 +278,27 @@ static inline void demo_console(bi_ui *ui, demo_state *d) {
   bpm.unit = "BPM";
   percent.unit = "%";
   if (!wide) {
-    bi_auto(ui, 10, 56, 24);
+    static const int16_t stack[7] = {-9, 5, 6, 5, 5, 3, -9};
+    bi_rows(ui, 7, stack);
+    bi_status(ui, "BISTABLE", &badges[2], 2, NULL);
+    bi_cols(ui, 2, NULL);
     bi_fader(ui, "GAIN", &d->gain, -240, 120, &gain);
     bi_meter(ui, "PEAK", d->peak, 0, 100, &peak);
+    bi_done(ui);
+    bi_cols(ui, 2, NULL);
     bi_scope(ui, "SCOPE", d->blips, 4, (int)d->sweep, &green);
     bi_xy(ui, "PAD", &d->pad_x, &d->pad_y, 0, 100, NULL);
+    bi_done(ui);
+    bi_cols(ui, 2, NULL);
     bi_knob(ui, "CUTOFF", &d->cutoff, 0, 127, &blue);
     bi_stepper(ui, "TEMPO", &d->tempo, 40, 240, &bpm);
+    bi_done(ui);
     bi_spark(ui, "SIGNAL", d->history, 48, &blue);
     bi_steps(ui, "KCK", &d->steps[0], 16, (int)d->beat, &blue);
+    bi_cols(ui, 2, NULL);
     bi_select(ui, "WAVE", demo_waves, 4, &d->wave, NULL);
     bi_switch(ui, "RUN", &d->run, NULL);
+    bi_done(ui);
     bi_done(ui);
     return;
   }
@@ -301,7 +311,7 @@ static inline void demo_console(bi_ui *ui, demo_state *d) {
   bi_cols(ui, 3, NULL);
   bi_knob(ui, "FREQ", &d->cutoff, 0, 127, &blue);
   bi_knob(ui, "RESO", &d->resonance, 0, 127, &blue);
-  bi_knob(ui, "SWING", &d->swing, 0, 50, NULL);
+  bi_knob(ui, "SWNG", &d->swing, 0, 50, NULL);
   bi_done(ui);
   bi_done(ui);
   bi_rows(ui, 2, halves);

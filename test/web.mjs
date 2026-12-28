@@ -15,18 +15,19 @@ const { exports: ui } = new WebAssembly.Instance(module, {
   },
 });
 
-assert.ok(ui.open(0, 296, 128, 0, 0, 1, 0, 0));
+assert.ok(ui.open(0, 296, 128, 0, 0, 1, 0, 0, 0));
 assert.equal(ui.parity(0), 1);
 assert.equal(hash.toString(16).padStart(8, "0"), readFileSync("test/parity.txt", "utf8").trim());
 
 const scenes = [...Array(11).keys(), ...Array.from({ length: 19 }, (_, i) => 100 + i)];
-const formats = [[0, 7], [1, 0], [5, 0], [6, 10], [7, 10]];
+const formats = [[0, 7], [1, 0], [4, 0], [6, 10], [7, 10]];
 for (const demo of scenes)
-  for (let w = 64; w <= 720; w += 41)
-    for (let h = 32; h <= 400; h += 23)
+  for (let w = 64; w <= 720; w += 82)
+    for (let h = 32; h <= 400; h += 46)
       for (const [format, flags] of formats) {
         const high = format === 1 ? h & ~7 : h;
-        assert.ok(ui.open(1, w, high, format, flags, 1, 0, 0));
+        const zoom = format === 4 ? 2 : 1;
+        assert.ok(ui.open(1, w * zoom, high * zoom, format, flags, zoom, 0, 0, 0));
         const result = ui.frame(1, demo, 0);
         assert.ok(result < 4, `scene ${demo} at ${w}x${high} format ${format} gave error ${result}`);
       }

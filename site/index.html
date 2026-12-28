@@ -7,7 +7,7 @@
 <meta name="description" content="Meters, dials, faders and scopes that fit themselves to e-paper, OLED and TFT screens. Written in C, with Rust, Go and MicroPython versions.">
 <meta name="theme-color" content="#07070a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%2307070a' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23f0efe6' d='M1 1h3v6H1z'/%3E%3Cpath fill='%236cddaa' d='M5 4h2v3H5z'/%3E%3C/svg%3E">
-<link rel="preload" href="bistable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="site.js"></script>
 </head>
@@ -20,12 +20,13 @@
   <fieldset id="view">
     <legend>Show every screen as</legend>
   </fieldset>
+  <label class="menu"><span>Screen</span><select id="menu"></select></label>
 </header>
 
 <main id="top">
   <section class="hero">
-    <div class="fits"><div class="device"><canvas id="hero" tabindex="0" role="application" aria-label="Live demo panel. Use the arrow keys to move between controls and Enter to change one."></canvas><button id="grip" type="button" aria-label="Resize the panel. Use the arrow keys, or drag."></button></div>
-    <p class="status"><span id="hero-size"></span><span>Drag the corner to resize it</span></p></div>
+    <div id="hero-stage"><div class="fits"><div class="device"><canvas id="hero" tabindex="0" role="application" aria-label="Live demo panel. Use the arrow keys to move between controls and Enter to change one."></canvas><button id="grip" type="button" aria-label="Resize the panel. Use the arrow keys, or drag."></button></div>
+    <p class="status"><span id="hero-size"></span><span>Drag the corner to resize it</span></p></div></div>
     <div class="intro">
       <h1>An interface kit for <span>e-paper</span> and small screens</h1>
       <div>

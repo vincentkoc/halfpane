@@ -2,8 +2,9 @@
 #include "../examples/demo_ja.h"
 #include "../examples/demo_ko.h"
 #include "../examples/demo_zh.h"
+#include "bistable_smooth.h"
 
-enum { SCREENS = 48, MEMORY = 8192, STRIP = 25600 };
+enum { SCREENS = 96, MEMORY = 8192, STRIP = 65536 };
 
 typedef struct {
   bi_ui ui;
@@ -31,7 +32,7 @@ static void on_refresh(void *user, const bi_rect *r, int mode) {
 }
 static bool on_busy(void *user) { return js_busy((int)((screen *)user - screens)) != 0; }
 
-EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zoom, int live_ms, int keep) {
+EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zoom, int live_ms, int keep, int look) {
   screen *s = &screens[id];
   s->panel = bi_panel_web(w, h, zoom);
   s->panel.format = (uint8_t)format;
@@ -44,11 +45,12 @@ EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zo
   s->panel.refresh = on_refresh;
   s->panel.busy = on_busy;
   s->panel.user = s;
+  s->panel.palette = look == 1 ? bi_theme_light : look == 2 ? bi_theme_amber : bi_theme_dark;
   if (format == BI_FMT_2I) s->panel.palette = bi_colors_bwry;
   if (format == BI_FMT_4I) s->panel.palette = bi_colors_e6;
   if (!keep) demo_init(&s->demo);
   return bi_init(&s->ui, &s->panel, s->memory, sizeof s->memory, strip, sizeof strip) &&
-         bi_font(&s->ui, bi_icons, BI_ICONS_SIZE) && bi_font(&s->ui, demo_zh, sizeof demo_zh) &&
+         bi_font(&s->ui, bi_icons, BI_ICONS_SIZE) && bi_font(&s->ui, bi_smooth, BI_SMOOTH_SIZE) && bi_font(&s->ui, demo_zh, sizeof demo_zh) &&
          bi_font(&s->ui, demo_ja, sizeof demo_ja) && bi_font(&s->ui, demo_ko, sizeof demo_ko);
 }
 
@@ -141,6 +143,7 @@ EXPORT(parity) int parity(int id) {
   bool fan = true;
   temp.decimals = 1;
   temp.unit = "\xC2\xB0" "C";
+  ui->smooth = NULL;
   bi_begin(ui, 0);
   bi_rows(ui, 2, NULL);
   bi_cols(ui, 3, NULL);

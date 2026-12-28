@@ -4,6 +4,11 @@
   font.py icons
       Build src/bistable_icons.h and .c from fonts/icons.txt.
 
+  font.py smooth JetBrainsMono-Medium.ttf
+      Build src/bistable_smooth.h and .c, the soft-edged letters and icons for
+      color screens. Needs Pillow, NumPy and SciPy:
+      uv run --with pillow --with numpy --with scipy tools/font.py smooth FONT
+
   font.py cjk --lang zh_hans --name my_font --out my_font.h main.c
       Collect the Chinese, Japanese or Korean characters used in your files and
       write just those. Use --text for loose text, --common for the usual set of
@@ -228,6 +233,70 @@ def make_cjk(args):
     print(f"{len(small)} characters, {len(data)} bytes")
 
 
+SMOOTH_HEADER = """#ifndef BISTABLE_SMOOTH_H
+#define BISTABLE_SMOOTH_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define BI_SMOOTH_SIZE %d
+extern const uint8_t bi_smooth[BI_SMOOTH_SIZE];
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+"""
+
+
+def make_smooth(path):
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    from scipy.ndimage import distance_transform_edt
+    from signs import SIGNS, draw
+
+    fine = 32
+
+    def field(shape, w, h):
+        far = distance_transform_edt(shape) - distance_transform_edt(~shape)
+        edge = fine // 2 - 1
+        rows = [[far[y * fine + edge : y * fine + edge + 2, x * fine + edge : x * fine + edge + 2].mean() / fine
+                 for x in range(w)] for y in range(h)]
+        level = np.clip(np.round(7.5 + 4 * np.array(rows)), 0, 15).astype(int).ravel()
+        return bytes(int(a) << 4 | int(b) for a, b in zip(level[::2], level[1::2]))
+
+    font = ImageFont.truetype(path, 1000)
+    cap = -font.getbbox("H", anchor="ls")[1]
+    advance = font.getlength("H")
+    high, wide = 13.7 * fine / cap, 11.2 * fine / advance
+    pad = 4 * fine
+    out = b""
+    for code in [*range(32, 127), 0xB0, 0xB5]:
+        big = Image.new("L", (1000, 1600))
+        ImageDraw.Draw(big).text((200, 1100), chr(code), font=font, fill=255, anchor="ls")
+        small = big.resize((round(1000 * wide), round(1600 * high)), Image.LANCZOS)
+        cell = Image.new("L", (14 * fine + 2 * pad, 20 * fine + 2 * pad))
+        cell.paste(small, (round(pad + 6 * fine - (200 + advance / 2) * wide), round(pad + 14.85 * fine - 1100 * high)))
+        shape = np.array(cell)[pad:-pad, pad:-pad] > 127
+        out += field(shape, 14, 20)
+    signs = read_icons()
+    if len(signs) != len(SIGNS):
+        sys.exit("tools/signs.py and fonts/icons.txt list different icons")
+    for i in range(len(signs)):
+        out += field(np.array(draw(i, fine)) > 127, 16, 14)
+    data = b"BF" + bytes([2, 0]) + struct.pack(">H", 97 + len(signs)) + out
+    (ROOT / "src" / "bistable_smooth.h").write_text(SMOOTH_HEADER % len(data))
+    notice = "Letters from JetBrains Mono, SIL Open Font License 1.1, see fonts/OFL-JetBrainsMono.txt"
+    (ROOT / "src" / "bistable_smooth.c").write_text(
+        f'#include "bistable_smooth.h"\n\n/* {notice} */\nconst uint8_t bi_smooth[BI_SMOOTH_SIZE] = {{\n{c_bytes(data)}\n}};\n'
+    )
+    print(f"{len(data):,} bytes")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -242,9 +311,13 @@ def main():
     cjk.add_argument("--text", default="")
     cjk.add_argument("--common", action="store_true")
     cjk.add_argument("--small", action="store_true")
+    smooth = sub.add_parser("smooth")
+    smooth.add_argument("font")
     args = parser.parse_args()
     if args.command == "icons":
         make_icons()
+    elif args.command == "smooth":
+        make_smooth(args.font)
     else:
         make_cjk(args)
 

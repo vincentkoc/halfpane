@@ -1,5 +1,6 @@
 #include "../src/bistable.c"
 #include "../src/bistable_icons.c"
+#include "../src/bistable_smooth.c"
 #include "cjk.h"
 
 #include <stdio.h>
@@ -97,7 +98,7 @@ static rig *make(bi_panel p, size_t strip) {
   r->dev.panel.user = &r->dev;
   r->dev.thin = strip != 0;
   CHECK(bi_init(&r->ui, &r->dev.panel, r->mem, sizeof r->mem, r->strip, strip ? strip : sizeof r->strip), "init");
-  CHECK(bi_font(&r->ui, bi_icons, sizeof bi_icons) && bi_font(&r->ui, test_cjk, sizeof test_cjk), "font");
+  CHECK(bi_font(&r->ui, bi_smooth, sizeof bi_smooth) && bi_font(&r->ui, bi_icons, sizeof bi_icons) && bi_font(&r->ui, test_cjk, sizeof test_cjk), "font");
   return r;
 }
 
@@ -115,7 +116,7 @@ static const char *const names3[] = {"A", "B", "C"};
 static const char *const modes[] = {"AUTO", "HEAT", "COOL", "OFF"};
 static const char *const lanes[] = {"KCK", "SNR", "HAT"};
 
-enum { WIDGETS = 20, CONTROLS_FROM = 9, CONTROLS_TO = 17, CJK = 128 };
+enum { WIDGETS = 32, CONTROLS_FROM = 9, CONTROLS_TO = 17, CJK = 128 };
 
 static const char *const cjk_names[] = {"客厅温度", "风扇", BI_ICON_FAN "湿度"};
 static const char *const badges[] = {"09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_2 "52"};
@@ -170,6 +171,18 @@ static int widget_at(bi_ui *ui, int kind, model *m, int flavor) {
     case 17: return bi_steps(ui, "KCK", &m->bits, 16, (int)(m->v[2] & 15), &o);
     case 18: bi_icon(ui, BI_ICON_SUN, "SUNNY", &o); return 0;
     case 19: bi_status(ui, "KITCHEN", badges, 3, &o); return 0;
+    case 20: bi_gauge(ui, "GAIN", m->v[1], 0, 1000, &o); return 0;
+    case 21: bi_bars(ui, "BANDS", m->hist, 40, -300, 300, &o); return 0;
+    case 22: bi_time(ui, "LEFT", m->v[0], &o); return 0;
+    case 23: bi_change(ui, "TEMP", m->v[1], m->v[2], &o); return 0;
+    case 24: bi_count(ui, "STEPS", m->v[1], 1000, &o); return 0;
+    case 25: bi_table(ui, names3, modes, 3, &o); return 0;
+    case 26: bi_log(ui, modes, 4, &o); return 0;
+    case 27: bi_notice(ui, BI_ICON_ALERT, "Door open for too long", &o); return 0;
+    case 28: bi_keys(ui, "KEYS", (int)(m->bits & 15), 24, m->bits, &o); return 0;
+    case 29: return bi_list(ui, "MODE", modes, 4, &m->v[4], &o);
+    case 30: return bi_pads(ui, "PADS", modes, 4, 2, &o) >= 0 ? BI_COMMITTED : BI_NONE;
+    case 31: return bi_range(ui, "LOOP", &m->v[5], &m->v[7], 0, 1000, &o);
     default: return bi_xy(ui, "PAD", &m->v[5], &m->v[7], 0, 1000, &o);
   }
 }
@@ -410,7 +423,7 @@ static int tap_button(rig *r, int kind, model *m, uint32_t *now, uint32_t hold) 
 }
 
 static void test_one_button(void) {
-  for (int kind = CONTROLS_FROM; kind <= CONTROLS_TO; kind++) {
+  for (int kind = CONTROLS_FROM; kind <= 31; kind = kind == CONTROLS_TO ? 29 : kind + 1) {
     rig *r = make(bi_panel_epd_250x122(), 0);
     r->dev.panel.busy = NULL;
     model m;
@@ -427,7 +440,7 @@ static void test_one_button(void) {
       if (e > best) best = e;
     }
     CHECK(best == BI_COMMITTED, "widget %d cannot be operated with one button", kind);
-    if (kind != 9) CHECK(memcmp(&before, &m, sizeof m) != 0 || kind == 10, "widget %d did not change", kind);
+    if (kind != 9 && kind != 30) CHECK(memcmp(&before, &m, sizeof m) != 0 || kind == 10, "widget %d did not change", kind);
     free(r);
   }
 }
@@ -621,6 +634,57 @@ static void test_steps(void) {
   free(r);
 }
 
+static void test_more(void) {
+  rig *r = make(bi_panel_web(160, 80, 1), 0);
+  bi_ui *ui = &r->ui;
+  int32_t from = 20, to = 80, index = 0;
+  int events = 0;
+  for (int i = 0; i < 4; i++) {
+    static const int16_t x[4] = {40, 158, 2, 158};
+    bi_touch(ui, x[i], 24, i != 3);
+    bi_begin(ui, (uint32_t)i);
+    events |= bi_range(ui, "LOOP", &from, &to, 0, 100, NULL);
+    CHECK(bi_end(ui) < BI_ERR_MEMORY, "error");
+    CHECK(from <= to, "the ends of a range crossed: %d to %d", (int)from, (int)to);
+    if (i == 1) CHECK(from == 80 && to == 80, "the near end should stop at the far end, got %d to %d", (int)from, (int)to);
+  }
+  CHECK(events & BI_COMMITTED, "range never committed");
+  static const char *const many[] = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"};
+  bi_touch(ui, 20, 40, true);
+  int event = 0;
+  for (int i = 0; i < 2; i++) {
+    bi_begin(ui, 10);
+    event = bi_list(ui, "LIST", many, 12, &index, NULL);
+    CHECK(bi_end(ui) < BI_ERR_MEMORY, "error");
+    bi_touch(ui, 20, 40, false);
+  }
+  CHECK(event == BI_COMMITTED && index > 0 && index < 6, "tapped row %d", (int)index);
+  int hit = -1;
+  bi_touch(ui, 150, 70, true);
+  for (int i = 0; i < 2; i++) {
+    bi_begin(ui, 20);
+    hit = bi_pads(ui, NULL, many, 4, 2, NULL);
+    CHECK(bi_end(ui) < BI_ERR_MEMORY && (i || hit == -1), "a pad fired before release");
+    bi_touch(ui, 150, 70, false);
+  }
+  CHECK(hit == 3, "hit pad %d", hit);
+  static const struct {
+    int32_t seconds;
+    const char *want;
+  } times[] = {{0, "00:00"}, {75, "01:15"}, {-9, "-00:09"}, {3661, "1:01:01"}, {INT32_MIN, "-596523:14:08"}};
+  for (int i = 0; i < 5; i++) {
+    bi_begin(ui, 30);
+    bi_time(ui, NULL, times[i].seconds, NULL);
+    bi_end(ui);
+    const bi_cmd *c = (const bi_cmd *)(const void *)ui->arena;
+    size_t n = strlen(times[i].want);
+    CHECK(c->op == OP_TEXT && c->len == n, "time %d has %d characters", i, c->len);
+    for (size_t k = 0; k < n; k++)
+      CHECK(ui->arena[c->data + k] + 32 == times[i].want[k], "time %d is wrong at %zu", i, k);
+  }
+  free(r);
+}
+
 static void test_cut(void) {
   rig *r = make(bi_panel_web(200, 20, 1), 0);
   static const char *const names[] = {"TUE 18", "FRI -2", BI_ICON_SUN " SOLAR TODAY", "ONE TWO THREE"};
@@ -757,7 +821,7 @@ int main(int argc, char **argv) {
   } tests[] = {{"strips", test_strips},       {"detail", test_detail},   {"button", test_one_button},
                {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
                {"limits", test_limits},       {"paging", test_paging},
-               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps}, {"cut", test_cut},
+               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more},
                {"golden", test_golden},       {"parity", test_parity}};
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
     if (*only && strcmp(only, tests[i].name)) continue;

@@ -4,6 +4,7 @@
 
 #include "../src/bistable.c"
 #include "../src/bistable_icons.c"
+#include "../src/bistable_smooth.c"
 #include "../examples/demo.h"
 #include "../examples/demo_ja.h"
 #include "../examples/demo_ko.h"
@@ -41,6 +42,7 @@ int main(int argc, char **argv) {
   demo_init(&d);
   if (!s.image || !strip || !bi_init(&ui, &p, memory, sizeof memory, strip, strip_len)) return 1;
   bi_font(&ui, bi_icons, BI_ICONS_SIZE);
+  bi_font(&ui, bi_smooth, BI_SMOOTH_SIZE);
   bi_font(&ui, demo_zh, sizeof demo_zh);
   bi_font(&ui, demo_ja, sizeof demo_ja);
   bi_font(&ui, demo_ko, sizeof demo_ko);

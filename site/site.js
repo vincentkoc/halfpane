@@ -18,68 +18,85 @@ const PAPER = [226, 228, 224];
 const mono = [PAPER, [30, 32, 34]];
 const epaper = { bits: 1, format: 0, flags: 7, live: 3000, colors: mono, partial: 320, full: 900 };
 const KINDS = {
-  color: { name: "Color", bits: 8, format: 5, flags: 0, live: 0, colors: theme(0) },
-  light: { name: "Light", bits: 8, format: 5, flags: 0, live: 0, colors: theme(1) },
-  amber: { name: "Amber", bits: 8, format: 5, flags: 0, live: 0, colors: theme(2) },
-  oled: { name: "OLED", bits: 1, format: 1, flags: 0, live: 0, colors: [[4, 6, 9], [206, 234, 255]] },
-  epaper: { name: "E-paper", ...epaper },
-  four: { name: "4-color", bits: 2, format: 6, flags: 10, live: 15000, full: 2400, colors: [[34, 34, 36], PAPER, [222, 178, 44], [184, 48, 42]] },
+  color: { name: "Dark", fine: true, look: 0, colors: theme(0), chips: [4, 5, 6, 7] },
+  light: { name: "Light", fine: true, look: 1, colors: theme(1), chips: [4, 5, 6, 7] },
+  amber: { name: "Amber", fine: true, look: 2, colors: theme(2), chips: [4, 6] },
+  oled: { name: "OLED", bits: 1, format: 1, flags: 0, live: 0, colors: [[4, 6, 9], [206, 234, 255]], chips: [1] },
+  epaper: { name: "E-paper", ...epaper, chips: [0, 1] },
+  four: { name: "4-color", bits: 2, format: 6, flags: 10, live: 15000, full: 1500, colors: [[34, 34, 36], PAPER, [222, 178, 44], [184, 48, 42]], chips: [0, 1, 2, 3] },
   six: {
-    name: "6-color", bits: 4, format: 7, flags: 10, live: 20000, full: 3000,
+    name: "6-color", bits: 4, format: 7, flags: 10, live: 20000, full: 1800, chips: [0, 1, 2, 3, 5, 6],
     colors: [[34, 34, 36], PAPER, [218, 186, 52], [172, 46, 44], PAPER, [48, 84, 160], [52, 122, 84]],
   },
 };
+const RGB = new Uint32Array(65536);
+for (let c = 0; c < 65536; c++) RGB[c] = rgba([(c >> 11) * 8.226, ((c >> 5) & 63) * 4.048, (c & 31) * 8.226].map(Math.round));
 
 class Screen {
-  constructor(canvas, kind, w, h, scene, scale, follow = true) {
+  constructor(canvas, kind, scene, size, { follow = true, zoom = 0 } = {}) {
     this.id = screens.push(this) - 1;
     this.canvas = canvas;
     this.pen = canvas.getContext("2d");
     this.scene = scene;
-    this.scale = scale;
+    this.size = size;
+    this.zoomed = zoom;
     this.follow = follow;
     this.home = kind;
     this.partials = this.fulls = 0;
     this.sent = 1;
     this.visible = false;
-    this.setup(kind, w, h, false);
+    this.setup(kind, false);
     new IntersectionObserver(([e]) => (this.visible = e.isIntersecting), { rootMargin: "60px" }).observe(canvas);
   }
 
-  setup(kind, w, h, keep = true) {
+  setup(kind = this.kind, keep = true) {
+    const [w, h, css] = this.size();
+    const look = KINDS[kind];
+    const ratio = devicePixelRatio;
+    const zoom = look.fine ? this.zoomed || Math.max(2, Math.min(4, Math.round(css * ratio))) : 1;
+    const dot = look.fine ? css : Math.max(1, Math.floor(css * ratio)) / ratio;
+    const key = [kind, w, h, zoom].join();
     this.kind = kind;
-    this.look = KINDS[kind];
-    this.asked = [w, h];
-    if (this.look.format === 1) h &= ~7;
-    this.w = w;
-    this.h = h;
-    this.next = new Uint8Array(w * h);
-    this.shown = new Uint8Array(w * h);
-    this.ghost = new Int8Array(w * h);
+    this.look = look;
+    this.dots = [w, h];
+    const tall = look.format === 1 ? h & ~7 : h;
+    this.canvas.style.width = `${w * dot}px`;
+    this.canvas.style.height = `${tall * dot}px`;
+    if (key === this.key) return;
+    this.key = key;
+    this.w = this.canvas.width = w * zoom;
+    this.h = this.canvas.height = tall * zoom;
     this.drive = null;
-    this.canvas.width = w;
-    this.canvas.height = h;
-    this.image = this.pen.createImageData(w, h);
-    this.dots = new Uint32Array(this.image.data.buffer);
-    this.solid = Uint32Array.from(this.look.colors, rgba);
-    const edge = this.look.format < 6 ? 0 : 1;
-    this.canvas.style.boxShadow = `0 0 0 6px rgb(${this.look.colors[edge].join(" ")})`;
-    this.fit();
-    ui.open(this.id, w, h, this.look.format, this.look.flags, 1, this.look.live, keep ? 1 : 0);
+    this.stale = false;
+    this.canvas.classList.toggle("fine", !!look.fine);
+    const back = look.colors[look.format > 5 ? 1 : 0];
+    this.canvas.parentElement.style.setProperty("--screen", `rgb(${back.join(" ")})`);
+    if (!look.fine) {
+      this.next = new Uint8Array(w * tall);
+      this.shown = new Uint8Array(w * tall);
+      this.ghost = new Int8Array(w * tall);
+      this.image = this.pen.createImageData(w, tall);
+      this.pixels = new Uint32Array(this.image.data.buffer);
+      this.solid = Uint32Array.from(look.colors, rgba);
+      if (look.format > 5) this.shown.fill(1);
+    }
+    ui.open(this.id, this.w, this.h, look.fine ? 4 : look.format, look.flags || 0, zoom, look.live || 0, keep ? 1 : 0, look.look || 0);
+    this.fresh = true;
     this.due = this.stepped = 0;
-    if (this.look.format > 5) this.shown.fill(1);
-    this.paint();
-  }
-
-  fit() {
-    const dot = this.scale(this.w, this.h);
-    this.canvas.style.width = `${this.w * dot}px`;
-    this.canvas.style.height = `${this.h * dot}px`;
+    if (look.fine) this.draw(performance.now());
+    else this.paint();
   }
 
   flush(x, y, w, h, at, len, plane) {
     if (plane) return;
     const px = new Uint8Array(ui.memory.buffer, at, len);
+    if (this.look.fine) {
+      const band = this.pen.createImageData(w, h);
+      const out = new Uint32Array(band.data.buffer);
+      for (let i = 0, j = 0; i < out.length; i++, j += 2) out[i] = RGB[(px[j] << 8) | px[j + 1]];
+      this.pen.putImageData(band, x, y);
+      return;
+    }
     const { bits, format, flags } = this.look;
     const row = format === 1 ? w : Math.ceil((w * bits) / 8);
     const flip = flags & 1;
@@ -87,8 +104,7 @@ class Screen {
     for (let j = 0; j < h; j++) {
       let to = (y + j) * this.w + x;
       for (let i = 0; i < w; i++, to++) {
-        if (bits === 8) this.next[to] = px[j * row + i];
-        else if (format === 1) this.next[to] = (px[(j >> 3) * row + i] >> (j & 7)) & 1;
+        if (format === 1) this.next[to] = (px[(j >> 3) * row + i] >> (j & 7)) & 1;
         else {
           const bit = i * bits;
           this.next[to] = ((px[j * row + (bit >> 3)] >> (8 - bits - (bit & 7))) & most) ^ flip;
@@ -102,6 +118,12 @@ class Screen {
   }
 
   refresh(x, y, w, h, mode) {
+    if (this.fresh) {
+      this.fresh = false;
+      this.shown.set(this.next);
+      this.stale = true;
+      return;
+    }
     this.sent = (w * h) / (this.w * this.h);
     if (mode) this.fulls++;
     else this.partials++;
@@ -128,7 +150,7 @@ class Screen {
   }
 
   paint(d, t) {
-    const { shown, ghost, dots, solid, look } = this;
+    const { shown, ghost, pixels: dots, solid, look } = this;
     const paper = look.flags & 2;
     if (!paper) for (let i = 0; i < shown.length; i++) dots[i] = solid[shown[i]];
     else {
@@ -159,6 +181,16 @@ class Screen {
     this.due = 0;
   }
 
+  draw(now) {
+    this.result = ui.frame(this.id, this.scene, now >>> 0);
+    if (this.stale) {
+      this.stale = false;
+      this.paint();
+    }
+    const wake = ui.wake(this.id) >>> 0;
+    this.due = this.drive ? now + 60 : wake === 0xffffffff ? now + 1000 : now + Math.max(wake, 16);
+  }
+
   tick(now) {
     if (!this.visible) return;
     if (this.drive) this.animate(now);
@@ -167,14 +199,7 @@ class Screen {
       ui.step(this.id);
       if (!this.drive) this.due = 0;
     }
-    if (now < this.due) return;
-    this.result = ui.frame(this.id, this.scene, now >>> 0);
-    if (this.stale) {
-      this.stale = false;
-      this.paint();
-    }
-    const wake = ui.wake(this.id) >>> 0;
-    this.due = this.drive ? now + 60 : wake === 0xffffffff ? now + 1000 : now + Math.max(wake, 16);
+    if (now >= this.due) this.draw(now);
   }
 }
 
@@ -202,53 +227,54 @@ function touchable(screen) {
   return screen;
 }
 
-const snap = (dot) => Math.max(1, Math.floor(dot * devicePixelRatio)) / devicePixelRatio;
-const inside = (el) => {
-  const style = getComputedStyle(el);
-  return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-};
 const make = (html) => {
   const box = document.createElement("template");
   box.innerHTML = html.trim();
   return box.content.firstElementChild;
 };
+const room = (el) => {
+  const style = getComputedStyle(el);
+  return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+};
+const BEZEL = 28;
+const DOT = () => (innerWidth > 1900 ? 2.5 : 2);
+const fill = (el, most, tall) => () => {
+  const css = DOT(), w = Math.max(64, Math.min(most, Math.floor((room(el) - BEZEL) / css / 2) * 2));
+  return [w, typeof tall === "function" ? tall(w) : tall, css];
+};
 
-const heroStage = document.querySelector(".hero");
-const heroRoom = () => inside(heroStage) - 12;
-const heroDot = () => snap(innerWidth > 1700 ? 3 : innerWidth > 700 ? 2 : 1.5);
-const heroMost = () => [Math.floor(heroRoom() / heroDot() / 8) * 8, 400];
-const heroTall = () => Math.round(Math.max(200, Math.min(270, (innerHeight - 190) / heroDot())) / 8) * 8;
-const hero = touchable(new Screen(document.querySelector("#hero"), "color", heroMost()[0], heroTall(), 8, heroDot));
-let sized = false;
-
-function resize(w, h) {
-  const [wide, high] = heroMost();
-  w = Math.max(64, Math.min(wide, 720, Math.round(w / 8) * 8));
-  h = Math.max(32, Math.min(high, Math.round(h / 8) * 8));
-  if (w !== hero.asked[0] || h !== hero.asked[1]) hero.setup(hero.kind, w, h);
-}
+const heroStage = document.querySelector("#hero-stage");
+const heroTall = (w) => (w < 280 ? 236 : Math.round(Math.max(200, Math.min(272, (innerHeight - 200) / DOT())) / 8) * 8);
+const heroMost = fill(heroStage, 720, heroTall);
+let sized = null;
+const hero = touchable(new Screen(document.querySelector("#hero"), "color", 8, () => {
+  const [w, h, css] = heroMost();
+  return sized ? [Math.min(w, sized[0]), sized[1], css] : [w, h, css];
+}));
+const resize = (w, h) => {
+  sized = [Math.max(64, Math.round(w / 8) * 8), Math.max(32, Math.min(400, Math.round(h / 8) * 8))];
+  hero.setup();
+};
 const grip = document.querySelector("#grip");
 let grab;
 grip.addEventListener("pointerdown", (e) => {
   grip.setPointerCapture(e.pointerId);
-  sized = true;
-  grab = { x: e.clientX, y: e.clientY, w: hero.w, h: hero.h };
+  grab = { x: e.clientX, y: e.clientY, w: hero.dots[0], h: hero.dots[1] };
 });
 grip.addEventListener("pointermove", (e) => {
   if (!grab || !grip.hasPointerCapture(e.pointerId)) return;
-  resize(grab.w + (e.clientX - grab.x) / heroDot(), grab.h + (e.clientY - grab.y) / heroDot());
+  resize(grab.w + (e.clientX - grab.x) / DOT(), grab.h + (e.clientY - grab.y) / DOT());
 });
 grip.addEventListener("lostpointercapture", () => (grab = null));
 grip.addEventListener("keydown", (e) => {
   const by = { ArrowRight: [8, 0], ArrowLeft: [-8, 0], ArrowDown: [0, 8], ArrowUp: [0, -8] }[e.key];
   if (!by) return;
   e.preventDefault();
-  sized = true;
-  resize(hero.w + by[0], hero.h + by[1]);
+  resize(hero.dots[0] + by[0], hero.dots[1] + by[1]);
 });
 
 const paperStage = document.querySelector("#paper .stage");
-const paper = touchable(new Screen(document.querySelector("#epaper"), "epaper", 296, 128, 2, () => snap(Math.min((inside(paperStage) - 12) / 296, 3)), false));
+const paper = touchable(new Screen(document.querySelector("#epaper"), "epaper", 2, () => [296, 128, Math.min((room(paperStage) - BEZEL) / 296, 2.5)], { follow: false }));
 const one = document.querySelector("#one");
 const press = (down) => {
   ui.button(paper.id, down ? 1 : 0, time());
@@ -265,10 +291,10 @@ one.addEventListener("keyup", (e) => (e.key === " " || e.key === "Enter") && pre
 one.addEventListener("contextmenu", (e) => e.preventDefault());
 
 const ladder = document.querySelector("#ladder");
-for (const [w, h, note] of [[32, 8, "Value"], [48, 16, "and bar"], [72, 24, "and label"], [96, 32, "and scale"], [152, 72, "and more room"]]) {
+for (const [w, h, note] of [[32, 8, "Value"], [48, 16, "and bar"], [72, 24, "and label"], [96, 32, "and scale"], [140, 72, "and more room"]]) {
   const figure = make(`<figure><div class="device"><canvas aria-label="Battery meter, ${w} by ${h} dots" role="img"></canvas></div><figcaption>${w}×${h}<br>${note}</figcaption></figure>`);
   ladder.append(figure);
-  new Screen(figure.querySelector("canvas"), "color", w, h, 101, () => snap(2));
+  new Screen(figure.querySelector("canvas"), "color", 101, () => [w, h, 2]);
 }
 
 const CATALOG = {
@@ -313,50 +339,76 @@ for (const [group, items] of Object.entries(CATALOG)) {
     const card = make(`<article id="${id}"><div class="device"><canvas aria-label="${name}" ${live ? 'tabindex="0" role="application"' : 'role="img"'}></canvas></div><h3>${name}</h3><p>${about}</p><code></code></article>`);
     card.querySelector("code").textContent = call;
     cards.append(card);
-    const screen = new Screen(card.querySelector("canvas"), "color", 160, h, scene, () => snap(Math.min((cards.clientWidth - 12) / 160, 2)));
+    const screen = new Screen(card.querySelector("canvas"), "color", scene, fill(card, 240, h));
     if (live) touchable(screen);
     seen.observe(card);
   }
 }
 
 const RECIPES = [
-  ["Weather clock", "color", 160, 128, 4, "160×128 color"],
+  ["Weather clock", "color", 120, 120, 4, "240×240 color"],
   ["Thermostat", "four", 250, 122, 2, "250×122 four-color e-paper"],
-  ["Four languages", "color", 240, 135, 6, "240×135 color"],
+  ["Radar", "amber", 160, 120, 3, "320×240 color"],
   ["Battery box", "oled", 128, 64, 0, "128×64 OLED"],
-  ["Radar", "amber", 160, 128, 3, "160×128 color"],
-  ["Pocket synth", "oled", 128, 64, 1, "128×64 OLED"],
-  ["Beat maker", "light", 240, 135, 5, "240×135 color"],
+  ["Beat maker", "light", 160, 120, 5, "320×240 color"],
+  ["Four languages", "color", 160, 120, 6, "320×240 color"],
   ["Every icon", "epaper", 296, 128, 7, "296×128 e-paper"],
+  ["Pocket synth", "oled", 128, 64, 1, "128×64 OLED"],
+  ["Solar meter", "color", 120, 120, 0, "240×240 color"],
 ];
 const recipes = document.querySelector("#recipe-list");
 for (const [name, kind, w, h, scene, note] of RECIPES) {
-  const figure = make(`<figure><div class="device"><canvas tabindex="0" role="application" aria-label="${name}"></canvas></div><figcaption><b>${name}</b>${note}</figcaption></figure>`);
+  const figure = make(`<figure><div class="device"><canvas tabindex="0" role="application" aria-label="${name}"></canvas></div><figcaption><b>${name}</b><span>${note}</span></figcaption></figure>`);
   recipes.append(figure);
-  touchable(new Screen(figure.querySelector("canvas"), kind, w, h, scene, () => snap(Math.min((recipes.clientWidth - 12) / w, 2))));
+  touchable(new Screen(figure.querySelector("canvas"), kind, scene, () => [w, h, Math.min((room(figure) - BEZEL) / w, 340 / h)], { zoom: 2 }));
 }
 
 const PANELS = [
-  ["01", "Beat machine", "Four tracks, two dials and a fader. Click the steps.", "color", 210, 5],
-  ["02", "Off grid", "Solar, battery and what is drawing power.", "color", 260, 9],
-  ["03", "Weather station", "Six-color e-paper redraws the whole sheet each time, so it updates rarely. Real panels take much longer than this one.", "six", 240, 10],
+  ["Beat machine", "Four tracks, two dials and a fader. Click the steps.", "color", (w) => (w < 280 ? 170 : 210), 5],
+  ["Off grid", "Solar, battery and what is drawing power.", "color", (w) => (w < 280 ? 200 : 260), 9],
+  ["Weather station", "Six-color e-paper redraws the whole sheet each time, so it updates rarely. Real panels take much longer than this one.", "six", 240, 10],
 ];
 const panels = document.querySelector("#panel-list");
-for (const [number, name, about, kind, h, scene] of PANELS) {
-  const figure = make(`<figure class="panel"><figcaption>${number}<b>${name}</b><span></span><span>${about}</span></figcaption><div class="device"><canvas tabindex="0" role="application" aria-label="${name}"></canvas></div></figure>`);
+for (const [name, about, kind, h, scene] of PANELS) {
+  const figure = make(`<figure class="panel"><figcaption><b>${name}</b><span>${about}</span></figcaption><div class="device"><canvas tabindex="0" role="application" aria-label="${name}"></canvas></div></figure>`);
   panels.append(figure);
-  const wide = () => Math.min(720, Math.floor((panels.clientWidth - 12) / heroDot() / 8) * 8);
-  const screen = touchable(new Screen(figure.querySelector("canvas"), kind, kind === "six" ? Math.min(400, wide()) : wide(), h, scene, heroDot));
-  screen.wide = () => (kind === "six" ? Math.min(400, wide()) : wide());
+  touchable(new Screen(figure.querySelector("canvas"), kind, scene, fill(panels, kind === "six" ? 400 : 720, h)));
 }
 
 const view = document.querySelector("#view");
-for (const [value, name] of [["", "As built"], ...Object.entries(KINDS).map(([k, v]) => [k, v.name])]) {
-  view.append(make(`<label><input type="radio" name="view" value="${value}"${value ? "" : " checked"}>${name}</label>`));
+const menu = document.querySelector("#menu");
+for (const [value, name, chips] of [["", "Mixed", ["#82a4ff", "#ffa028", "#e2e4e0"]], ...Object.entries(KINDS).map(([k, v]) => [k, v.name, v.chips.map((i) => `rgb(${v.colors[i].join(" ")})`)])]) {
+  view.append(make(`<label><input type="radio" name="view" value="${value}"><i>${chips.map((c) => `<b style="background:${c}"></b>`).join("")}</i>${name}</label>`));
+  menu.append(new Option(name, value));
 }
-view.addEventListener("change", (e) => {
-  for (const s of screens) if (s.follow) s.setup(e.target.value || s.home, ...s.asked);
-});
+let turn = 0;
+function show(mode, save) {
+  if (!(mode in KINDS)) mode = "";
+  menu.value = mode;
+  view.querySelector(`[value="${mode}"]`).checked = true;
+  document.documentElement.dataset.view = mode;
+  document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.documentElement).backgroundColor;
+  const mine = ++turn;
+  const near = screens.filter((s) => s.follow).sort((a, b) => b.visible - a.visible);
+  const next = () => {
+    if (mine !== turn) return;
+    const until = performance.now() + 8;
+    while (near.length && performance.now() < until) {
+      const s = near.shift();
+      s.setup(mode || s.home);
+    }
+    if (near.length) requestAnimationFrame(next);
+  };
+  next();
+  if (!save) return;
+  const url = new URL(location);
+  if (mode) url.searchParams.set("view", mode);
+  else url.searchParams.delete("view");
+  history.replaceState(null, "", url);
+}
+view.addEventListener("change", (e) => show(e.target.value, true));
+menu.addEventListener("change", () => show(menu.value, true));
+show(new URL(location).searchParams.get("view") || "");
 
 const samples = {
   "C and Arduino": `bi_begin(&ui, millis());
@@ -433,17 +485,15 @@ const set = (id, text) => {
 };
 const state = (s) => (s.drive ? (s.drive.full ? "Cleaning" : "Refreshing") : s.result === 2 ? "Waiting" : "Holding");
 
+let resizing = 0;
 addEventListener("resize", () => {
-  for (const s of screens) {
-    if (s.wide && s.wide() !== s.asked[0]) s.setup(s.kind, s.wide(), s.asked[1]);
-    s.fit();
-  }
-  resize(sized ? hero.asked[0] : 720, sized ? hero.asked[1] : heroTall());
+  cancelAnimationFrame(resizing);
+  resizing = requestAnimationFrame(() => screens.forEach((s) => s.setup()));
 });
 
 function loop(now) {
   for (const s of screens) s.tick(now);
-  set("#hero-size", `${hero.w}×${hero.h} dots`);
+  set("#hero-size", `${hero.dots[0]}×${hero.dots[1]} dots`);
   set("#now", state(paper));
   set("#partial", String(paper.partials));
   set("#full", String(paper.fulls));
