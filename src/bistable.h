@@ -15,7 +15,8 @@ extern "C" {
 #define BI_MAX_WEIGHTS 8
 #define BI_MAX_PAGERS 4
 #define BI_MAX_FONTS 4
-#define BI_DRAWS 11
+#define BI_DRAWS 13
+#define BI_MAX_TYPED 8
 #define BI_DITHER 0x8000u
 #define BI_RGB(r, g, b) ((uint16_t)(((r) >> 3 << 11) | ((g) >> 2 << 5) | ((b) >> 3)))
 
@@ -197,6 +198,11 @@ typedef struct {
 
   uint32_t button_at;
   uint8_t button;
+  uint8_t typed_n, key_page;
+  char typed[BI_MAX_TYPED];
+  int16_t key_at;
+  uint32_t typing, typed_from;
+  bi_rect plot;
 } bi_ui;
 
 bool bi_init(bi_ui *ui, const bi_panel *panel, void *mem, size_t mem_len, uint8_t *strip,
@@ -214,6 +220,8 @@ size_t bi_ui_size(void);
 void bi_key(bi_ui *ui, int key);
 void bi_turn(bi_ui *ui, int steps);
 void bi_button(bi_ui *ui, bool down, uint32_t now_ms);
+/** A key from a real keyboard: printable ASCII, 8 to delete or 13 to finish. Goes to the bi_input in use. */
+void bi_type(bi_ui *ui, int character);
 void bi_touch(bi_ui *ui, int x, int y, bool down);
 
 void bi_rows(bi_ui *ui, int n, const int16_t *weights);
@@ -253,6 +261,27 @@ void bi_scope(bi_ui *ui, const char *label, const bi_blip *blips, int n, int swe
 void bi_timeline(bi_ui *ui, const char *const *lanes, int lane_n, const bi_event *events,
                  int event_n, int32_t from, int32_t to, int32_t now, const bi_opt *opt);
 
+/**
+ * Rows of readings from 0 to 255 as shades, newest at the top, such as a spectrum over time. `data` holds
+ * `rows` rows of `across` bytes, and `newest` is the row written last. Going down the screen, it reads
+ * backwards from there and wraps. Keep the bytes in place, as for a picture.
+ */
+void bi_waterfall(bi_ui *ui, const char *label, const uint8_t *data, int across, int rows, int newest,
+                  const bi_opt *opt);
+/** Where something has been. Points go from oldest to newest, from -100 to 100, and older ones fade. */
+void bi_trail(bi_ui *ui, const char *label, const bi_blip *path, int n, const bi_opt *opt);
+/**
+ * Names and values in a small box that points at a spot on the widget drawn just before. It takes no cell.
+ * `x` and `y` go from -100 to 100.
+ */
+void bi_callout(bi_ui *ui, int x, int y, const char *const *names, const char *const *values, int n,
+                const bi_opt *opt);
+/**
+ * Text the user can edit in place. `size` is the size of `text` in bytes, counting the 0 at the end.
+ * OK or a touch opens a keyboard, and BI_COMMITTED means the user has finished. Going back keeps what was
+ * typed.
+ */
+int bi_input(bi_ui *ui, const char *label, char *text, size_t size, const bi_opt *opt);
 /** A picture, dithered for the panel. */
 void bi_image(bi_ui *ui, const char *label, const bi_picture *picture, const bi_opt *opt);
 /** An artificial horizon. Pitch and roll are in degrees. Nose up and right wing down are positive. */

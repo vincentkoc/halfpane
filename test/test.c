@@ -108,15 +108,16 @@ typedef struct {
   bool on;
   uint32_t bits;
   int32_t hist[40];
-  bi_blip blips[4];
+  bi_blip blips[4], path[12];
   bi_event events[5];
+  char name[12];
 } model;
 
 static const char *const names3[] = {"A", "B", "C"};
 static const char *const modes[] = {"AUTO", "HEAT", "COOL", "OFF"};
 static const char *const lanes[] = {"KCK", "SNR", "HAT"};
 
-enum { WIDGETS = 36, CONTROLS_FROM = 9, CONTROLS_TO = 17, CJK = 128 };
+enum { WIDGETS = 40, CONTROLS_FROM = 9, CONTROLS_TO = 17, CJK = 128 };
 
 static const char *const cjk_names[] = {"客厅温度", "风扇", BI_ICON_FAN "湿度"};
 static const char *const badges[] = {"09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_2 "52"};
@@ -200,6 +201,10 @@ static int widget_at(bi_ui *ui, int kind, model *m, int flavor) {
     case 33: bi_horizon(ui, "LEVEL", (int)m->v[2] % 60, (int)m->v[1] % 360, &o); return 0;
     case 34: bi_tape(ui, "ALT", m->v[1], 0, 1000, &o); return 0;
     case 35: bi_compass(ui, "HDG", (int)m->v[1], 90, &o); return 0;
+    case 36: bi_waterfall(ui, "BAND", picture_of(0, false).px, PIC_W, PIC_H, (int)m->v[1] % PIC_H, &o); return 0;
+    case 37: bi_trail(ui, "TRACK", m->path, 12, &o); return 0;
+    case 38: bi_scope(ui, "RADAR", m->blips, 4, -1, NULL); bi_callout(ui, m->blips[0].x, m->blips[0].y, names3, modes, 3, &o); return 0;
+    case 39: return bi_input(ui, "NAME", m->name, sizeof m->name, &o);
     case 31: return bi_range(ui, "LOOP", &m->v[5], &m->v[7], 0, 1000, &o);
     default: return bi_xy(ui, "PAD", &m->v[5], &m->v[7], 0, 1000, &o);
   }
@@ -260,6 +265,9 @@ static void randomize(model *m) {
     m->events[i].mark = (uint8_t)i;
     m->events[i].ink = (uint8_t)i;
   }
+  int len = pick(0, 11);
+  for (int i = 0; i < 12; i++) m->name[i] = i < len ? (char)pick(32, 126) : 0;
+  for (int i = 0; i < 12; i++) m->path[i] = (bi_blip){(int8_t)pick(-127, 127), (int8_t)pick(-127, 127), (uint8_t)(i % 5), (uint8_t)(i % 7)};
 }
 
 static bi_panel random_panel(void) {
@@ -329,6 +337,7 @@ static void poke(bi_ui *ui, int w, int h, uint32_t now) {
     case 3: bi_touch(ui, pick(0, w - 1), pick(0, h - 1), false); break;
     case 4: bi_button(ui, true, now); break;
     case 5: bi_button(ui, false, now); break;
+    case 6: bi_type(ui, "aZ 9\b\r\x7f"[pick(0, 6)]); break;
     default: break;
   }
 }
@@ -797,6 +806,120 @@ static void test_cut(void) {
   free(r);
 }
 
+static int hold(rig *r, model *m, uint32_t *now, uint32_t ms) { return tap_button(r, 39, m, now, ms); }
+
+static void test_input(void) {
+  rig *r = make(bi_panel_oled_128x64(), 0);
+  model m;
+  uint32_t now = 1000;
+  memset(&m, 0, sizeof m);
+  hold(r, &m, &now, 50);
+  hold(r, &m, &now, 600);
+  CHECK(hold(r, &m, &now, 600) == BI_CHANGED && !strcmp(m.name, "q"), "one button typed '%s'", m.name);
+  for (int i = 0; i < 80 && r->ui.key_at != length_of(key_set(0, true)) + KEY_DONE; i++) hold(r, &m, &now, 50);
+  CHECK(hold(r, &m, &now, 600) == BI_COMMITTED && !r->ui.edit, "one button cannot finish");
+  hold(r, &m, &now, 600);
+  bi_key(&r->ui, BI_KEY_BACK);
+  CHECK(single(r, 39, &m, now) == BI_NONE && !r->ui.typing && !strcmp(m.name, "q"), "leaving without a change");
+  free(r);
+
+  r = make(bi_panel_tft_320x240(), 0);
+  memset(&m, 0, sizeof m);
+  single(r, 39, &m, 0);
+  bi_touch(&r->ui, 100, 12, true);
+  bi_touch(&r->ui, 100, 12, false);
+  single(r, 39, &m, 0);
+  CHECK(r->ui.typing && r->ui.key_at == KEYS_ACROSS, "a touch opens the keyboard");
+  const bi_cmd *c = (const bi_cmd *)(const void *)r->ui.arena;
+  static const char wanted[] = "qp0a";
+  for (int k = 0; k < 4; k++) {
+    int x = -1, y = -1;
+    for (int i = 0; i < r->ui.cmd_n; i++)
+      if (c[i].op == OP_TEXT && c[i].len == 1 && c[i].y > 22 && r->ui.arena[c[i].data] == wanted[k] - 32) x = c[i].x + 2, y = c[i].y + 3;
+    CHECK(x >= 0, "no key for %c", wanted[k]);
+    bi_touch(&r->ui, x, y, true);
+    single(r, 39, &m, 0);
+    bi_touch(&r->ui, x, y, false);
+    CHECK(single(r, 39, &m, 0) == BI_CHANGED && m.name[k] == wanted[k], "%c gave '%s'", wanted[k], m.name);
+    single(r, 39, &m, 0);
+  }
+  bi_type(&r->ui, 8);
+  bi_type(&r->ui, 'Z');
+  CHECK(single(r, 39, &m, 0) == BI_CHANGED && !strcmp(m.name, "qp0Z"), "keyboard gave '%s'", m.name);
+  for (int i = 0; i < 20; i++) {
+    bi_type(&r->ui, 'x');
+    single(r, 39, &m, 0);
+  }
+  CHECK(!strcmp(m.name, "qp0Zxxxxxxx"), "a full field became '%s'", m.name);
+  bi_type(&r->ui, 13);
+  CHECK(single(r, 39, &m, 0) == BI_COMMITTED && !r->ui.typing, "enter finishes");
+  strcpy(m.name, "a温");
+  bi_type(&r->ui, 8);
+  CHECK(single(r, 39, &m, 0) == BI_CHANGED && !strcmp(m.name, "a"), "a wide character is deleted whole");
+  free(r);
+
+  r = make(bi_panel_tft_320x240(), 0);
+  int32_t level = 5;
+  char first[8] = "one", second[8] = "two";
+  int a = 0, b = 0, f = 0;
+  static const int16_t spots[4][2] = {{90, 90}, {90, 170}, {90, 10}, {200, 225}};
+  for (int i = 0; i < 4; i++) {
+    for (int down = 1; down >= 0; down--) {
+      bi_touch(&r->ui, spots[i][0], spots[i][1], down);
+      bi_begin(&r->ui, 0);
+      bi_rows(&r->ui, 3, NULL);
+      f = bi_fader(&r->ui, "LEVEL", &level, 0, 100, NULL);
+      a = bi_input(&r->ui, "A", first, sizeof first, NULL);
+      b = bi_input(&r->ui, "B", second, sizeof second, NULL);
+      bi_done(&r->ui);
+      bi_end(&r->ui);
+      CHECK(a == BI_NONE && b == BI_NONE, "opening and closing is not an edit (%d %d, tap %d)", a, b, i);
+    }
+    CHECK((r->ui.typing != 0) == (i != 2), "tap %d leaves the wrong field open", i);
+  }
+  CHECK(f == BI_NONE && !strcmp(first, "one") && !strcmp(second, "two"), "text changed");
+  free(r);
+}
+
+static int callout_lines(rig *r, int w, int h, int x) {
+  static const char *const values[] = {"35", "-7", "6.9 SECONDS"};
+  int16_t row[2] = {(int16_t)-h, 1}, col[2] = {(int16_t)-w, 1};
+  bi_begin(&r->ui, 0);
+  bi_rows(&r->ui, 2, row);
+  bi_cols(&r->ui, 2, col);
+  bi_trail(&r->ui, NULL, NULL, 0, NULL);
+  int before = r->ui.cmd_n;
+  bi_callout(&r->ui, x, 20, names3, values, 3, NULL);
+  int lines = r->ui.cmd_n - before;
+  bi_skip(&r->ui);
+  bi_done(&r->ui);
+  bi_skip(&r->ui);
+  bi_done(&r->ui);
+  CHECK(bi_end(&r->ui) < BI_ERR_MEMORY, "error");
+  check_text(&r->ui);
+  return lines;
+}
+
+static void test_callout(void) {
+  rig *r = make(bi_panel_tft_320x240(), 0);
+  for (int x = -100; x <= 100; x += 25) {
+    int seen = 0;
+    for (int w = 10; w < 200; w++) {
+      int now = callout_lines(r, w, 60, x);
+      CHECK(now >= seen, "a callout lost lines going wider to %d at %d", w, x);
+      seen = now;
+    }
+    CHECK(seen == 3 + 6, "a callout never shows all of its lines at %d", x);
+    seen = 0;
+    for (int h = 10; h < 100; h++) {
+      int now = callout_lines(r, 120, h, x);
+      CHECK(now >= seen, "a callout lost lines going taller to %d at %d", h, x);
+      seen = now;
+    }
+  }
+  free(r);
+}
+
 static void test_paging(void) {
   rig *r = make(bi_panel_oled_128x64(), 0);
   int visited = 0;
@@ -914,7 +1037,7 @@ int main(int argc, char **argv) {
   } tests[] = {{"strips", test_strips},       {"detail", test_detail},   {"button", test_one_button},
                {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
                {"limits", test_limits},       {"paging", test_paging},
-               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures},
+               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures}, {"input", test_input}, {"callout", test_callout},
                {"golden", test_golden},       {"parity", test_parity}};
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
     if (*only && strcmp(only, tests[i].name)) continue;
