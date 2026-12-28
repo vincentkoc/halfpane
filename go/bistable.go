@@ -189,6 +189,7 @@ type UI struct {
 	ui    *C.bi_ui
 	id    uintptr
 	fonts []unsafe.Pointer
+	call  scratch
 }
 
 var devices []Device
@@ -258,6 +259,7 @@ func (u *UI) Close() {
 		return
 	}
 	C.glue_free(u.g)
+	u.call.free()
 	for _, f := range u.fonts {
 		C.free(f)
 	}
@@ -284,71 +286,90 @@ func bistableBusy(id C.uintptr_t) C.int {
 	return 0
 }
 
-type text struct {
-	short [24]C.char
-	long  []C.char
+// scratch is C memory for the text, options and values of one call. Each call uses it again.
+type scratch struct {
+	block     unsafe.Pointer
+	size, end int
+	outgrown  []unsafe.Pointer
 }
 
-func (t *text) set(s string) *C.char {
-	b := t.short[:]
-	if len(s) >= len(b) {
-		t.long = make([]C.char, len(s)+1)
-		b = t.long
+func (s *scratch) take(n int) unsafe.Pointer {
+	if s.end == 0 {
+		s.drop()
 	}
-	for i := 0; i < len(s); i++ {
-		b[i] = C.char(s[i])
+	n = (n + 7) &^ 7
+	if s.end+n > s.size {
+		if s.block != nil {
+			s.outgrown = append(s.outgrown, s.block)
+		}
+		s.size, s.end = 2*s.size+n+256, 0
+		s.block = C.malloc(C.size_t(s.size))
 	}
+	p := unsafe.Add(s.block, s.end)
+	s.end += n
+	return p
+}
+
+func (s *scratch) drop() {
+	for _, block := range s.outgrown {
+		C.free(block)
+	}
+	s.outgrown = s.outgrown[:0]
+}
+
+func (s *scratch) free() {
+	s.drop()
+	C.free(s.block)
+	*s = scratch{}
+}
+
+func (u *UI) text(s string) *C.char {
+	p := u.call.take(len(s) + 1)
+	b := unsafe.Slice((*byte)(p), len(s)+1)
+	copy(b, s)
 	b[len(s)] = 0
-	return &b[0]
+	return (*C.char)(p)
 }
 
-func (o *Opt) with(f func(*C.bi_opt)) {
-	if o == nil {
-		f(nil)
-		return
+func (u *UI) optional(s string) *C.char {
+	if s == "" {
+		return nil
 	}
-	n := len(o.Unit) + 1
-	size := C.size_t(unsafe.Sizeof(C.bi_opt{}))
-	block := C.malloc(size + C.size_t(len(o.History)*4+n))
-	c := (*C.bi_opt)(block)
-	*c = C.bi_opt{}
-	history := unsafe.Slice((*int32)(unsafe.Add(block, uintptr(size))), len(o.History))
-	copy(history, o.History)
-	unit := unsafe.Slice((*byte)(unsafe.Add(block, uintptr(size)+uintptr(len(o.History)*4))), n)
-	copy(unit, o.Unit)
-	unit[n-1] = 0
-	if n > 1 {
-		c.unit = (*C.char)(unsafe.Pointer(&unit[0]))
-	}
-	if len(o.History) > 0 {
-		c.history = (*C.int32_t)(unsafe.Pointer(&history[0]))
-		c.history_len = C.uint16_t(min(len(o.History), 65535))
-	}
-	c.decimals, c.ink, c.motion = C.uint8_t(o.Decimals), C.uint8_t(o.Ink), C.uint8_t(o.Motion)
-	c.max_parts, c.step = C.uint8_t(o.MaxParts), C.int32_t(o.Step)
-	c.has_peak, c.peak = C._Bool(o.HasPeak), C.int32_t(o.Peak)
-	f(c)
-	C.free(block)
+	return u.text(s)
 }
 
-func withNames(names []string, f func(**C.char)) {
-	total := 0
-	for _, s := range names {
-		total += len(s) + 1
+func (u *UI) texts(list []string) **C.char {
+	p := u.call.take((len(list) + 1) * int(unsafe.Sizeof(uintptr(0))))
+	for i, s := range list {
+		unsafe.Slice((**C.char)(p), len(list))[i] = u.text(s)
 	}
-	word := int(unsafe.Sizeof(uintptr(0)))
-	block := C.malloc(C.size_t(len(names)*word + total + 1))
-	list := unsafe.Slice((**C.char)(block), len(names))
-	bytes := unsafe.Slice((*byte)(unsafe.Add(block, len(names)*word)), total+1)
-	at := 0
-	for i, s := range names {
-		copy(bytes[at:], s)
-		bytes[at+len(s)] = 0
-		list[i] = (*C.char)(unsafe.Pointer(&bytes[at]))
-		at += len(s) + 1
+	return (**C.char)(p)
+}
+
+func (u *UI) number(v int32) *C.int32_t {
+	p := (*C.int32_t)(u.call.take(4))
+	*p = C.int32_t(v)
+	return p
+}
+
+// opt is the last argument of every call, so the next call may write over everything taken so far.
+func (u *UI) opt(o *Opt) *C.bi_opt {
+	var c *C.bi_opt
+	if o != nil {
+		c = (*C.bi_opt)(u.call.take(int(unsafe.Sizeof(C.bi_opt{}))))
+		*c = C.bi_opt{}
+		c.unit = u.optional(o.Unit)
+		if n := min(len(o.History), 65535); n > 0 {
+			history := u.call.take(4 * n)
+			copy(unsafe.Slice((*int32)(history), n), o.History)
+			c.history, c.history_len = (*C.int32_t)(history), C.uint16_t(n)
+		}
+		c.decimals, c.ink, c.motion = C.uint8_t(o.Decimals), C.uint8_t(o.Ink), C.uint8_t(o.Motion)
+		c.max_parts, c.step = C.uint8_t(o.MaxParts), C.int32_t(o.Step)
+		c.has_peak, c.peak = C._Bool(o.HasPeak), C.int32_t(o.Peak)
 	}
-	f((**C.char)(block))
-	C.free(block)
+	u.call.end = 0
+	return c
 }
 
 // Font adds a font made by tools/font.py. Up to four fit, and the data is copied.
@@ -443,8 +464,8 @@ func (u *UI) Auto(n, minW, minH int) { C.bi_auto(u.ui, C.int(n), C.int(minW), C.
 
 // Group frames one cell with a title when there is room.
 func (u *UI) Group(title string) {
-	var t text
-	C.bi_group(u.ui, t.set(title))
+	C.bi_group(u.ui, u.text(title))
+	u.call.end = 0
 }
 
 // Done closes a container.
@@ -462,40 +483,29 @@ func (u *UI) Peek() Rect {
 
 // Label is wrapped text.
 func (u *UI) Label(s string, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_label(u.ui, t.set(s), c) })
+	C.bi_label(u.ui, u.text(s), u.opt(o))
 }
 
 // Title is one line, as large as fits.
 func (u *UI) Title(s string, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_title(u.ui, t.set(s), c) })
+	C.bi_title(u.ui, u.text(s), u.opt(o))
 }
 
 // Icon is an icon as large as fits, with an optional name.
 func (u *UI) Icon(icon, label string, o *Opt) {
-	var i, t text
-	name := (*C.char)(nil)
-	if label != "" {
-		name = t.set(label)
-	}
-	o.with(func(c *C.bi_opt) { C.bi_icon(u.ui, i.set(icon), name, c) })
+	C.bi_icon(u.ui, u.text(icon), u.optional(label), u.opt(o))
 }
 
 // Status is a title with badges on the right. The last badge is the last to go when space runs out.
 func (u *UI) Status(title string, badges []string, o *Opt) {
-	var t text
-	withNames(badges, func(list **C.char) {
-		o.with(func(c *C.bi_opt) { C.bi_status(u.ui, t.set(title), list, C.int(len(badges)), c) })
-	})
+	C.bi_status(u.ui, u.text(title), u.texts(badges), C.int(len(badges)), u.opt(o))
 }
 
 // Steps is a row of up to 32 steps. now is the step being played, or -1.
-func (u *UI) Steps(label string, bits *uint32, n, now int, o *Opt) (e Event) {
-	var t text
-	v := C.uint32_t(*bits)
-	o.with(func(c *C.bi_opt) { e = Event(C.bi_steps(u.ui, t.set(label), &v, C.int(n), C.int(now), c)) })
-	*bits = uint32(v)
+func (u *UI) Steps(label string, bits *uint32, n, now int, o *Opt) Event {
+	v := u.number(int32(*bits))
+	e := Event(C.bi_steps(u.ui, u.text(label), (*C.uint32_t)(unsafe.Pointer(v)), C.int(n), C.int(now), u.opt(o)))
+	*bits = uint32(*v)
 	return e
 }
 
@@ -573,89 +583,72 @@ func (p Panel) Dither(from *Picture, w, h int) *Picture {
 	return out
 }
 
-func (t *text) optional(s string) *C.char {
-	if s == "" {
-		return nil
-	}
-	return t.set(s)
-}
-
 // Image is a picture, dithered for the panel. fill crops it to fill the space.
 func (u *UI) Image(label string, p *Picture, fill bool, o *Opt) {
-	var t text
-	c := p.c
+	c := (*C.bi_picture)(u.call.take(int(unsafe.Sizeof(p.c))))
+	*c = p.c
 	c.fill = C._Bool(fill)
-	o.with(func(opt *C.bi_opt) { C.bi_image(u.ui, t.optional(label), &c, opt) })
+	C.bi_image(u.ui, u.optional(label), c, u.opt(o))
 }
 
 // Horizon is an artificial horizon, in degrees. Nose up and right wing down are positive.
 func (u *UI) Horizon(label string, pitch, roll int, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_horizon(u.ui, t.optional(label), C.int(pitch), C.int(roll), c) })
+	C.bi_horizon(u.ui, u.optional(label), C.int(pitch), C.int(roll), u.opt(o))
 }
 
 // Tape slides past a number. Opt.Step is the distance between numbers, 10 by default.
 func (u *UI) Tape(label string, v, lo, hi int32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_tape(u.ui, t.set(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c) })
+	C.bi_tape(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Compass is a compass card. bug marks a bearing, or is -1.
 func (u *UI) Compass(label string, heading, bug int, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_compass(u.ui, t.set(label), C.int(heading), C.int(bug), c) })
+	C.bi_compass(u.ui, u.text(label), C.int(heading), C.int(bug), u.opt(o))
 }
 
 // Waterfall shows rows of readings from 0 to 255 as shades, newest at the top. data is a PictureGray with
 // one row for each moment, and newest is the row written last. Going down the screen, it reads backwards
 // from there and wraps.
 func (u *UI) Waterfall(label string, data *Picture, newest int, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) {
-		C.bi_waterfall(u.ui, t.optional(label), data.c.px, C.int(data.n/int(data.c.h)), C.int(data.c.h), C.int(newest), c)
-	})
+	C.bi_waterfall(u.ui, u.optional(label), data.c.px, C.int(data.n/int(data.c.h)), C.int(data.c.h), C.int(newest), u.opt(o))
 }
 
-func marks(blips []Blip) []C.bi_blip {
-	list := make([]C.bi_blip, len(blips)+1)
-	for i, b := range blips {
-		list[i].x, list[i].y = C.int8_t(b.X), C.int8_t(b.Y)
-		list[i].mark, list[i].ink = C.uint8_t(b.Mark), C.uint8_t(b.Ink)
+var (
+	_ [unsafe.Sizeof(C.bi_blip{})]byte  = [unsafe.Sizeof(Blip{})]byte{}
+	_ [unsafe.Sizeof(C.bi_event{})]byte = [unsafe.Sizeof(Moment{})]byte{}
+)
+
+func marks(blips []Blip) (*C.bi_blip, C.int) {
+	if len(blips) == 0 {
+		return nil, 0
 	}
-	return list
+	return (*C.bi_blip)(unsafe.Pointer(&blips[0])), C.int(len(blips))
 }
 
 // Trail is where something has been, from oldest to newest. Older parts fade.
 func (u *UI) Trail(label string, path []Blip, o *Opt) {
-	var t text
-	list := marks(path)
-	o.with(func(c *C.bi_opt) { C.bi_trail(u.ui, t.optional(label), &list[0], C.int(len(path)), c) })
+	p, n := marks(path)
+	C.bi_trail(u.ui, u.optional(label), p, n, u.opt(o))
 }
 
 // Callout is names and values in a small box that points at a spot on the widget drawn just before.
 // It takes no cell. x and y go from -100 to 100.
 func (u *UI) Callout(x, y int, names, values []string, o *Opt) {
 	n := C.int(min(len(names), len(values)))
-	withNames(names, func(left **C.char) {
-		withNames(values, func(right **C.char) {
-			o.with(func(c *C.bi_opt) { C.bi_callout(u.ui, C.int(x), C.int(y), left, right, n, c) })
-		})
-	})
+	C.bi_callout(u.ui, C.int(x), C.int(y), u.texts(names), u.texts(values), n, u.opt(o))
 }
 
 // Input is text the user can edit in place, up to limit bytes long. OK or a touch opens a keyboard, and
 // Committed means the user has finished.
-func (u *UI) Input(label string, s *string, limit int, o *Opt) (e Event) {
-	var t text
+func (u *UI) Input(label string, s *string, limit int, o *Opt) Event {
 	size := max(limit, len(*s)) + 1
-	block := C.malloc(C.size_t(size))
+	block := u.call.take(size)
 	b := unsafe.Slice((*byte)(block), size)
 	b[copy(b, *s)] = 0
-	o.with(func(c *C.bi_opt) { e = Event(C.bi_input(u.ui, t.set(label), (*C.char)(block), C.size_t(limit+1), c)) })
+	e := Event(C.bi_input(u.ui, u.text(label), (*C.char)(block), C.size_t(limit+1), u.opt(o)))
 	if e != None {
 		*s = C.GoString((*C.char)(block))
 	}
-	C.free(block)
 	return e
 }
 
@@ -687,59 +680,48 @@ func (d *Drawing) Free() {
 
 // Art is a drawing at the largest whole size that fits.
 func (u *UI) Art(label string, d *Drawing, frame int, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_art(u.ui, t.optional(label), &d.c, C.int(frame), c) })
+	C.bi_art(u.ui, u.optional(label), &d.c, C.int(frame), u.opt(o))
 }
 
 // QR is a QR code for up to 134 bytes of text. It is always dark on light. It returns false if the text is
 // too long or the cell too small.
-func (u *UI) QR(label, s string, o *Opt) (drawn bool) {
-	var t, code text
-	o.with(func(c *C.bi_opt) { drawn = bool(C.bi_qr(u.ui, t.optional(label), code.set(s), c)) })
-	return drawn
+func (u *UI) QR(label, s string, o *Opt) bool {
+	return bool(C.bi_qr(u.ui, u.optional(label), u.text(s), u.opt(o)))
 }
 
 // Plate is what is being edited: big in a solid block, with a name and a note beside it.
 func (u *UI) Plate(label, big, note string, o *Opt) {
-	var t, b, n text
-	o.with(func(c *C.bi_opt) { C.bi_plate(u.ui, t.optional(label), b.set(big), n.optional(note), c) })
+	C.bi_plate(u.ui, u.optional(label), u.text(big), u.optional(note), u.opt(o))
 }
 
 // Levels is up to 32 upright meters side by side. names may be nil, and at marks one of them, or is -1.
 func (u *UI) Levels(label string, names []string, values []int32, lo, hi int32, at int, o *Opt) {
-	var t text
 	if len(names) != 0 {
 		values = values[:min(len(names), len(values))]
 	}
 	p, n := numbers(values)
-	withNames(names, func(list **C.char) {
-		if len(names) == 0 {
-			list = nil
-		}
-		o.with(func(c *C.bi_opt) {
-			C.bi_levels(u.ui, t.optional(label), list, p, n, C.int32_t(lo), C.int32_t(hi), C.int(at), c)
-		})
-	})
+	list := u.texts(names)
+	if len(names) == 0 {
+		list = nil
+	}
+	C.bi_levels(u.ui, u.optional(label), list, p, n, C.int32_t(lo), C.int32_t(hi), C.int(at), u.opt(o))
 }
 
 // Curve is a curve on a dotted grid with a fixed range, such as a filter or a heating plan.
 func (u *UI) Curve(label string, data []int32, lo, hi int32, o *Opt) {
-	var t text
 	p, n := numbers(data)
-	o.with(func(c *C.bi_opt) { C.bi_curve(u.ui, t.optional(label), p, n, C.int32_t(lo), C.int32_t(hi), c) })
+	C.bi_curve(u.ui, u.optional(label), p, n, C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // VU is a needle meter.
 func (u *UI) VU(label string, v, lo, hi int32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_vu(u.ui, t.optional(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c) })
+	C.bi_vu(u.ui, u.optional(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Wave is a recording as a waveform. The part from from up to to is solid, and the rest is faint.
 func (u *UI) Wave(label string, data []int32, from, to int, o *Opt) {
-	var t text
 	p, n := numbers(data)
-	o.with(func(c *C.bi_opt) { C.bi_wave(u.ui, t.optional(label), p, n, C.int(from), C.int(to), c) })
+	C.bi_wave(u.ui, u.optional(label), p, n, C.int(from), C.int(to), u.opt(o))
 }
 
 // Hints is what the real knobs beside the screen do now, from top to bottom. values may be nil, or go from
@@ -750,31 +732,22 @@ func (u *UI) Hints(names []string, values []int32, o *Opt) {
 		n = min(n, len(values))
 	}
 	p, _ := numbers(values)
-	withNames(names, func(list **C.char) {
-		o.with(func(c *C.bi_opt) { C.bi_hints(u.ui, list, p, C.int(n), c) })
-	})
+	C.bi_hints(u.ui, u.texts(names), p, C.int(n), u.opt(o))
 }
 
 // Value is a number.
 func (u *UI) Value(label string, v int32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_value(u.ui, t.set(label), C.int32_t(v), c) })
+	C.bi_value(u.ui, u.text(label), C.int32_t(v), u.opt(o))
 }
 
 // Meter is a number with a bar.
 func (u *UI) Meter(label string, v, lo, hi int32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) {
-		C.bi_meter(u.ui, t.set(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c)
-	})
+	C.bi_meter(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Scale is a number on a ruler.
 func (u *UI) Scale(label string, v, lo, hi int32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) {
-		C.bi_scale(u.ui, t.set(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c)
-	})
+	C.bi_scale(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 func numbers(data []int32) (*C.int32_t, C.int) {
@@ -786,226 +759,166 @@ func numbers(data []int32) (*C.int32_t, C.int) {
 
 // Spark draws past values as a graph.
 func (u *UI) Spark(label string, data []int32, o *Opt) {
-	var t text
 	p, n := numbers(data)
-	o.with(func(c *C.bi_opt) { C.bi_spark(u.ui, t.set(label), p, n, c) })
+	C.bi_spark(u.ui, u.text(label), p, n, u.opt(o))
 }
 
 // Bars draws values side by side as columns.
 func (u *UI) Bars(label string, data []int32, lo, hi int32, o *Opt) {
-	var t text
 	p, n := numbers(data)
-	o.with(func(c *C.bi_opt) { C.bi_bars(u.ui, t.set(label), p, n, C.int32_t(lo), C.int32_t(hi), c) })
+	C.bi_bars(u.ui, u.text(label), p, n, C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Gauge is a number inside a dial.
 func (u *UI) Gauge(label string, v, lo, hi int32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) {
-		C.bi_gauge(u.ui, t.set(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c)
-	})
+	C.bi_gauge(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Time is a clock or a countdown, from seconds.
 func (u *UI) Time(label string, seconds int32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_time(u.ui, t.set(label), C.int32_t(seconds), c) })
+	C.bi_time(u.ui, u.text(label), C.int32_t(seconds), u.opt(o))
 }
 
 // Change is a number and how far it moved.
 func (u *UI) Change(label string, v, before int32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_change(u.ui, t.set(label), C.int32_t(v), C.int32_t(before), c) })
+	C.bi_change(u.ui, u.text(label), C.int32_t(v), C.int32_t(before), u.opt(o))
 }
 
 // Count is a number out of a total.
 func (u *UI) Count(label string, v, of int32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_count(u.ui, t.set(label), C.int32_t(v), C.int32_t(of), c) })
+	C.bi_count(u.ui, u.text(label), C.int32_t(v), C.int32_t(of), u.opt(o))
 }
 
 // Table is names with their values.
 func (u *UI) Table(names, values []string, o *Opt) {
 	n := C.int(min(len(names), len(values)))
-	withNames(names, func(left **C.char) {
-		withNames(values, func(right **C.char) {
-			o.with(func(c *C.bi_opt) { C.bi_table(u.ui, left, right, n, c) })
-		})
-	})
+	C.bi_table(u.ui, u.texts(names), u.texts(values), n, u.opt(o))
 }
 
 // Log is the last lines that fit, newest at the bottom.
 func (u *UI) Log(lines []string, o *Opt) {
-	withNames(lines, func(list **C.char) {
-		o.with(func(c *C.bi_opt) { C.bi_log(u.ui, list, C.int(len(lines)), c) })
-	})
+	C.bi_log(u.ui, u.texts(lines), C.int(len(lines)), u.opt(o))
 }
 
 // Notice is a message with an icon.
 func (u *UI) Notice(icon, s string, o *Opt) {
-	var i, t text
-	o.with(func(c *C.bi_opt) { C.bi_notice(u.ui, i.set(icon), t.set(s), c) })
+	C.bi_notice(u.ui, u.text(icon), u.text(s), u.opt(o))
 }
 
 // Keys is a piano from note low, where 0 is a C. Bit 0 of down is the first key.
 func (u *UI) Keys(label string, low, n int, down uint32, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_keys(u.ui, t.set(label), C.int(low), C.int(n), C.uint32_t(down), c) })
+	C.bi_keys(u.ui, u.text(label), C.int(low), C.int(n), C.uint32_t(down), u.opt(o))
 }
 
 // Lamp is an indicator.
 func (u *UI) Lamp(label string, on bool, o *Opt) {
-	var t text
-	o.with(func(c *C.bi_opt) { C.bi_lamp(u.ui, t.set(label), C._Bool(on), c) })
+	C.bi_lamp(u.ui, u.text(label), C._Bool(on), u.opt(o))
 }
 
 // Scope is a round plot. sweep is 0 to 255 around the circle, or -1 for none.
 func (u *UI) Scope(label string, blips []Blip, sweep int, o *Opt) {
-	var t text
-	list := marks(blips)
-	o.with(func(c *C.bi_opt) { C.bi_scope(u.ui, t.set(label), &list[0], C.int(len(blips)), C.int(sweep), c) })
+	p, n := marks(blips)
+	C.bi_scope(u.ui, u.text(label), p, n, C.int(sweep), u.opt(o))
 }
 
 // Timeline draws moments on lanes.
 func (u *UI) Timeline(lanes []string, moments []Moment, from, to, now int32, o *Opt) {
-	list := make([]C.bi_event, len(moments)+1)
-	for i, m := range moments {
-		list[i].at, list[i].lane = C.int32_t(m.At), C.uint8_t(m.Lane)
-		list[i].mark, list[i].ink = C.uint8_t(m.Mark), C.uint8_t(m.Ink)
+	var list *C.bi_event
+	if len(moments) != 0 {
+		list = (*C.bi_event)(unsafe.Pointer(&moments[0]))
 	}
-	withNames(lanes, func(names **C.char) {
-		o.with(func(c *C.bi_opt) {
-			C.bi_timeline(u.ui, names, C.int(len(lanes)), &list[0], C.int(len(moments)),
-				C.int32_t(from), C.int32_t(to), C.int32_t(now), c)
-		})
-	})
+	C.bi_timeline(u.ui, u.texts(lanes), C.int(len(lanes)), list, C.int(len(moments)),
+		C.int32_t(from), C.int32_t(to), C.int32_t(now), u.opt(o))
 }
 
 // Press is a button.
-func (u *UI) Press(label string, o *Opt) (pressed bool) {
-	var t text
-	o.with(func(c *C.bi_opt) { pressed = C.bi_press(u.ui, t.set(label), c) == C.BI_COMMITTED })
-	return pressed
+func (u *UI) Press(label string, o *Opt) bool {
+	return C.bi_press(u.ui, u.text(label), u.opt(o)) == C.BI_COMMITTED
 }
 
 // Switch is an on/off switch.
-func (u *UI) Switch(label string, on *bool, o *Opt) (e Event) {
-	var t text
-	v := C._Bool(*on)
-	o.with(func(c *C.bi_opt) { e = Event(C.bi_switch(u.ui, t.set(label), &v, c)) })
-	*on = bool(v)
+func (u *UI) Switch(label string, on *bool, o *Opt) Event {
+	v := (*C._Bool)(u.call.take(1))
+	*v = C._Bool(*on)
+	e := Event(C.bi_switch(u.ui, u.text(label), v, u.opt(o)))
+	*on = bool(*v)
 	return e
 }
 
 // Select picks one of the names.
-func (u *UI) Select(label string, names []string, index *int32, o *Opt) (e Event) {
-	var t text
-	v := C.int32_t(*index)
-	withNames(names, func(list **C.char) {
-		o.with(func(c *C.bi_opt) {
-			e = Event(C.bi_select(u.ui, t.set(label), list, C.int(len(names)), &v, c))
-		})
-	})
-	*index = int32(v)
+func (u *UI) Select(label string, names []string, index *int32, o *Opt) Event {
+	v := u.number(*index)
+	e := Event(C.bi_select(u.ui, u.text(label), u.texts(names), C.int(len(names)), v, u.opt(o)))
+	*index = int32(*v)
 	return e
 }
 
 // List is a list of names that scrolls.
-func (u *UI) List(label string, names []string, index *int32, o *Opt) (e Event) {
-	var t text
-	v := C.int32_t(*index)
-	withNames(names, func(list **C.char) {
-		o.with(func(c *C.bi_opt) {
-			e = Event(C.bi_list(u.ui, t.set(label), list, C.int(len(names)), &v, c))
-		})
-	})
-	*index = int32(v)
+func (u *UI) List(label string, names []string, index *int32, o *Opt) Event {
+	v := u.number(*index)
+	e := Event(C.bi_list(u.ui, u.text(label), u.texts(names), C.int(len(names)), v, u.opt(o)))
+	*index = int32(*v)
 	return e
 }
 
 // Pads is up to 32 buttons in a grid. It returns the one that was hit, or -1.
-func (u *UI) Pads(label string, names []string, across int, o *Opt) (hit int) {
-	var t text
+func (u *UI) Pads(label string, names []string, across int, o *Opt) int {
 	n := C.int(min(len(names), 32))
-	withNames(names, func(list **C.char) {
-		o.with(func(c *C.bi_opt) { hit = int(C.bi_pads(u.ui, t.set(label), list, n, C.int(across), c)) })
-	})
-	return hit
+	return int(C.bi_pads(u.ui, u.text(label), u.texts(names), n, C.int(across), u.opt(o)))
 }
 
 // Range is the two ends of a range.
-func (u *UI) Range(label string, from, to *int32, lo, hi int32, o *Opt) (e Event) {
-	var t text
-	a, b := C.int32_t(*from), C.int32_t(*to)
-	o.with(func(c *C.bi_opt) {
-		e = Event(C.bi_range(u.ui, t.set(label), &a, &b, C.int32_t(lo), C.int32_t(hi), c))
-	})
-	*from, *to = int32(a), int32(b)
+func (u *UI) Range(label string, from, to *int32, lo, hi int32, o *Opt) Event {
+	a, b := u.number(*from), u.number(*to)
+	e := Event(C.bi_range(u.ui, u.text(label), a, b, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	*from, *to = int32(*a), int32(*b)
 	return e
 }
 
 // Fader is a slider.
-func (u *UI) Fader(label string, value *int32, lo, hi int32, o *Opt) (e Event) {
-	var t text
-	v := C.int32_t(*value)
-	o.with(func(c *C.bi_opt) {
-		e = Event(C.bi_fader(u.ui, t.set(label), &v, C.int32_t(lo), C.int32_t(hi), c))
-	})
-	*value = int32(v)
+func (u *UI) Fader(label string, value *int32, lo, hi int32, o *Opt) Event {
+	v := u.number(*value)
+	e := Event(C.bi_fader(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	*value = int32(*v)
 	return e
 }
 
 // Knob is a dial.
-func (u *UI) Knob(label string, value *int32, lo, hi int32, o *Opt) (e Event) {
-	var t text
-	v := C.int32_t(*value)
-	o.with(func(c *C.bi_opt) {
-		e = Event(C.bi_knob(u.ui, t.set(label), &v, C.int32_t(lo), C.int32_t(hi), c))
-	})
-	*value = int32(v)
+func (u *UI) Knob(label string, value *int32, lo, hi int32, o *Opt) Event {
+	v := u.number(*value)
+	e := Event(C.bi_knob(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	*value = int32(*v)
 	return e
 }
 
 // Stepper is a number with minus and plus.
-func (u *UI) Stepper(label string, value *int32, lo, hi int32, o *Opt) (e Event) {
-	var t text
-	v := C.int32_t(*value)
-	o.with(func(c *C.bi_opt) {
-		e = Event(C.bi_stepper(u.ui, t.set(label), &v, C.int32_t(lo), C.int32_t(hi), c))
-	})
-	*value = int32(v)
+func (u *UI) Stepper(label string, value *int32, lo, hi int32, o *Opt) Event {
+	v := u.number(*value)
+	e := Event(C.bi_stepper(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	*value = int32(*v)
 	return e
 }
 
 // XY is two values on a pad.
-func (u *UI) XY(label string, x, y *int32, lo, hi int32, o *Opt) (e Event) {
-	var t text
-	cx, cy := C.int32_t(*x), C.int32_t(*y)
-	o.with(func(c *C.bi_opt) {
-		e = Event(C.bi_xy(u.ui, t.set(label), &cx, &cy, C.int32_t(lo), C.int32_t(hi), c))
-	})
-	*x, *y = int32(cx), int32(cy)
+func (u *UI) XY(label string, x, y *int32, lo, hi int32, o *Opt) Event {
+	cx, cy := u.number(*x), u.number(*y)
+	e := Event(C.bi_xy(u.ui, u.text(label), cx, cy, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	*x, *y = int32(*cx), int32(*cy)
 	return e
 }
 
 // Balance is a value with a middle, such as pan. low and high name the ends.
-func (u *UI) Balance(label, low, high string, value *int32, lo, hi int32, o *Opt) (e Event) {
-	var t, a, b text
-	v := C.int32_t(*value)
-	o.with(func(c *C.bi_opt) {
-		e = Event(C.bi_balance(u.ui, t.set(label), a.optional(low), b.optional(high), &v, C.int32_t(lo), C.int32_t(hi), c))
-	})
-	*value = int32(v)
+func (u *UI) Balance(label, low, high string, value *int32, lo, hi int32, o *Opt) Event {
+	v := u.number(*value)
+	e := Event(C.bi_balance(u.ui, u.text(label), u.optional(low), u.optional(high), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	*value = int32(*v)
 	return e
 }
 
 // Ruler is a tall ruler with a tag that carries the number.
-func (u *UI) Ruler(label string, value *int32, lo, hi int32, o *Opt) (e Event) {
-	var t text
-	v := C.int32_t(*value)
-	o.with(func(c *C.bi_opt) {
-		e = Event(C.bi_ruler(u.ui, t.set(label), &v, C.int32_t(lo), C.int32_t(hi), c))
-	})
-	*value = int32(v)
+func (u *UI) Ruler(label string, value *int32, lo, hi int32, o *Opt) Event {
+	v := u.number(*value)
+	e := Event(C.bi_ruler(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	*value = int32(*v)
 	return e
 }
