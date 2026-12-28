@@ -15,6 +15,10 @@ enum {
   DEMO_CONSOLE,
   DEMO_OFFGRID,
   DEMO_STATION,
+  DEMO_PLAYER,
+  DEMO_SERVER,
+  DEMO_WATCH,
+  DEMO_KEYS,
   DEMO_COUNT
 };
 
@@ -23,8 +27,9 @@ typedef struct {
   int32_t cutoff, resonance, drive, mix, tempo, wave, bank;
   int32_t pad_x, pad_y, mode, beat, sweep;
   int32_t gain, peak, volume, language, swing, channels[4];
-  int32_t history[48];
-  uint32_t steps[4];
+  int32_t song, from, to, seconds, walked;
+  int32_t history[48], bands[16];
+  uint32_t steps[4], notes;
   bool pump, fan, run, armed, loop, mute;
   bi_blip blips[4];
   bi_event events[14];
@@ -33,6 +38,13 @@ typedef struct {
 static const char *const demo_modes[] = {"OFF", "HEAT", "COOL", "AUTO"};
 static const char *const demo_waves[] = {"SIN", "TRI", "SAW", "SQR"};
 static const char *const demo_lanes[] = {"KCK", "SNR", "HAT"};
+static const char *const demo_songs[] = {"TIDE", "EMBER", "PAPER", "NIGHT", "SALT", "FIELD", "HARBOR", "TRAIN"};
+static const char *const demo_facts[] = {"ADDRESS", "UP", "DISK", "TEMP"};
+static const char *const demo_values[] = {"10.0.0.2", "41 DAYS", "61%", "48\xC2\xB0" "C"};
+static const char *const demo_lines[] = {"09:12 BACKUP DONE", "09:20 LOGIN OK", "09:31 FAN 40%", "09:41 READY",
+                                         "09:12 BACKUP DONE", "09:20 LOGIN OK", "09:31 FAN 40%"};
+static const char *const demo_buttons[] = {BI_ICON_PREVIOUS, BI_ICON_PLAY, BI_ICON_NEXT};
+static const char *const demo_hits[] = {"KCK", "SNR", "HAT", "CLP", "TOM", "RIM", "COW", "CSH"};
 
 static inline void demo_init(demo_state *d) {
   static const int8_t wave[48] = {2,  3,  4,  6,  9,  12, 16, 20, 25, 31, 36, 40, 44, 47, 49, 50,
@@ -74,6 +86,13 @@ static inline void demo_init(demo_state *d) {
   d->channels[1] = 58;
   d->channels[2] = 66;
   d->channels[3] = 31;
+  d->song = 2;
+  d->from = 20;
+  d->to = 70;
+  d->seconds = 83;
+  d->walked = 7240;
+  d->notes = 0x91;
+  for (int i = 0; i < 16; i++) d->bands[i] = wave[(i * 7 + 9) % 48] * 2;
   d->pump = d->run = d->armed = d->loop = true;
   for (int i = 0; i < 48; i++) d->history[i] = wave[i];
   for (int i = 0; i < 4; i++) d->blips[i] = blips[i];
@@ -94,6 +113,10 @@ static inline void demo_step(demo_state *d) {
   d->solar = 1000 + d->history[47] * 8;
   d->load = 300 + d->history[24] * 4;
   d->peak = 40 + d->history[12];
+  static const uint32_t chords[4] = {0x91, 0x221, 0x884, 0x94};
+  if (d->run) d->notes = chords[d->beat / 4];
+  if (d->beat % 8 == 0 && d->run) d->seconds = (d->seconds + 1) % 214;
+  for (int i = 0; i < 16; i++) d->bands[i] = d->history[(i * 7 + 9) % 48] * 2;
   for (int i = 0; i < 4; i++) d->channels[i] = 20 + d->history[(47 + i * 13) % 48] * (4 + i) / 4;
 }
 
@@ -309,9 +332,9 @@ static inline void demo_console(bi_ui *ui, demo_state *d) {
   bi_fader(ui, "GAIN", &d->gain, -240, 120, &gain);
   bi_meter(ui, "PEAK", d->peak, 0, 100, &peak);
   bi_cols(ui, 3, NULL);
-  bi_knob(ui, "FREQ", &d->cutoff, 0, 127, &blue);
-  bi_knob(ui, "RESO", &d->resonance, 0, 127, &blue);
-  bi_knob(ui, "SWNG", &d->swing, 0, 50, NULL);
+  bi_knob(ui, "FRQ", &d->cutoff, 0, 127, &blue);
+  bi_knob(ui, "RES", &d->resonance, 0, 127, &blue);
+  bi_knob(ui, "SWG", &d->swing, 0, 50, NULL);
   bi_done(ui);
   bi_done(ui);
   bi_rows(ui, 2, halves);
@@ -330,7 +353,7 @@ static inline void demo_console(bi_ui *ui, demo_state *d) {
   bi_select(ui, "WAVE", demo_waves, 4, &d->wave, NULL);
   bi_cols(ui, 2, NULL);
   bi_lamp(ui, "LINK", true, &green);
-  bi_switch(ui, "MUTE", &d->mute, NULL);
+  bi_switch(ui, "CUE", &d->mute, NULL);
   bi_done(ui);
   bi_done(ui);
   bi_done(ui);
@@ -442,6 +465,89 @@ static inline void demo_station(bi_ui *ui, demo_state *d) {
   bi_done(ui);
 }
 
+static inline void demo_player(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {BI_ICON_BLUETOOTH, BI_ICON_BATTERY_3};
+  static const int16_t split[4] = {-10, 5, 3, 3};
+  const char *buttons[3] = {demo_buttons[0], d->run ? BI_ICON_PAUSE : BI_ICON_PLAY, demo_buttons[2]};
+  bi_opt blue = {0}, whole = {0};
+  blue.ink = BI_A;
+  whole.unit = "/ 03:34";
+  bi_rows(ui, 4, split);
+  bi_status(ui, "PLAYING", badges, 2, NULL);
+  bi_cols(ui, 2, NULL);
+  bi_list(ui, NULL, demo_songs, 8, &d->song, &blue);
+  bi_bars(ui, NULL, d->bands, 12, 0, 100, NULL);
+  bi_done(ui);
+  bi_time(ui, demo_songs[d->song & 7], d->seconds, &whole);
+  int hit = bi_pads(ui, NULL, buttons, 3, 3, NULL);
+  bi_done(ui);
+  if (hit == 1) d->run = !d->run;
+  if (hit == 0 || hit == 2) {
+    d->song = (d->song + hit + 7) & 7;
+    d->seconds = 0;
+  }
+}
+
+static inline void demo_server(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {"4 UP", BI_ICON_WIFI_3};
+  static const int16_t split[4] = {-10, 4, 3, 3};
+  bi_opt percent = {0}, green = {0};
+  bool wide = bi_peek(ui).w >= 200;
+  percent.unit = "%";
+  green.unit = "%";
+  green.ink = BI_B;
+  bi_rows(ui, 4, split);
+  bi_status(ui, "HOME SERVER", badges, 2, NULL);
+  bi_cols(ui, wide ? 3 : 2, NULL);
+  bi_gauge(ui, "CPU", d->peak, 0, 100, &percent);
+  bi_gauge(ui, "MEMORY", 61, 0, 100, &green);
+  if (wide) bi_gauge(ui, "DISK", 38, 0, 100, NULL);
+  bi_done(ui);
+  bi_table(ui, demo_facts, demo_values, 4, NULL);
+  bi_log(ui, demo_lines + d->beat / 4, 4, NULL);
+  bi_done(ui);
+}
+
+static inline void demo_watch(bi_ui *ui, demo_state *d) {
+  static const int16_t split[3] = {4, 5, 3};
+  bi_opt heart = {0}, kilos = {0};
+  heart.unit = BI_ICON_HEART;
+  heart.ink = BI_C;
+  kilos.decimals = 1;
+  bi_rows(ui, 3, split);
+  bi_time(ui, "RUN", 1500 + d->seconds, NULL);
+  bi_cols(ui, 2, NULL);
+  bi_gauge(ui, "HEART", 100 + d->history[8], 60, 180, &heart);
+  bi_rows(ui, 2, NULL);
+  bi_count(ui, "STEPS", d->walked, 9000, NULL);
+  bi_change(ui, "KM", 52, 47, &kilos);
+  bi_done(ui);
+  bi_done(ui);
+  bi_spark(ui, "PACE", d->history, 48, &heart);
+  bi_done(ui);
+}
+
+static inline void demo_keys(bi_ui *ui, demo_state *d) {
+  static const int16_t split[3] = {3, 3, 2};
+  bi_opt green = {0}, blue = {0};
+  bool wide = bi_peek(ui).w >= 280;
+  green.ink = BI_B;
+  blue.ink = BI_A;
+  bi_rows(ui, 3, split);
+  bi_cols(ui, wide ? 3 : 2, NULL);
+  bi_bars(ui, "BANDS", d->bands, 16, 0, 100, &green);
+  if (wide) bi_gauge(ui, "LEVEL", d->peak, 0, 100, &blue);
+  int hit = bi_pads(ui, "HITS", demo_hits, wide ? 8 : 4, wide ? 4 : 2, NULL);
+  bi_done(ui);
+  bi_keys(ui, "KEYS", 0, wide ? 29 : 17, d->notes, &blue);
+  bi_cols(ui, 2, NULL);
+  bi_range(ui, "LOOP", &d->from, &d->to, 0, 100, &blue);
+  bi_select(ui, "WAVE", demo_waves, 4, &d->wave, NULL);
+  bi_done(ui);
+  bi_done(ui);
+  if (hit >= 0) d->steps[hit & 3] ^= 1u << (d->beat & 15);
+}
+
 static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
   switch (which) {
     case DEMO_POWER: demo_power(ui, d); break;
@@ -454,6 +560,10 @@ static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
     case DEMO_ICONS: demo_icons(ui, d); break;
     case DEMO_OFFGRID: demo_offgrid(ui, d); break;
     case DEMO_STATION: demo_station(ui, d); break;
+    case DEMO_PLAYER: demo_player(ui, d); break;
+    case DEMO_SERVER: demo_server(ui, d); break;
+    case DEMO_WATCH: demo_watch(ui, d); break;
+    case DEMO_KEYS: demo_keys(ui, d); break;
     default: demo_console(ui, d); break;
   }
 }

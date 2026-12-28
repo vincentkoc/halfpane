@@ -5,6 +5,7 @@
 #include "demo_ja.h"
 #include "demo_ko.h"
 #include "demo_zh.h"
+#include "bistable_smooth.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "driver/temperature_sensor.h"
@@ -44,6 +45,8 @@ static const page pages[] = {
     {BOARD, 2, bi_theme_dark},        {DEMO_WEATHER, 2, bi_theme_dark},  {DEMO_GROOVE, 2, bi_theme_dark},
     {DEMO_LANGUAGE, 2, bi_theme_dark}, {DEMO_ROOM, 2, bi_theme_light},   {DEMO_RADAR, 2, bi_theme_amber},
     {DEMO_POWER, 2, bi_theme_dark},   {DEMO_ICONS, 2, bi_theme_light},   {DEMO_CONSOLE, 1, bi_theme_dark},
+    {DEMO_PLAYER, 2, bi_theme_dark},  {DEMO_SERVER, 2, bi_theme_dark},   {DEMO_WATCH, 2, bi_theme_dark},
+    {DEMO_KEYS, 2, bi_theme_dark},
 };
 enum { PAGES = sizeof pages / sizeof *pages };
 
@@ -173,6 +176,7 @@ void app_main(void) {
   bi_panel panel = {.w = SIZE, .h = SIZE, .format = BI_FMT_565, .zoom = 2, .align = 1, .flush = flush, .user = &lcd};
   if (!strip || !bi_init(&ui, &panel, memory, sizeof memory, strip, SIZE * ROWS * 2)) return;
   bi_font(&ui, bi_icons, BI_ICONS_SIZE);
+  bi_font(&ui, bi_smooth, BI_SMOOTH_SIZE);
   bi_font(&ui, demo_zh, sizeof demo_zh);
   bi_font(&ui, demo_ja, sizeof demo_ja);
   bi_font(&ui, demo_ko, sizeof demo_ko);
