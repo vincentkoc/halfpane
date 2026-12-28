@@ -6,6 +6,7 @@
 #include "demo_ko.h"
 #include "demo_zh.h"
 #include "bistable_smooth.h"
+#include "pocket.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "driver/temperature_sensor.h"
@@ -23,7 +24,7 @@ enum { SIZE = 240, ROWS = 24 };
 enum { PIN_POWER = 2, PIN_CHARGING = 9, PIN_LIGHT = 20 };
 enum { PIN_OK = 0, PIN_UP = 10, PIN_DOWN = 39 };
 enum { PIN_DATA = 41, PIN_CLOCK = 42, PIN_RESET = 45, PIN_DC = 40, PIN_CS = 21 };
-enum { BOARD = -1, HOLD_MS = 700, TOUR_MS = 4000 };
+enum { BOARD = -1, CARD = 100, WALL = 200, HOLD_MS = 700, TOUR_MS = 4000 };
 
 typedef struct {
   int scene, zoom;
@@ -49,11 +50,13 @@ static const page pages[] = {
     {DEMO_POWER, 2, bi_theme_dark},   {DEMO_ICONS, 2, bi_theme_light},   {DEMO_CONSOLE, 1, bi_theme_dark},
     {DEMO_PLAYER, 2, bi_theme_dark},  {DEMO_SERVER, 2, bi_theme_dark},   {DEMO_WATCH, 2, bi_theme_dark},
     {DEMO_KEYS, 2, bi_theme_dark},    {DEMO_RADIO, 2, bi_theme_dark},    {DEMO_TRACK, 2, bi_theme_light},
-    {DEMO_SETUP, 2, bi_theme_dark},
+    {DEMO_SETUP, 2, bi_theme_dark},   {WALL + 6, 1, bi_theme_dark},      {WALL + 18, 1, bi_theme_light},
+    {CARD + 2, 3, bi_theme_dark},     {CARD + 9, 3, bi_theme_dark},      {CARD + 12, 3, bi_theme_dark},
+    {CARD + 25, 3, bi_theme_amber},   {CARD + 33, 3, bi_theme_dark},
 };
 enum { PAGES = sizeof pages / sizeof *pages };
 
-static uint32_t memory[2048];
+static uint32_t memory[2304];
 
 static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
@@ -156,6 +159,7 @@ void app_main(void) {
   static bi_ui ui;
   static screen lcd;
   static demo_state demo;
+  static pocket_state cards;
   static int32_t warmth[48];
   output(PIN_POWER, 1);
   output(PIN_LIGHT, 0);
@@ -184,6 +188,7 @@ void app_main(void) {
   bi_font(&ui, demo_ja, sizeof demo_ja);
   bi_font(&ui, demo_ko, sizeof demo_ko);
   demo_init(&demo);
+  pocket_init(&cards);
 
   key ok = {0}, up = {0}, down = {0};
   int at = 0, shown = -1, battery = 0, chip = 0, raw = 0;
@@ -218,12 +223,14 @@ void app_main(void) {
       panel.zoom = (uint8_t)pages[at].zoom;
       panel.palette = pages[at].palette;
       demo_init(&demo);
+      pocket_init(&cards);
       bi_invalidate(&ui);
       stepped = now;
       lcd.hash = 2166136261u;
     }
     if (now - stepped >= 120) {
       demo_step(&demo);
+      pocket_step(&cards, 1);
       stepped = now;
     }
     lcd.bytes = 0;
@@ -231,6 +238,10 @@ void app_main(void) {
     bi_begin(&ui, now);
     if (pages[at].scene == BOARD)
       board_scene(&ui, battery, gpio_get_level(PIN_CHARGING), chip, warmth);
+    else if (pages[at].scene >= WALL)
+      pocket_wall(&ui, &cards, pages[at].scene - WALL, 4, 3);
+    else if (pages[at].scene >= CARD)
+      pocket_draw(&ui, &cards, pages[at].scene - CARD);
     else
       demo_draw(&ui, &demo, pages[at].scene);
     int result = bi_end(&ui);

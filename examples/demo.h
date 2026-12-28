@@ -69,7 +69,7 @@ static inline void demo_sweep(demo_state *d) {
   uint32_t n = (uint32_t)d->step * 2654435761u + 7;
   uint8_t *line = d->band[d->row];
   int drift = 30 + (int)(d->history[d->step % 48] / 8);
-  for (int i = 0; i < 48; i++) {
+  for (int i = 0; i < 64; i++) {
     n = (n ^ n >> 13) * 1597334677u;
     line[i] = (uint8_t)(n >> 26);
   }
@@ -344,8 +344,8 @@ static inline void demo_language(bi_ui *ui, demo_state *d) {
 
 static inline void demo_icons(bi_ui *ui, demo_state *d) {
   (void)d;
-  bi_auto(ui, 48, 16, 14);
-  for (int i = 0; i < 48; i++) {
+  bi_auto(ui, 64, 14, 14);
+  for (int i = 0; i < 64; i++) {
     char name[4] = {(char)0xEE, (char)0x80, (char)(0x80 + i), 0};
     bi_icon(ui, name, NULL, NULL);
   }

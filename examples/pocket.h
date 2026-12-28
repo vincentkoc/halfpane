@@ -127,7 +127,7 @@ static inline void pocket_draw(bi_ui *ui, pocket_state *p, int which) {
       pocket_meters(ui, p);
       bi_done(ui);
       break;
-    case 4: pocket_picture(ui, &bi_art_metronome, (const uint8_t[]){0, 1, 2, 1}[t & 3], "100"); break;
+    case 4: pocket_picture(ui, &bi_art_metronome, (const uint8_t[]){0, 1, 2, 1}[t / 4 & 3], "100"); break;
     case 5: bi_list(ui, NULL, menu, 6, &p->menu, NULL); break;
     case 6:
       bi_rows(ui, 2, top);
@@ -180,7 +180,7 @@ static inline void pocket_draw(bi_ui *ui, pocket_state *p, int which) {
       bi_hints(ui, bands, p->knobs, 3, NULL);
       bi_done(ui);
       break;
-    case 16: pocket_picture(ui, &bi_art_speaker, t % 3, "RETURN"); break;
+    case 16: pocket_picture(ui, &bi_art_speaker, t / 2 % 3, "RETURN"); break;
     case 17:
       pocket_effect(ui, "II", "CHORUS");
       bi_curve(ui, NULL, p->swirl, 40, -60, 60, NULL);
@@ -199,7 +199,7 @@ static inline void pocket_draw(bi_ui *ui, pocket_state *p, int which) {
       bi_label(ui, "12-88", NULL);
       bi_done(ui);
       break;
-    case 20: pocket_picture(ui, &bi_art_tape, t & 3, "SIDE A"); break;
+    case 20: pocket_picture(ui, &bi_art_tape, t / 2, "SIDE A"); break;
     case 21:
       bi_rows(ui, 2, big);
       bi_plate(ui, NULL, "FILTER", NULL, NULL);
@@ -209,7 +209,7 @@ static inline void pocket_draw(bi_ui *ui, pocket_state *p, int which) {
       bi_done(ui);
       bi_done(ui);
       break;
-    case 22: pocket_picture(ui, &bi_art_cup, t % 3, "03:20"); break;
+    case 22: pocket_picture(ui, &bi_art_cup, t / 3, "03:20"); break;
     case 23: pocket_picture(ui, &bi_art_plant, 2, "61%"); break;
     case 24: pocket_picture(ui, &bi_art_plant, 0, "WATER!"); break;
     case 25:
@@ -219,13 +219,13 @@ static inline void pocket_draw(bi_ui *ui, pocket_state *p, int which) {
       bi_value(ui, "HZ", p->freq, NULL);
       bi_done(ui);
       break;
-    case 26: pocket_picture(ui, &bi_art_hourglass, t & 3, "24 MIN"); break;
-    case 27: pocket_picture(ui, &bi_art_camera, t & 1, "128/500"); break;
-    case 28: pocket_picture(ui, &bi_art_printer, t % 3, "84/200"); break;
+    case 26: pocket_picture(ui, &bi_art_hourglass, t / 12, "24 MIN"); break;
+    case 27: pocket_picture(ui, &bi_art_camera, t % 24 == 23, "128/500"); break;
+    case 28: pocket_picture(ui, &bi_art_printer, t / 10, "84/200"); break;
     case 29: pocket_picture(ui, &bi_art_fan, t % 3, "40%"); break;
     case 30: pocket_picture(ui, &bi_art_bulb, p->lit, "ON"); break;
     case 31: pocket_picture(ui, &bi_art_moon, 3, "GIBBOUS"); break;
-    case 32: pocket_picture(ui, &bi_art_dice, t % 6, NULL); break;
+    case 32: pocket_picture(ui, &bi_art_dice, t / 12 * 5 + 5, NULL); break;
     case 33: bi_qr(ui, "WI-FI", "WIFI:T:WPA;S:Bench;P:tea+solder;;", NULL); break;
     case 34:
       bi_rows(ui, 3, (const int16_t[]){-26, 1, -7});
@@ -241,7 +241,7 @@ static inline void pocket_draw(bi_ui *ui, pocket_state *p, int which) {
       bi_label(ui, "KM/H", NULL);
       bi_done(ui);
       break;
-    case 36: pocket_picture(ui, &bi_art_cat, t % 4 == 3, "08:10"); break;
+    case 36: pocket_picture(ui, &bi_art_cat, t % 24 == 23, "08:10"); break;
     case 37:
       bi_rows(ui, 3, (const int16_t[]){-16, 1, -7});
       bi_value(ui, NULL, 21, &degrees);
@@ -264,6 +264,16 @@ static inline void pocket_draw(bi_ui *ui, pocket_state *p, int which) {
       bi_done(ui);
       break;
   }
+}
+
+static inline void pocket_wall(bi_ui *ui, pocket_state *p, int first, int across, int down) {
+  bi_rows(ui, down, NULL);
+  for (int y = 0; y < down; y++) {
+    bi_cols(ui, across, NULL);
+    for (int x = 0; x < across; x++) pocket_draw(ui, p, (first + y * across + x) % POCKET_COUNT);
+    bi_done(ui);
+  }
+  bi_done(ui);
 }
 
 #endif

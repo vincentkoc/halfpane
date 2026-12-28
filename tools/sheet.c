@@ -17,7 +17,7 @@ static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, i
 
 int main(void) {
   static const int16_t split_at[] = {3, 1};
-  static char names[48][4];
+  static char names[64][4];
   bi_ui ui;
   bi_panel p = bi_panel_web(W, H, 1);
   p.flush = flush;
@@ -25,8 +25,8 @@ int main(void) {
   if (!bi_font(&ui, bi_icons, sizeof bi_icons) || !bi_font(&ui, test_cjk, sizeof test_cjk)) return 1;
   bi_begin(&ui, 0);
   bi_rows(&ui, 2, split_at);
-  bi_auto(&ui, 48, 40, 34);
-  for (int i = 0; i < 48; i++) {
+  bi_auto(&ui, 64, 40, 34);
+  for (int i = 0; i < 64; i++) {
     names[i][0] = (char)0xEE;
     names[i][1] = (char)0x80;
     names[i][2] = (char)(0x80 + i);

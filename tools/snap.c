@@ -3,12 +3,16 @@
 #include <string.h>
 
 #include "../src/bistable.c"
+#include "../src/bistable_art.c"
 #include "../src/bistable_icons.c"
 #include "../src/bistable_smooth.c"
 #include "../examples/demo.h"
 #include "../examples/demo_ja.h"
 #include "../examples/demo_ko.h"
 #include "../examples/demo_zh.h"
+#include "../examples/pocket.h"
+
+enum { CARD = 100, WALL = 200 };
 
 typedef struct {
   uint8_t *image;
@@ -40,6 +44,8 @@ int main(int argc, char **argv) {
   bi_ui ui;
   demo_state d;
   demo_init(&d);
+  pocket_state cards;
+  pocket_init(&cards);
   if (!s.image || !strip || !bi_init(&ui, &p, memory, sizeof memory, strip, strip_len)) return 1;
   bi_font(&ui, bi_icons, BI_ICONS_SIZE);
   bi_font(&ui, bi_smooth, BI_SMOOTH_SIZE);
@@ -47,7 +53,13 @@ int main(int argc, char **argv) {
   bi_font(&ui, demo_ja, sizeof demo_ja);
   bi_font(&ui, demo_ko, sizeof demo_ko);
   bi_begin(&ui, 0);
-  demo_draw(&ui, &d, atoi(argv[1]));
+  int scene = atoi(argv[1]);
+  if (scene >= WALL)
+    pocket_wall(&ui, &cards, scene - WALL, 4, 3);
+  else if (scene >= CARD)
+    pocket_draw(&ui, &cards, scene - CARD);
+  else
+    demo_draw(&ui, &d, scene);
   int result = bi_end(&ui);
   FILE *f = fopen(argv[6], "wb");
   if (!f) return 1;
