@@ -744,6 +744,21 @@ static void test_pictures(void) {
   bi_panel tft = bi_panel_tft_320x240();
   bi_picture from = {ramp, 64, 64, BI_PIC_565, false, 0}, to = {NULL, 0, 0, 0, false, 0};
   CHECK(!bi_dither(&tft, &from, 64, 64, px, work, &to), "RGB565 needs no dithering");
+  for (int w = 21; w < 200; w += 7)
+    for (int h = 21; h < 120; h += 9)
+      for (int v = 0; v < 40; v++) {
+        rig *t = make(bi_panel_web(w, h, 1), 0);
+        bi_begin(&t->ui, 0);
+        bi_rect cell = bi_peek(&t->ui);
+        bi_tape(&t->ui, "T", v * 3, 0, 100, NULL);
+        const bi_cmd *c = (const bi_cmd *)(const void *)t->ui.arena;
+        for (int i = 0; i < t->ui.cmd_n; i++)
+          CHECK(c[i].op != OP_FILL || (c[i].x >= cell.x && c[i].y >= cell.y && c[i].x + c[i].w <= cell.x + cell.w &&
+                                       c[i].y + c[i].h <= cell.y + cell.h),
+                "tape %dx%d at %d drew outside its cell", w, h, v * 3);
+        bi_end(&t->ui);
+        free(t);
+      }
   static const int32_t ends[] = {INT32_MIN, -1, 0, 1, INT32_MAX};
   rig *r = make(bi_panel_web(320, 200, 1), 0);
   for (int i = 0; i < 125; i++) {

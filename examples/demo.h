@@ -667,22 +667,28 @@ static inline void demo_trip(bi_ui *ui, demo_state *d) {
   static const char *const legs[] = {"FLY", "RAIL"};
   static const bi_event plan[5] = {{2, 0, BI_MARK_SQUARE, BI_A}, {12, 0, BI_MARK_DIAMOND, BI_A}, {14, 1, BI_MARK_SQUARE, BI_D},
                                    {17, 1, BI_MARK_PLUS, BI_D}, {19, 1, BI_MARK_DIAMOND, BI_D}};
-  static const int16_t split[4] = {-10, 3, 4, 3}, wide_split[3] = {-16, 3, 2}, thirds[3] = {4, 3, 3};
-  bi_opt left = {0}, blue = {0};
-  bool wide = bi_peek(ui).w >= 280;
+  static const int16_t split[4] = {-10, 3, 4, 3}, wide_split[2] = {-16, 1}, halves[2] = {3, 2}, right[2] = {4, 3};
+  bi_opt blue = {0};
+  bool wide = bi_peek(ui).w >= 270;
   blue.ink = BI_A;
-  bi_rows(ui, wide ? 3 : 4, wide ? wide_split : split);
-  bi_status(ui, "BX 204", badges, 2, NULL);
-  if (wide) bi_cols(ui, 3, thirds);
-  bi_title(ui, "SYD-NRT", &blue);
+  bi_rows(ui, wide ? 2 : 4, wide ? wide_split : split);
+  bi_status(ui, wide ? "BX 204 TO TOKYO" : "BX 204", badges, 2, NULL);
   if (wide) {
+    bi_cols(ui, 2, halves);
+    bi_rows(ui, 2, NULL);
+    bi_title(ui, "SYD-NRT", &blue);
+    bi_timeline(ui, legs, 2, plan, 5, 0, 20, d->beat, NULL);
+    bi_done(ui);
+    bi_rows(ui, 2, right);
     bi_table(ui, names, values, 3, NULL);
-    bi_time(ui, "TO BOARDING", 2700 - d->seconds, &left);
+    bi_time(ui, "TO BOARDING", 2700 - d->seconds, NULL);
+    bi_done(ui);
     bi_done(ui);
   } else {
+    bi_title(ui, "SYD-NRT", &blue);
     bi_table(ui, names, values, 3, NULL);
+    bi_timeline(ui, legs, 2, plan, 5, 0, 20, d->beat, NULL);
   }
-  bi_timeline(ui, legs, 2, plan, 5, 0, 20, d->beat, NULL);
   bi_done(ui);
 }
 

@@ -19,7 +19,8 @@ assert.ok(ui.open(0, 296, 128, 0, 0, 1, 0, 0, 0));
 assert.equal(ui.parity(0), 1);
 assert.equal(hash.toString(16).padStart(8, "0"), readFileSync("test/parity.txt", "utf8").trim());
 
-const scenes = [...Array(15).keys(), ...Array.from({ length: 31 }, (_, i) => 100 + i)];
+const scenes = [...Array(20).keys(), ...Array.from({ length: 36 }, (_, i) => 100 + i)];
+new Uint8Array(ui.memory.buffer, ui.photo(), 240 * 180 * 2).fill(90);
 const formats = [[0, 7], [1, 0], [4, 0], [6, 10], [7, 10]];
 for (const demo of scenes)
   for (let w = 64; w <= 720; w += 82)

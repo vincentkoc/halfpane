@@ -3041,10 +3041,12 @@ void bi_tape(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, co
         int32_t sub = at + i * (step / fine);
         if (sub < lo || sub > hi) continue;
         int off = (int)((sub - v) * pitch / step), long_tick = i ? 2 : 4;
+        int spot = tall ? middle - off : middle + off, first = tall ? top : r.x;
+        if (spot < first || spot >= first + (tall ? high : r.w)) continue;
         if (tall)
-          fill(ui, r.x + 1, middle - off, long_tick, 1, i ? BI_MUTED : BI_INK);
+          fill(ui, r.x + 1, spot, long_tick, 1, i ? BI_MUTED : BI_INK);
         else
-          fill(ui, middle + off, top + high - 1 - long_tick, 1, long_tick, i ? BI_MUTED : BI_INK);
+          fill(ui, spot, top + high - 1 - long_tick, 1, long_tick, i ? BI_MUTED : BI_INK);
       }
       if (at < lo || at > hi) continue;
       format_number(name, at, o->decimals);
@@ -3106,7 +3108,7 @@ void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt
       mark(ui, cx + sine(a + 64) * (radius - 2) / 255, cy + sine(a) * (radius - 2) / 255, 2, BI_MARK_DIAMOND, BI_D);
     }
     needle(ui, cx, cy, 192, radius - 5, radius, 6, accent(o, BI_D));
-    int inner = 2 * (radius - (radius >= 22 ? 14 : 5));
+    int inner = 2 * (radius - (radius >= 22 ? 17 : 5));
     while (size < 6 && (vw + 1) * (size + 1) <= inner && TH * (size + 1) <= inner * 2 / 3) size++;
     if (vw > inner) size = 0;
     int wide = size ? (vw + 1) * size - size : tiny_w(num), tall = size ? TH * size : 5;
