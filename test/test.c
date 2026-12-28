@@ -116,10 +116,20 @@ static const char *const names3[] = {"A", "B", "C"};
 static const char *const modes[] = {"AUTO", "HEAT", "COOL", "OFF"};
 static const char *const lanes[] = {"KCK", "SNR", "HAT"};
 
-enum { WIDGETS = 32, CONTROLS_FROM = 9, CONTROLS_TO = 17, CJK = 128 };
+enum { WIDGETS = 36, CONTROLS_FROM = 9, CONTROLS_TO = 17, CJK = 128 };
 
 static const char *const cjk_names[] = {"客厅温度", "风扇", BI_ICON_FAN "湿度"};
 static const char *const badges[] = {"09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_2 "52"};
+
+enum { PIC_W = 37, PIC_H = 29 };
+static uint8_t picture_px[PIC_W * PIC_H * 2];
+
+static bi_picture picture_of(int format, bool fill) {
+  bi_picture p = {picture_px, PIC_W, PIC_H, (uint8_t)format, fill, 0};
+  if (!picture_px[0])
+    for (int i = 0; i < (int)sizeof picture_px; i++) picture_px[i] = (uint8_t)(i * 37 + i / 5 + 1);
+  return p;
+}
 
 static int widget_at(bi_ui *ui, int kind, model *m, int flavor) {
   bi_opt o;
@@ -182,6 +192,14 @@ static int widget_at(bi_ui *ui, int kind, model *m, int flavor) {
     case 28: bi_keys(ui, "KEYS", (int)(m->bits & 15), 24, m->bits, &o); return 0;
     case 29: return bi_list(ui, "MODE", modes, 4, &m->v[4], &o);
     case 30: return bi_pads(ui, "PADS", modes, 4, 2, &o) >= 0 ? BI_COMMITTED : BI_NONE;
+    case 32: {
+      bi_picture p = picture_of(flavor & 3, (flavor & 4) != 0);
+      bi_image(ui, "PHOTO", &p, &o);
+      return 0;
+    }
+    case 33: bi_horizon(ui, "LEVEL", (int)m->v[2] % 60, (int)m->v[1] % 360, &o); return 0;
+    case 34: bi_tape(ui, "ALT", m->v[1], 0, 1000, &o); return 0;
+    case 35: bi_compass(ui, "HDG", (int)m->v[1], 90, &o); return 0;
     case 31: return bi_range(ui, "LOOP", &m->v[5], &m->v[7], 0, 1000, &o);
     default: return bi_xy(ui, "PAD", &m->v[5], &m->v[7], 0, 1000, &o);
   }
@@ -685,6 +703,66 @@ static void test_more(void) {
   free(r);
 }
 
+static void test_pictures(void) {
+  static uint8_t ramp[64 * 64 * 2], px[BI_DITHER_BYTES(64, 64)];
+  static int16_t work[BI_DITHER_WORK(64)];
+  static const struct {
+    int format, flags;
+    unsigned codes;
+  } kinds[] = {{BI_FMT_1H, BI_PAPER_IS_1, 0x03}, {BI_FMT_1V, 0, 0x03}, {BI_FMT_2H, BI_PAPER_IS_1, 0x93},
+               {BI_FMT_BWR, BI_PAPER_IS_1, 0x0B}, {BI_FMT_2I, 0, 0x0F}, {BI_FMT_4I, 0, 0x6F}};
+  for (int level = 0; level <= 255; level += 51) {
+    memset(ramp, level, sizeof ramp);
+    bi_picture from = {ramp, 64, 64, BI_PIC_GRAY, false, 0}, to = {NULL, 0, 0, 0, false, 0};
+    for (int k = 0; k < 6; k++) {
+      bi_panel p = make_panel(64, 64, kinds[k].format, kinds[k].flags);
+      p.palette = p.format == BI_FMT_2I ? bi_colors_bwry : bi_colors_e6;
+      CHECK(bi_dither(&p, &from, 64, 64, px, work, &to) && to.w == 64 && to.h == 64, "dither");
+      int32_t sum = 0;
+      for (int i = 0; i < 64 * 64; i++) {
+        int code = px[i / 2] >> (i & 1 ? 0 : 4) & 15;
+        CHECK(kinds[k].codes >> code & 1, "panel %d cannot show code %d", k, code);
+        const int c[3] = {real[code][0], real[code][1], real[code][2]};
+        sum += bright(c);
+      }
+      int want = even_out(level, k != 1), got = (int)(sum / (64 * 64));
+      CHECK(got >= want - 6 && got <= want + 6, "gray %d on panel %d came out as %d, not %d", level, k, got, want);
+      rig *r = make(p, 0);
+      bi_begin(&r->ui, 0);
+      bi_image(&r->ui, NULL, &to, NULL);
+      CHECK(bi_end(&r->ui) == BI_DREW, "draw");
+      to.stamp++;
+      bi_begin(&r->ui, 1);
+      bi_image(&r->ui, NULL, &to, NULL);
+      CHECK(bi_end(&r->ui) == BI_DREW, "a new stamp should redraw");
+      bi_begin(&r->ui, 2);
+      bi_image(&r->ui, NULL, &to, NULL);
+      CHECK(bi_end(&r->ui) == BI_IDLE, "the same picture should not redraw");
+      free(r);
+    }
+  }
+  bi_panel tft = bi_panel_tft_320x240();
+  bi_picture from = {ramp, 64, 64, BI_PIC_565, false, 0}, to = {NULL, 0, 0, 0, false, 0};
+  CHECK(!bi_dither(&tft, &from, 64, 64, px, work, &to), "RGB565 needs no dithering");
+  static const int32_t ends[] = {INT32_MIN, -1, 0, 1, INT32_MAX};
+  rig *r = make(bi_panel_web(320, 200, 1), 0);
+  for (int i = 0; i < 125; i++) {
+    bi_opt o;
+    memset(&o, 0, sizeof o);
+    o.step = ends[i / 25];
+    int32_t a = ends[i % 5], b = ends[i / 5 % 5];
+    bi_begin(&r->ui, (uint32_t)i);
+    bi_cols(&r->ui, 3, NULL);
+    bi_tape(&r->ui, "A", a, INT32_MIN, INT32_MAX, &o);
+    bi_horizon(&r->ui, "B", (int)a, (int)b, &o);
+    bi_compass(&r->ui, "C", (int)b, (int)a, &o);
+    bi_done(&r->ui);
+    CHECK(bi_end(&r->ui) < BI_ERR_MEMORY, "extreme values");
+    check_text(&r->ui);
+  }
+  free(r);
+}
+
 static void test_cut(void) {
   rig *r = make(bi_panel_web(200, 20, 1), 0);
   static const char *const names[] = {"TUE 18", "FRI -2", BI_ICON_SUN " SOLAR TODAY", "ONE TWO THREE"};
@@ -821,7 +899,7 @@ int main(int argc, char **argv) {
   } tests[] = {{"strips", test_strips},       {"detail", test_detail},   {"button", test_one_button},
                {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
                {"limits", test_limits},       {"paging", test_paging},
-               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more},
+               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures},
                {"golden", test_golden},       {"parity", test_parity}};
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
     if (*only && strcmp(only, tests[i].name)) continue;

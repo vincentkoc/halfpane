@@ -15,6 +15,7 @@ extern "C" {
 #define BI_MAX_WEIGHTS 8
 #define BI_MAX_PAGERS 4
 #define BI_MAX_FONTS 4
+#define BI_DRAWS 11
 #define BI_DITHER 0x8000u
 #define BI_RGB(r, g, b) ((uint16_t)(((r) >> 3 << 11) | ((g) >> 2 << 5) | ((b) >> 3)))
 
@@ -104,6 +105,25 @@ typedef struct {
   uint8_t lane, mark, ink;
 } bi_event;
 
+enum { BI_PIC_GRAY, BI_PIC_565, BI_PIC_1, BI_PIC_CODES };
+
+/**
+ * A picture. The pixels must stay in place while they are on screen.
+ *
+ * BI_PIC_GRAY has one byte per pixel and BI_PIC_565 has two, high byte first. Both are scaled and
+ * dithered for the panel as they are drawn. BI_PIC_1 has one bit per pixel, and BI_PIC_CODES is what
+ * bi_dither and tools/image.py make. Those two are shown dot for dot.
+ */
+typedef struct {
+  const uint8_t *px;
+  uint16_t w, h;
+  uint8_t format;
+  /** Fill the space and crop the rest. Otherwise the whole picture is shown. */
+  bool fill;
+  /** Change this when the pixels change. */
+  uint16_t stamp;
+} bi_picture;
+
 typedef struct {
   bi_rect r;
   uint32_t id;
@@ -132,6 +152,9 @@ typedef struct {
   uint16_t data, len;
 } bi_cmd;
 
+typedef void (*bi_draw)(const void *raster, const bi_cmd *cmd, const uint8_t *arena);
+typedef bool (*bi_glyph)(const void *raster, const bi_cmd *cmd, int x, int y, int glyph);
+
 typedef struct {
   const bi_panel *panel;
   bi_item *items;
@@ -144,6 +167,8 @@ typedef struct {
   uint16_t item_cap, item_n, shown_n, cmd_n;
   const uint8_t *fonts[BI_MAX_FONTS];
   const uint8_t *smooth;
+  bi_draw draw[BI_DRAWS];
+  bi_glyph soft, wide;
   uint8_t font_n;
 
   bi_box stack[BI_MAX_DEPTH];
@@ -226,6 +251,26 @@ void bi_scope(bi_ui *ui, const char *label, const bi_blip *blips, int n, int swe
               const bi_opt *opt);
 void bi_timeline(bi_ui *ui, const char *const *lanes, int lane_n, const bi_event *events,
                  int event_n, int32_t from, int32_t to, int32_t now, const bi_opt *opt);
+
+/** A picture, dithered for the panel. */
+void bi_image(bi_ui *ui, const char *label, const bi_picture *picture, const bi_opt *opt);
+/** An artificial horizon. Pitch and roll are in degrees. Nose up and right wing down are positive. */
+void bi_horizon(bi_ui *ui, const char *label, int pitch, int roll, const bi_opt *opt);
+/** A tape that slides past a number. `opt->step` is the distance between numbers, 10 by default. */
+void bi_tape(bi_ui *ui, const char *label, int32_t value, int32_t lo, int32_t hi, const bi_opt *opt);
+/** A compass card. `bug` marks a bearing, or is -1. */
+void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt *opt);
+
+/** Bytes for `px` and numbers for `work` in bi_dither. */
+#define BI_DITHER_BYTES(w, h) (((size_t)(w) + 1) / 2 * (size_t)(h))
+#define BI_DITHER_WORK(w) (((size_t)(w) + 2) * 6)
+/**
+ * Prepares a picture for one panel by spreading the error of each dot to its neighbours. This looks
+ * better than the dithering bi_image does by itself, and needs memory for the result. `w` and `h` are
+ * the space it has in pixels. Returns false for RGB565 panels, which do not need it.
+ */
+bool bi_dither(const bi_panel *panel, const bi_picture *from, int w, int h, uint8_t *px, int16_t *work,
+               bi_picture *out);
 
 int bi_press(bi_ui *ui, const char *label, const bi_opt *opt);
 int bi_switch(bi_ui *ui, const char *label, bool *on, const bi_opt *opt);

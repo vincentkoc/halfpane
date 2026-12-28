@@ -1,6 +1,14 @@
 #include "bistable.h"
 
-enum { OP_FILL, OP_BOX, OP_LINE, OP_ARC, OP_MARK, OP_TEXT, OP_SPARK, OP_TICKS, OP_BARS };
+#ifndef BI_FORMATS
+#define BI_FORMATS 0xFFu
+#endif
+#ifndef BI_EPAPER
+#define BI_EPAPER 1
+#endif
+#define IS(format, want) (((BI_FORMATS) >> (want) & 1u) && (format) == (want))
+
+enum { OP_FILL, OP_BOX, OP_LINE, OP_ARC, OP_MARK, OP_TEXT, OP_SPARK, OP_TICKS, OP_BARS, OP_IMAGE, OP_HORIZON };
 enum { NO_INK = BI_INKS, FULL = 32, HAIR = 24 };
 enum { BOX_ONE, BOX_ROWS, BOX_COLS, BOX_AUTO };
 enum { KIND_VALUE, KIND_METER, KIND_FADER, KIND_SCALE };
@@ -300,9 +308,21 @@ static int gray(int ink, int x, int y, bool fill) {
   return pattern(ink, x, y) ? 3 : 1;
 }
 
+static void put565(uint8_t *p, uint32_t c) {
+  p[0] = (uint8_t)(c >> 8);
+  p[1] = (uint8_t)c;
+}
+
+static void put_bits(const raster *r, int X, int Y, unsigned code) {
+  int cx = X - r->bx, bits = IS(r->format, BI_FMT_4I) ? 4 : 2, per = 8 / bits, shift = 8 - bits - bits * (cx % per);
+  unsigned mask = (1u << bits) - 1u;
+  uint8_t *p = r->px + (Y - r->by) * r->stride + cx / per;
+  *p = (uint8_t)((*p & ~(mask << shift)) | ((code & mask) << shift));
+}
+
 static void pixel(const raster *r, int X, int Y, int ink, int cover, bool fill) {
-  int cx = X - r->bx, cy = Y - r->by;
-  if (r->format == BI_FMT_565) {
+  int cx = X - r->bx, cy = Y - r->by, f = r->format;
+  if (IS(f, BI_FMT_565)) {
     uint8_t *p = r->px + cy * r->stride + cx * 2;
     uint32_t c = r->palette[ink];
     if (cover < FULL) {
@@ -312,56 +332,41 @@ static void pixel(const raster *r, int X, int Y, int ink, int cover, bool fill) 
       c = ((under * (uint32_t)(FULL - cover) + c * (uint32_t)cover) >> 5) & 0x07E0F81Fu;
       c |= c >> 16;
     }
-    p[0] = (uint8_t)(c >> 8);
-    p[1] = (uint8_t)c;
+    put565(p, c);
     return;
   }
   if (cover * 2 < FULL) return;
-  switch (r->format) {
-    case BI_FMT_1H:
-    case BI_FMT_BWR:
-    case BI_FMT_1V: {
-      bool on = fill ? pattern(ink, X, Y) : ink != BI_PAPER && ink != BI_GROUND;
-      bool invert = r->invert;
-      if (r->format == BI_FMT_BWR) {
-        if (r->plane == BI_PLANE_RED) {
-          on = ink == BI_C;
-          invert = false;
-        } else if (ink == BI_C) {
-          on = false;
-        }
+  if (IS(f, BI_FMT_1H) || IS(f, BI_FMT_BWR) || IS(f, BI_FMT_1V)) {
+    bool on = fill ? pattern(ink, X, Y) : ink != BI_PAPER && ink != BI_GROUND;
+    bool invert = r->invert;
+    if (IS(f, BI_FMT_BWR)) {
+      if (r->plane == BI_PLANE_RED) {
+        on = ink == BI_C;
+        invert = false;
+      } else if (ink == BI_C) {
+        on = false;
       }
-      uint8_t *p, m;
-      if (r->format == BI_FMT_1V) {
-        p = r->px + (cy >> 3) * r->stride + cx;
-        m = (uint8_t)(1u << (cy & 7));
-      } else {
-        p = r->px + cy * r->stride + (cx >> 3);
-        m = (uint8_t)(0x80u >> (cx & 7));
-      }
-      if (on != invert)
-        *p = (uint8_t)(*p | m);
-      else
-        *p = (uint8_t)(*p & ~m);
-      break;
     }
-    case BI_FMT_2H:
-    case BI_FMT_2I:
-    case BI_FMT_4I: {
-      int bits = r->format == BI_FMT_4I ? 4 : 2, per = 8 / bits, shift = 8 - bits - bits * (cx % per);
-      unsigned mask = (1u << bits) - 1u, code;
-      if (r->format == BI_FMT_2H) {
-        code = (unsigned)gray(ink, X, Y, fill);
-        if (r->invert) code = 3 - code;
-      } else {
-        code = r->palette[ink];
-        if (code & BI_DITHER && fill && !pattern(ink, X, Y)) code = r->palette[BI_PAPER];
-      }
-      uint8_t *p = r->px + cy * r->stride + cx / per;
-      *p = (uint8_t)((*p & ~(mask << shift)) | ((code & mask) << shift));
-      break;
+    uint8_t *p, m;
+    if (IS(f, BI_FMT_1V)) {
+      p = r->px + (cy >> 3) * r->stride + cx;
+      m = (uint8_t)(1u << (cy & 7));
+    } else {
+      p = r->px + cy * r->stride + (cx >> 3);
+      m = (uint8_t)(0x80u >> (cx & 7));
     }
-    default: r->px[cy * r->stride + cx] = (uint8_t)ink; break;
+    if (on != invert)
+      *p = (uint8_t)(*p | m);
+    else
+      *p = (uint8_t)(*p & ~m);
+  } else if (IS(f, BI_FMT_2H)) {
+    int level = gray(ink, X, Y, fill);
+    put_bits(r, X, Y, (unsigned)(r->invert ? 3 - level : level));
+  } else if (IS(f, BI_FMT_2I) || IS(f, BI_FMT_4I)) {
+    unsigned code = r->palette[ink];
+    put_bits(r, X, Y, code & BI_DITHER && fill && !pattern(ink, X, Y) ? r->palette[BI_PAPER] : code);
+  } else if (IS(f, BI_FMT_IDX8)) {
+    r->px[cy * r->stride + cx] = (uint8_t)ink;
   }
 }
 
@@ -380,7 +385,7 @@ static uint32_t root(uint32_t v) {
 
 static int cover_of(int depth) { return (int)clamp32(depth * 2 + FULL / 2, 0, FULL); }
 
-static int faint(const raster *r) { return r->format == BI_FMT_565 ? HAIR : FULL; }
+static int faint(const raster *r) { return IS(r->format, BI_FMT_565) ? HAIR : FULL; }
 
 static bi_rect within(const raster *r, int x, int y, int w, int h) {
   int x0 = imax(x, r->x0), y0 = imax(y, r->y0);
@@ -388,7 +393,7 @@ static bi_rect within(const raster *r, int x, int y, int w, int h) {
 }
 
 static void run(const raster *r, int X, int Y, int n, int ink, int cover, bool fill) {
-  if (r->format == BI_FMT_565 && cover >= FULL) {
+  if (IS(r->format, BI_FMT_565) && cover >= FULL) {
     uint8_t *p = r->px + (Y - r->by) * r->stride + (X - r->bx) * 2;
     uint8_t high = (uint8_t)(r->palette[ink] >> 8), low = (uint8_t)r->palette[ink];
     for (; n > 0; n--) {
@@ -461,7 +466,9 @@ static void draw_line(const raster *r, int x0, int y0, int x1, int y1, int half,
     }
 }
 
-static void draw_arc(const raster *r, const bi_cmd *c) {
+static void draw_arc(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  (void)arena;
   int z = r->zoom, cx = c->x * z * 16 + z * 8, cy = c->y * z * 16 + z * 8;
   int outer = c->w * z * 16 + z * 8, inner = outer - c->a * z * 16, reach = (outer >> 4) + 1;
   int ax = sine(c->b + 64), ay = sine(c->b), bx = sine(c->b + c->h + 64), by = sine(c->b + c->h);
@@ -538,7 +545,8 @@ static void draw_field(const raster *r, const uint8_t *field, int w, int h, int 
 
 enum { LETTER_W = 14, LETTER_H = 20, SIGN_W = 16, SIGN_H = 14, SIGNS = 0xE000 };
 
-static bool draw_smooth(const raster *r, const bi_cmd *c, int x, int y, int g) {
+static bool draw_smooth(const void *at, const bi_cmd *c, int x, int y, int g) {
+  const raster *r = at;
   const uint8_t *smooth = r->ui->smooth;
   int scale = c->a ? c->a * r->zoom : r->zoom;
   if (!smooth || scale < (r->format == BI_FMT_565 ? 2 : 4)) return false;
@@ -559,7 +567,8 @@ static bool draw_smooth(const raster *r, const bi_cmd *c, int x, int y, int g) {
   return true;
 }
 
-static void draw_wide(const raster *r, const bi_cmd *c, int x, int y, int g) {
+static bool draw_wide(const void *at, const bi_cmd *c, int x, int y, int g) {
+  const raster *r = at;
   const uint8_t *const *font = r->ui->fonts;
   g -= GLYPHS;
   while (g >= (int)font_count(*font)) g -= (int)font_count(*font++);
@@ -570,16 +579,19 @@ static void draw_wide(const raster *r, const bi_cmd *c, int x, int y, int g) {
     draw_bits(r, bits + g * 7, 8, TH, x, y, size, c->ink);
   else
     draw_bits(r, bits + n * 7 + (unsigned)g * 28u, 16, 2 * TH, x, y, size / 2, c->ink);
+  return true;
 }
 
-static void draw_text(const raster *r, const bi_cmd *c, const uint8_t *codes) {
+static void draw_text(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  const uint8_t *codes = arena + c->data;
   int z = r->zoom, x = c->x * z, y = c->y * z, size = imax(c->a, 1) * z;
   if (y - size >= r->y1 || y + 10 * size <= r->y0) return;
   for (int i = 0; i < c->len; i++) {
     int g = codes[i];
     if (g & 0x80) g = (g & 0x7F) << 8 | codes[++i];
     int step = (c->a ? advance_of(g) * c->a : 4) * z;
-    if (x < r->x1 && x + step + z > r->x0 && !draw_smooth(r, c, x, y, g)) {
+    if (x < r->x1 && x + step + z > r->x0 && !(r->ui->soft && r->ui->soft(r, c, x, y, g))) {
       uint8_t rows[TH];
       if (c->a == 0) {
         if (g == 96) g = 'U' - 32;
@@ -591,8 +603,8 @@ static void draw_text(const raster *r, const bi_cmd *c, const uint8_t *codes) {
       } else if (g < GLYPHS) {
         for (int row = 0; row < TH; row++) rows[row] = (uint8_t)(font5[g][row] << 3);
         draw_bits(r, rows, 5, TH, x, y, c->a * z, c->ink);
-      } else {
-        draw_wide(r, c, x, y, g);
+      } else if (r->ui->wide) {
+        r->ui->wide(r, c, x, y, g);
       }
     }
     x += step;
@@ -606,7 +618,9 @@ static int spark_y(const bi_cmd *c, const uint8_t *data, int col, int z) {
   return (c->y + c->h) * z * 16 - z * 8 - v * ((c->h - 1) * z) / c->b;
 }
 
-static void draw_spark(const raster *r, const bi_cmd *c, const uint8_t *data) {
+static void draw_spark(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  const uint8_t *data = arena + c->data;
   int z = r->zoom;
   bi_rect b = within(r, c->x * z, c->y * z, c->w * z, c->h * z);
   for (int X = b.x; X < b.x + b.w; X++) {
@@ -620,32 +634,274 @@ static void draw_spark(const raster *r, const bi_cmd *c, const uint8_t *data) {
   }
 }
 
-static void draw_command(const raster *r, const bi_cmd *c, const uint8_t *arena) {
-  int z = r->zoom, x = c->x * z, y = c->y * z, w = c->w * z, h = c->h * z;
-  switch (c->op) {
-    case OP_FILL: block(r, x, y, w, h, c->ink, c->b ? faint(r) : FULL, !c->a); break;
-    case OP_BOX: draw_box(r, x, y, w, h, c->b * z, c->ink, c->a); break;
-    case OP_LINE: draw_line(r, x * 4, y * 4, w * 4, h * 4, c->b * z * 4, c->ink); break;
-    case OP_ARC: draw_arc(r, c); break;
-    case OP_MARK: draw_mark(r, c->x, c->y, c->b, c->a, c->ink); break;
-    case OP_TEXT: draw_text(r, c, arena + c->data); break;
-    case OP_SPARK: draw_spark(r, c, arena + c->data); break;
-    case OP_BARS:
-      for (int i = 0; i < c->len; i++) {
-        int left = (int)((int32_t)i * (c->w + 1) / c->len) * z, right = (int)((int32_t)(i + 1) * (c->w + 1) / c->len) * z;
-        int high = imax((int)((int32_t)arena[c->data + i] * h / 255), z), wide = right - left - (c->w >= 2 * c->len ? z : 0);
-        draw_box(r, x + left, y + h - high, wide, high, 2 * z, c->ink, 0);
-      }
-      break;
-    case OP_TICKS:
-      for (int i = 0; i <= c->a; i++) {
-        bool major = i == 0 || i == c->a || i * 2 == c->a;
-        block(r, (c->x + i * (c->w - 1) / c->a) * z, y, z, major ? h : imax(h - 2 * z, z), c->ink, faint(r) * 3 / 2,
-              false);
-      }
-      break;
-    default: break;
+static void op_fill(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  int z = r->zoom;
+  (void)arena;
+  block(r, c->x * z, c->y * z, c->w * z, c->h * z, c->ink, c->b ? faint(r) : FULL, !c->a);
+}
+
+static void op_box(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  int z = r->zoom;
+  (void)arena;
+  draw_box(r, c->x * z, c->y * z, c->w * z, c->h * z, c->b * z, c->ink, c->a);
+}
+
+static void op_line(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  int z = r->zoom * 4;
+  (void)arena;
+  draw_line(r, c->x * z, c->y * z, c->w * z, c->h * z, c->b * z, c->ink);
+}
+
+static void op_mark(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  (void)arena;
+  draw_mark(at, c->x, c->y, c->b, c->a, c->ink);
+}
+
+static void op_bars(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  int z = r->zoom, h = c->h * z;
+  for (int i = 0; i < c->len; i++) {
+    int left = (int)((int32_t)i * (c->w + 1) / c->len) * z, right = (int)((int32_t)(i + 1) * (c->w + 1) / c->len) * z;
+    int high = imax((int)((int32_t)arena[c->data + i] * h / 255), z), wide = right - left - (c->w >= 2 * c->len ? z : 0);
+    block(r, c->x * z + left, c->y * z + h - high, wide, high, c->ink, FULL, true);
   }
+}
+
+static void op_ticks(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  int z = r->zoom, h = c->h * z;
+  (void)arena;
+  for (int i = 0; i <= c->a; i++) {
+    bool major = i == 0 || i == c->a || i * 2 == c->a;
+    block(r, (c->x + i * (c->w - 1) / c->a) * z, c->y * z, z, major ? h : imax(h - 2 * z, z), c->ink, FULL, false);
+  }
+}
+
+static const uint8_t noise[1024] = {
+    227, 4, 238, 120, 213, 87, 231, 182, 134, 79, 221, 183, 18, 253, 189, 138, 66, 96, 124, 178, 141, 17, 201, 93,
+    33, 77, 169, 123, 243, 173, 103, 44, 164, 77, 52, 170, 14, 140, 65, 9, 110, 26, 202, 92, 148, 36, 101, 221,
+    46, 247, 23, 70, 240, 108, 225, 125, 190, 250, 105, 214, 27, 73, 205, 118, 211, 143, 189, 99, 253, 46, 196, 218,
+    156, 244, 55, 114, 229, 64, 126, 12, 172, 147, 188, 211, 35, 165, 53, 24, 149, 7, 57, 154, 92, 138, 239, 31,
+    91, 17, 222, 33, 154, 115, 173, 74, 41, 130, 175, 10, 195, 162, 238, 202, 83, 115, 55, 98, 135, 84, 180, 214,
+    71, 175, 236, 37, 198, 2, 180, 65, 249, 110, 130, 67, 206, 90, 24, 235, 100, 210, 81, 144, 47, 88, 26, 142,
+    39, 219, 5, 236, 201, 13, 252, 106, 132, 89, 191, 112, 226, 54, 124, 156, 194, 51, 233, 182, 1, 244, 128, 148,
+    7, 185, 32, 250, 215, 108, 184, 62, 252, 174, 152, 70, 111, 158, 61, 36, 227, 16, 139, 67, 164, 96, 215, 11,
+    166, 29, 147, 85, 165, 47, 193, 62, 223, 116, 160, 69, 128, 1, 226, 121, 96, 22, 124, 186, 30, 218, 142, 196,
+    170, 51, 206, 23, 253, 34, 141, 84, 242, 101, 213, 22, 119, 217, 98, 172, 38, 86, 230, 21, 197, 168, 53, 150,
+    199, 79, 209, 47, 241, 82, 3, 94, 117, 245, 152, 78, 118, 189, 228, 64, 179, 126, 69, 191, 144, 75, 27, 249,
+    132, 204, 53, 104, 143, 77, 237, 14, 42, 245, 141, 66, 169, 128, 161, 235, 68, 11, 102, 222, 169, 15, 105, 43,
+    3, 221, 40, 254, 8, 227, 160, 110, 19, 152, 182, 247, 39, 216, 99, 183, 159, 109, 6, 224, 101, 21, 203, 40,
+    184, 135, 201, 38, 58, 130, 207, 156, 94, 136, 169, 113, 54, 92, 202, 60, 233, 77, 4, 123, 163, 26, 135, 59,
+    213, 84, 192, 38, 181, 254, 57, 91, 224, 27, 159, 90, 233, 186, 78, 237, 195, 21, 84, 207, 149, 179, 36, 136,
+    192, 101, 213, 58, 91, 198, 246, 115, 20, 231, 126, 145, 76, 112, 153, 128, 173, 71, 242, 123, 7, 146, 32, 52,
+    151, 228, 63, 239, 16, 127, 246, 10, 167, 43, 134, 228, 177, 10, 74, 147, 48, 167, 62, 206, 10, 229, 31, 212,
+    1, 109, 44, 215, 170, 105, 252, 119, 176, 108, 31, 187, 104, 72, 216, 87, 115, 241, 25, 150, 106, 41, 211, 184,
+    237, 102, 28, 243, 176, 50, 194, 79, 249, 137, 196, 83, 64, 22, 209, 73, 5, 205, 136, 163, 45, 199, 154, 51,
+    179, 66, 198, 80, 254, 168, 126, 88, 1, 195, 120, 82, 137, 97, 117, 157, 59, 176, 14, 149, 224, 184, 133, 44,
+    83, 231, 56, 91, 250, 2, 121, 236, 19, 218, 122, 12, 56, 218, 29, 63, 136, 222, 158, 42, 219, 168, 19, 236,
+    33, 90, 231, 121, 37, 97, 159, 240, 125, 154, 15, 216, 131, 172, 37, 102, 147, 85, 161, 188, 140, 94, 156, 245,
+    175, 21, 72, 252, 9, 66, 210, 131, 188, 111, 205, 54, 247, 9, 61, 187, 34, 196, 107, 180, 62, 83, 212, 185,
+    57, 248, 41, 109, 232, 6, 203, 114, 38, 97, 191, 111, 139, 195, 94, 46, 152, 20, 72, 164, 193, 143, 220, 102,
+    254, 76, 43, 238, 25, 148, 232, 14, 133, 208, 26, 201, 74, 48, 180, 80, 225, 150, 210, 49, 174, 30, 239, 76,
+    216, 253, 133, 28, 107, 80, 174, 18, 205, 139, 166, 120, 200, 100, 48, 114, 78, 158, 98, 170, 122, 251, 137, 23,
+    58, 125, 3, 81, 228, 127, 162, 109, 6, 177, 93, 208, 237, 45, 130, 58, 111, 11, 225, 87, 5, 251, 167, 194,
+    223, 0, 242, 61, 16, 215, 88, 162, 234, 185, 249, 155, 99, 15, 54, 200, 145, 39, 60, 149, 2, 181, 227, 158,
+    244, 68, 178, 50, 157, 131, 30, 60, 142, 42, 129, 186, 146, 37, 190, 118, 13, 103, 65, 35, 217, 181, 245, 71,
+    220, 118, 243, 190, 75, 116, 22, 89, 187, 31, 134, 202, 74, 214, 93, 239, 176, 106, 203, 82, 235, 107, 67, 206,
+    49, 168, 129, 197, 75, 112, 140, 25, 89, 171, 18, 100, 217, 142, 199, 46, 146, 221, 96, 241, 18, 113, 186, 12,
+    73, 232, 24, 52, 160, 11, 246, 144, 224, 28, 241, 146, 8, 166, 45, 193, 131, 229, 49, 157, 35, 64, 233, 104,
+    167, 0, 119, 42, 171, 226, 50, 151, 124, 165, 95, 211, 181, 121, 34, 98, 73, 179, 88, 55, 235, 208, 93, 255,
+    3, 68, 204, 127, 248, 172, 19, 78, 255, 59, 192, 153, 69, 138, 89, 255, 36, 219, 8, 137, 71, 230, 155, 200,
+    125, 16, 204, 107, 33, 122, 63, 173, 143, 104, 164, 85, 7, 114, 212, 129, 32, 207, 87, 244, 29, 208, 4, 197,
+    60, 189, 116, 248, 45, 92, 5, 56, 255, 162, 134, 225, 185, 157, 15, 220, 43, 238, 29, 223, 194, 72, 47, 178,
+    144, 112, 20, 127, 177, 97, 132, 166, 108, 80, 153, 27, 203, 163, 222, 190, 103, 44, 69, 4, 79, 242, 103, 197,
+    76, 119, 182, 57, 133, 153, 234, 95, 226, 70, 160, 230, 53, 219, 39, 240, 23, 229, 51, 183, 105, 129, 68, 141,
+    20, 232, 209, 174, 145, 52, 132, 25, 155, 210, 13, 99, 246, 24, 191, 6, 50, 214, 183, 9, 81, 117, 150, 70,
+    177, 123, 209, 86, 12, 243, 35, 178, 85, 151, 120, 95, 28, 217, 188, 90, 248, 61, 145, 175, 40, 110, 75, 165,
+    122, 30, 100, 138, 247, 192, 17, 207, 95, 2, 140, 234, 171, 55, 212, 113, 240, 32, 56, 193, 251, 116, 41, 171,
+    0, 113, 230, 86, 198, 220, 135, 251, 86, 151, 200, 63, 34, 161, 106, 49, 250, 163, 40, 67, 117, 155, 81, 0,
+    199, 161, 223, 8, 82, 159, 65, 234, 139, 204, 48, 17, 148, 59, 13, 187};
+
+static const uint8_t real[8][3] = {{0, 0, 0},    {255, 255, 255}, {240, 205, 30}, {200, 40, 35},
+                                   {90, 90, 90}, {40, 80, 180},   {50, 130, 80},  {170, 170, 170}};
+
+enum { ONLY_MONO = 3, ONLY_GRAY = 0x93, ONLY_BWR = 0x0B, ONLY_BWRY = 0x0F, ONLY_SIX = 0x6F };
+
+static unsigned colors_of(int format) {
+  if (IS(format, BI_FMT_2H)) return ONLY_GRAY;
+  if (IS(format, BI_FMT_BWR)) return ONLY_BWR;
+  if (IS(format, BI_FMT_2I)) return ONLY_BWRY;
+  if (IS(format, BI_FMT_4I)) return ONLY_SIX;
+  return ONLY_MONO;
+}
+
+static int nearest(const int c[3], unsigned allowed) {
+  int best = 0;
+  uint32_t least = BI_NEVER;
+  for (int i = 0; i < 8; i++) {
+    if (!(allowed >> i & 1u)) continue;
+    int dr = c[0] - real[i][0], dg = c[1] - real[i][1], db = c[2] - real[i][2];
+    uint32_t far = (uint32_t)(dr * dr * 3 + dg * dg * 5 + db * db * 2);
+    if (far >= least) continue;
+    least = far;
+    best = i;
+  }
+  return best;
+}
+
+static int bright(const int c[3]) { return (c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8; }
+
+static void fetch(const bi_picture *p, int x, int y, int c[3]) {
+  x = (int)clamp32(x, 0, p->w - 1);
+  y = (int)clamp32(y, 0, p->h - 1);
+  if (p->format == BI_PIC_565) {
+    const uint8_t *s = p->px + ((size_t)y * p->w + (size_t)x) * 2;
+    int v = s[0] << 8 | s[1];
+    c[0] = (v >> 11) * 33 >> 2;
+    c[1] = (v >> 5 & 63) * 65 >> 4;
+    c[2] = (v & 31) * 33 >> 2;
+    return;
+  }
+  int v;
+  if (p->format == BI_PIC_CODES) {
+    v = p->px[(size_t)y * ((p->w + 1u) / 2u) + (size_t)(x >> 1)] >> (x & 1 ? 0 : 4) & 7;
+    for (int i = 0; i < 3; i++) c[i] = real[v][i];
+    return;
+  }
+  if (p->format == BI_PIC_1)
+    v = p->px[(size_t)y * ((p->w + 7u) / 8u) + (size_t)(x >> 3)] >> (7 - (x & 7)) & 1 ? 255 : 0;
+  else
+    v = p->px[(size_t)y * p->w + (size_t)x];
+  c[0] = c[1] = c[2] = v;
+}
+
+static bool dotted(const bi_picture *p) { return p->format == BI_PIC_1 || p->format == BI_PIC_CODES; }
+
+static void sample(const bi_picture *p, int32_t u, int32_t v, int32_t step, int c[3]) {
+  if (step == 256 || dotted(p)) {
+    fetch(p, (int)((u + step / 2) >> 8), (int)((v + step / 2) >> 8), c);
+    return;
+  }
+  int32_t wide = step > 256 ? step : 256, u0 = u + step / 2 - wide / 2, v0 = v + step / 2 - wide / 2;
+  int n = step > 512 ? 4 : 3, sum[3] = {0, 0, 0};
+  for (int i = 0; i < n; i++)
+    for (int k = 0; k < n; k++) {
+      fetch(p, (int)((u0 + wide * (2 * k + 1) / (2 * n)) >> 8), (int)((v0 + wide * (2 * i + 1) / (2 * n)) >> 8), c);
+      for (int j = 0; j < 3; j++) sum[j] += c[j];
+    }
+  for (int j = 0; j < 3; j++) c[j] = sum[j] / (n * n);
+}
+
+typedef struct {
+  int x, y, w, h;
+  int32_t u, v, step;
+} placing;
+
+static placing place(const bi_picture *p, int w, int h) {
+  placing at;
+  int32_t across = (int32_t)p->w * 256 / w, down = (int32_t)p->h * 256 / h;
+  at.step = p->fill == (across < down) ? across : down;
+  if (dotted(p)) at.step = at.step > 256 ? 256 : 256 / imin((int)(256 / (at.step > 0 ? at.step : 1)), 8);
+  if (at.step < 1) at.step = 1;
+  at.w = (int)clamp32((int32_t)p->w * 256 / at.step, 1, w);
+  at.h = (int)clamp32((int32_t)p->h * 256 / at.step, 1, h);
+  at.x = (w - at.w) / 2;
+  at.y = (h - at.h) / 2;
+  at.u = ((int32_t)p->w * 256 - at.w * at.step) / 2;
+  at.v = ((int32_t)p->h * 256 - at.h * at.step) / 2;
+  return at;
+}
+
+static int even_out(int v, bool paper) {
+  int dark = v * v / 255;
+  return paper ? (v + dark) / 2 : dark;
+}
+
+static int blend_of(int c[3], unsigned allowed, int threshold) {
+  uint8_t found[8];
+  int error[3] = {0, 0, 0}, n = 0;
+  for (int i = 0; i < 8; i++) {
+    int want[3] = {c[0] + error[0], c[1] + error[1], c[2] + error[2]}, got = nearest(want, allowed), k = n++;
+    for (int j = 0; j < 3; j++) error[j] += c[j] - real[got][j];
+    const int shade[3] = {real[got][0], real[got][1], real[got][2]};
+    for (; k > 0; k--) {
+      const int other[3] = {real[found[k - 1]][0], real[found[k - 1]][1], real[found[k - 1]][2]};
+      if (bright(other) <= bright(shade)) break;
+      found[k] = found[k - 1];
+    }
+    found[k] = (uint8_t)got;
+  }
+  return found[threshold >> 5];
+}
+
+static void put_color(const raster *r, int X, int Y, int c[3], bool ready) {
+  int f = r->format, t = noise[(Y & 31) << 5 | (X & 31)];
+  if (IS(f, BI_FMT_565)) {
+    uint32_t red = (uint32_t)imin(c[0] + (t >> 5), 255), green = (uint32_t)imin(c[1] + (t >> 6), 255);
+    uint32_t blue = (uint32_t)imin(c[2] + (t >> 5), 255);
+    put565(r->px + (Y - r->by) * r->stride + (X - r->bx) * 2, red >> 3 << 11 | green >> 2 << 5 | blue >> 3);
+    return;
+  }
+  bool paper = r->invert || IS(f, BI_FMT_2I) || IS(f, BI_FMT_4I);
+  if (!ready)
+    for (int i = 0; i < 3; i++) c[i] = even_out(c[i], paper);
+  if (IS(f, BI_FMT_2H)) {
+    put_bits(r, X, Y, (unsigned)((bright(c) * 3 + (ready ? 127 : t)) / 255));
+  } else if (IS(f, BI_FMT_BWR) || IS(f, BI_FMT_2I) || IS(f, BI_FMT_4I)) {
+    unsigned allowed = colors_of(f);
+    int code = ready ? nearest(c, allowed) : blend_of(c, allowed, t);
+    if (IS(f, BI_FMT_BWR))
+      pixel(r, X, Y, code == 3 ? BI_C : (code == 1) == paper ? BI_PAPER : BI_INK, FULL, false);
+    else
+      put_bits(r, X, Y, (unsigned)code);
+  } else {
+    pixel(r, X, Y, (bright(c) > (ready ? 127 : t)) == paper ? BI_PAPER : BI_INK, FULL, false);
+  }
+}
+
+static void op_image(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  bi_picture p;
+  uint8_t *raw = (uint8_t *)&p.px;
+  const uint8_t *from = arena + c->data;
+  for (size_t i = 0; i < sizeof p.px; i++) raw[i] = *from++;
+  p.w = (uint16_t)(from[0] | from[1] << 8);
+  p.h = (uint16_t)(from[2] | from[3] << 8);
+  p.format = c->a;
+  p.fill = c->b != 0;
+  placing to = place(&p, c->w * r->zoom, c->h * r->zoom);
+  int x = c->x * r->zoom + to.x, y = c->y * r->zoom + to.y, rgb[3];
+  bi_rect b = within(r, x, y, to.w, to.h);
+  for (int Y = b.y; Y < b.y + b.h; Y++)
+    for (int X = b.x; X < b.x + b.w; X++) {
+      sample(&p, to.u + (X - x) * to.step, to.v + (Y - y) * to.step, to.step, rgb);
+      put_color(r, X, Y, rgb, dotted(&p));
+    }
+}
+
+static void op_horizon(const void *at, const bi_cmd *c, const uint8_t *arena) {
+  const raster *r = at;
+  int z = r->zoom, w = c->w * z, h = c->h * z, cx = c->x * z * 16 + w * 8, cy = c->y * z * 16 + h * 8;
+  int cosine = sine(c->a + 64), slope = sine(c->a), degree = imax(h * 16 / 50, 1), rise = (int8_t)c->b * degree;
+  bool vivid = IS(r->format, BI_FMT_565) || IS(r->format, BI_FMT_4I) || IS(r->format, BI_FMT_IDX8);
+  bi_rect b = within(r, c->x * z, c->y * z, w, h);
+  (void)arena;
+  for (int Y = b.y; Y < b.y + b.h; Y++)
+    for (int X = b.x; X < b.x + b.w; X++) {
+      int px = X * 16 + 8 - cx, py = Y * 16 + 8 - cy;
+      int along = (px * cosine + py * slope) / 255, below = (py * cosine - px * slope) / 255 - rise;
+      if (along < 0) along = -along;
+      bool sky = below < 0;
+      if (sky == vivid) pixel(r, X, Y, vivid ? c->ink : BI_MUTED, FULL, true);
+      int rung = degree * 10, n = (below + (sky ? -rung : rung) / 2) / rung, far = below - n * rung;
+      int reach = n ? (n & 1 ? w : w * 2) * 16 / 10 : w * 32;
+      if (n > 6 || n < -6 || along > reach) continue;
+      int cover = cover_of(z * 8 - (far < 0 ? -far : far));
+      if (cover) pixel(r, X, Y, BI_INK, n ? cover * 3 / 4 : cover, false);
+    }
 }
 
 static int row_bytes(int format, int w) {
@@ -695,7 +951,7 @@ static void paint(bi_ui *ui, bi_rect area, int plane) {
     size_t len = (size_t)stride * (size_t)((band.h + unit - 1) / unit);
     r.bx = band.x;
     r.by = band.y;
-    if (p->format == BI_FMT_565) {
+    if (IS(p->format, BI_FMT_565)) {
       for (size_t i = 0; i + 1 < len; i += 2) {
         r.px[i] = (uint8_t)(r.palette[0] >> 8);
         r.px[i + 1] = (uint8_t)r.palette[0];
@@ -715,7 +971,7 @@ static void paint(bi_ui *ui, bi_rect area, int plane) {
       r.y1 = imin((it->r.y + it->r.h) * z, band.y + band.h);
       if (r.x0 >= r.x1 || r.y0 >= r.y1) continue;
       int last = i + 1 < ui->item_n ? ui->items[i + 1].cmd : ui->cmd_n;
-      for (int c = it->cmd; c < last; c++) draw_command(&r, &cmds[c], ui->arena);
+      for (int c = it->cmd; c < last; c++) ui->draw[cmds[c].op](&r, &cmds[c], ui->arena);
     }
     p->flush(p->user, &band, ui->strip, len, plane);
   }
@@ -730,13 +986,14 @@ static void fail(bi_ui *ui, int code) {
   if (!ui->error) ui->error = (uint8_t)code;
 }
 
-static bi_cmd *emit(bi_ui *ui, int op, int ink, int x, int y, int w, int h) {
+static bi_cmd *emit(bi_ui *ui, int op, bi_draw draw, int ink, int x, int y, int w, int h) {
   if (!ui->recording || ui->error == BI_ERR_MEMORY) return NULL;
   if (((uint32_t)ui->cmd_n + 1) * sizeof(bi_cmd) + ui->bytes > ui->arena_len) {
     fail(ui, BI_ERR_MEMORY);
     return NULL;
   }
   bi_cmd *c = &((bi_cmd *)(void *)ui->arena)[ui->cmd_n++];
+  ui->draw[op] = draw;
   c->op = (uint8_t)op;
   c->ink = (uint8_t)ink;
   c->a = c->b = 0;
@@ -762,16 +1019,16 @@ static uint8_t *attach(bi_ui *ui, bi_cmd *c, int len) {
 }
 
 static void fill(bi_ui *ui, int x, int y, int w, int h, int ink) {
-  if (w > 0 && h > 0) emit(ui, OP_FILL, ink, x, y, w, h);
+  if (w > 0 && h > 0) emit(ui, OP_FILL, op_fill, ink, x, y, w, h);
 }
 
 static void hair(bi_ui *ui, int x, int y, int w, int h) {
-  bi_cmd *c = w > 0 && h > 0 ? emit(ui, OP_FILL, BI_MUTED, x, y, w, h) : NULL;
+  bi_cmd *c = w > 0 && h > 0 ? emit(ui, OP_FILL, op_fill, BI_MUTED, x, y, w, h) : NULL;
   if (c) c->b = 1;
 }
 
 static void box(bi_ui *ui, int x, int y, int w, int h, int round, int ink, int edge) {
-  bi_cmd *c = w > 0 && h > 0 ? emit(ui, OP_BOX, ink, x, y, w, h) : NULL;
+  bi_cmd *c = w > 0 && h > 0 ? emit(ui, OP_BOX, op_box, ink, x, y, w, h) : NULL;
   if (!c) return;
   c->a = (uint8_t)edge;
   c->b = (uint8_t)imin(round, 255);
@@ -784,14 +1041,14 @@ static void ring(bi_ui *ui, int x, int y, int radius, int ink) {
 }
 
 static void arc(bi_ui *ui, int x, int y, int radius, int sweep, int thick, int ink) {
-  bi_cmd *c = emit(ui, OP_ARC, ink, x, y, radius, sweep);
+  bi_cmd *c = emit(ui, OP_ARC, draw_arc, ink, x, y, radius, sweep);
   if (!c) return;
   c->a = (uint8_t)thick;
   c->b = 96;
 }
 
 static void tint(bi_ui *ui, int x, int y, int w, int h, int ink) {
-  bi_cmd *c = w > 0 && h > 0 ? emit(ui, OP_FILL, ink, x, y, w, h) : NULL;
+  bi_cmd *c = w > 0 && h > 0 ? emit(ui, OP_FILL, op_fill, ink, x, y, w, h) : NULL;
   if (c) c->a = ink != BI_INK;
 }
 
@@ -799,20 +1056,20 @@ static void solid(bi_ui *ui, int x, int y, int w, int h) { fill(ui, x, y, w, h, 
 
 static void needle(bi_ui *ui, int x, int y, int angle, int from, int to, int width, int ink) {
   int dx = sine(angle + 64), dy = sine(angle);
-  bi_cmd *c = emit(ui, OP_LINE, ink, x * 4 + 2 + dx * from * 4 / 255, y * 4 + 2 + dy * from * 4 / 255,
+  bi_cmd *c = emit(ui, OP_LINE, op_line, ink, x * 4 + 2 + dx * from * 4 / 255, y * 4 + 2 + dy * from * 4 / 255,
                    x * 4 + 2 + dx * to * 4 / 255, y * 4 + 2 + dy * to * 4 / 255);
   if (c) c->b = (uint8_t)width;
 }
 
 static void mark(bi_ui *ui, int x, int y, int size, int kind, int ink) {
-  bi_cmd *c = emit(ui, OP_MARK, ink, x, y, 0, 0);
+  bi_cmd *c = emit(ui, OP_MARK, op_mark, ink, x, y, 0, 0);
   if (!c) return;
   c->a = (uint8_t)kind;
   c->b = (uint8_t)size;
 }
 
 static void ticks(bi_ui *ui, int x, int y, int w, int h) {
-  bi_cmd *c = emit(ui, OP_TICKS, BI_MUTED, x, y, w, h);
+  bi_cmd *c = emit(ui, OP_TICKS, op_ticks, BI_MUTED, x, y, w, h);
   if (c) c->a = w >= 100 ? 10 : 4;
 }
 
@@ -842,7 +1099,7 @@ static void text(bi_ui *ui, int x, int y, int size, int ink, const char *s, int 
   int n;
   fitting(ui, s, size, max_w, &n);
   if (n <= 0) return;
-  uint8_t *out = attach(ui, emit(ui, OP_TEXT, ink, x, y, 0, 0), n);
+  uint8_t *out = attach(ui, emit(ui, OP_TEXT, draw_text, ink, x, y, 0, 0), n);
   if (!out) return;
   ((bi_cmd *)(void *)ui->arena)[ui->cmd_n - 1].a = (uint8_t)size;
   for (int i = 0; i < n; i++) {
@@ -1124,7 +1381,7 @@ static void draw_history(bi_ui *ui, int x, int y, int w, int h, const int32_t *d
     if (data[i] < lo) lo = data[i];
     if (data[i] > hi) hi = data[i];
   }
-  uint8_t *out = attach(ui, emit(ui, OP_SPARK, BI_INK, x, y, w, h), count);
+  uint8_t *out = attach(ui, emit(ui, OP_SPARK, draw_spark, BI_INK, x, y, w, h), count);
   if (!out) return;
   bi_cmd *c = &((bi_cmd *)(void *)ui->arena)[ui->cmd_n - 1];
   c->a = (uint8_t)ink;
@@ -1331,6 +1588,8 @@ static reading read_out(bi_ui *ui, bi_rect r, const char *label, int32_t v, int3
 bool bi_init(bi_ui *ui, const bi_panel *panel, void *mem, size_t mem_len, uint8_t *strip,
              size_t strip_len) {
   if (!ui || !panel || !mem || !strip || panel->w < 1 || panel->h < 1) return false;
+  if (panel->format > 7 || !((BI_FORMATS) >> panel->format & 1u)) return false;
+  if (!(BI_EPAPER) && panel->flags & BI_BISTABLE) return false;
   uint8_t *raw = (uint8_t *)ui;
   for (size_t i = 0; i < sizeof *ui; i++) raw[i] = 0;
   uint8_t *base = (uint8_t *)mem;
@@ -1363,6 +1622,7 @@ bool bi_font(bi_ui *ui, const uint8_t *font, size_t len) {
     unsigned n = font_count(font);
     if (n < GLYPHS || len < 6 + GLYPHS * (LETTER_W * LETTER_H / 2) + (n - GLYPHS) * (SIGN_W * SIGN_H / 2)) return false;
     ui->smooth = font;
+    ui->soft = draw_smooth;
     ui->redraw = true;
     return true;
   }
@@ -1372,13 +1632,14 @@ bool bi_font(bi_ui *ui, const uint8_t *font, size_t len) {
   for (int i = 0; i < ui->font_n; i++) total += font_count(ui->fonts[i]);
   if (len < 6 + font_count(font) * each || total + GLYPHS > 0x7FFF) return false;
   ui->fonts[ui->font_n++] = font;
+  ui->wide = draw_wide;
   ui->redraw = true;
   return true;
 }
 
 bool bi_poll(bi_ui *ui, uint32_t now_ms) {
   ui->now = now_ms;
-  if (!ui->refreshing) return true;
+  if (!(BI_EPAPER) || !ui->refreshing) return true;
   const bi_panel *p = ui->panel;
   if (p->busy && p->busy(p->user)) return false;
   if (p->flags & BI_OLD_PLANE) paint(ui, ui->refresh_rect, BI_PLANE_OLD);
@@ -1544,7 +1805,7 @@ int bi_end(bi_ui *ui) {
     ui->wake = 0;
     result = BI_WAITING;
   } else {
-    result = ui->panel->flags & BI_BISTABLE ? show_bistable(ui) : show_live(ui);
+    result = BI_EPAPER && ui->panel->flags & BI_BISTABLE ? show_bistable(ui) : show_live(ui);
   }
   if (ui->button == BUTTON_DOWN) {
     uint32_t due = until(ui->now, ui->button_at, LONG_PRESS_MS);
@@ -1959,7 +2220,7 @@ void bi_bars(bi_ui *ui, const char *label, const int32_t *data, int n, int32_t l
       r = rect(r.x, r.y + ROW + 1, r.w, r.h - ROW - 1);
     }
     int count = imin(n, r.w);
-    uint8_t *out = attach(ui, emit(ui, OP_BARS, accent(w.o, BI_A), r.x, r.y, r.w, r.h), count);
+    uint8_t *out = attach(ui, emit(ui, OP_BARS, op_bars, accent(w.o, BI_A), r.x, r.y, r.w, r.h), count);
     for (int i = 0; out && i < count; i++) out[i] = (uint8_t)scale_to(data[n - count + i], lo, hi, 255);
     set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
   }
@@ -2641,6 +2902,220 @@ void bi_timeline(bi_ui *ui, const char *const *lanes, int lane_n, const bi_event
     }
     set_parts(ui, level, BI_PART_GRAPHIC, BI_PART_LABEL, BI_PART_SCALE);
   }
+  close_item(ui);
+}
+
+void bi_image(bi_ui *ui, const char *label, const bi_picture *p, const bi_opt *o) {
+  widget w = open(ui, label, false, o, BI_STATIC);
+  bi_rect r = w.r;
+  bool named = label && r.h >= 16 + ROW + 1 && r.w >= 17 && capped(w.o, 2) == 2;
+  if (named) {
+    label_text(ui, r.x, r.y, label, r.w, false);
+    r = rect(r.x, r.y + ROW + 1, r.w, r.h - ROW - 1);
+  }
+  if (p && p->px && p->w && p->h && r.w >= 8 && r.h >= 8) {
+    uint8_t *out = attach(ui, emit(ui, OP_IMAGE, op_image, 0, r.x, r.y, r.w, r.h), (int)sizeof p->px + 6);
+    if (out) {
+      bi_cmd *c = &((bi_cmd *)(void *)ui->arena)[ui->cmd_n - 1];
+      const uint8_t *raw = (const uint8_t *)&p->px;
+      const uint16_t rest[3] = {p->w, p->h, p->stamp};
+      c->a = p->format;
+      c->b = p->fill;
+      for (size_t i = 0; i < sizeof p->px; i++) *out++ = raw[i];
+      for (int i = 0; i < 3; i++) {
+        *out++ = (uint8_t)rest[i];
+        *out++ = (uint8_t)(rest[i] >> 8);
+      }
+    }
+    set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
+  }
+  close_item(ui);
+}
+
+bool bi_dither(const bi_panel *panel, const bi_picture *from, int w, int h, uint8_t *px, int16_t *work, bi_picture *out) {
+  if (!panel || !from || !from->px || !px || !work || !out || !from->w || !from->h || w < 1 || h < 1 || w > 4096 || h > 4096)
+    return false;
+  if (panel->format == BI_FMT_565) return false;
+  placing at = place(from, w, h);
+  unsigned allowed = colors_of(panel->format);
+  bool paper = panel->flags & BI_PAPER_IS_1 || panel->format == BI_FMT_2I || panel->format == BI_FMT_4I;
+  int row = (at.w + 2) * 3;
+  size_t stride = ((size_t)at.w + 1) / 2;
+  for (int i = 0; i < row * 2; i++) work[i] = 0;
+  for (size_t i = 0; i < stride * (size_t)at.h; i++) px[i] = 0;
+  for (int y = 0; y < at.h; y++) {
+    int16_t *now = work + (y & 1 ? row : 0), *next = work + (y & 1 ? 0 : row);
+    int way = y & 1 ? -1 : 1;
+    for (int i = 0; i < row; i++) next[i] = 0;
+    for (int n = 0; n < at.w; n++) {
+      int x = way > 0 ? n : at.w - 1 - n, c[3];
+      int16_t *here = now + (x + 1) * 3, *under = next + (x + 1) * 3;
+      sample(from, at.u + x * at.step, at.v + y * at.step, at.step, c);
+      for (int i = 0; i < 3; i++) c[i] = (int)clamp32(even_out(c[i], paper) + here[i] / 16, -64, 319);
+      if (allowed == ONLY_MONO || allowed == ONLY_GRAY) c[0] = c[1] = c[2] = bright(c);
+      int code = nearest(c, allowed);
+      px[(size_t)y * stride + (size_t)(x >> 1)] |= (uint8_t)(code << (x & 1 ? 0 : 4));
+      for (int i = 0; i < 3; i++) {
+        int off = c[i] - real[code][i];
+        here[way * 3 + i] = (int16_t)(here[way * 3 + i] + off * 7);
+        under[i - way * 3] = (int16_t)(under[i - way * 3] + off * 3);
+        under[i] = (int16_t)(under[i] + off * 5);
+        under[i + way * 3] = (int16_t)(under[i + way * 3] + off);
+      }
+    }
+  }
+  out->px = px;
+  out->w = (uint16_t)at.w;
+  out->h = (uint16_t)at.h;
+  out->format = BI_PIC_CODES;
+  out->fill = false;
+  out->stamp = (uint16_t)(out->stamp + 1);
+  return true;
+}
+
+static int degrees_to(int32_t degrees) {
+  int32_t d = degrees % 360;
+  return (int)((d < 0 ? d + 360 : d) * 256 / 360);
+}
+
+void bi_horizon(bi_ui *ui, const char *label, int pitch, int roll, const bi_opt *o) {
+  widget w = open(ui, label, false, o, BI_LIVE);
+  o = w.o;
+  bi_rect r = w.r;
+  if (r.w >= 24 && r.h >= 20) {
+    bool named = label && r.h >= 20 + ROW + 1 && capped(o, 2) == 2;
+    if (named) {
+      label_text(ui, r.x, r.y, label, r.w, false);
+      r = rect(r.x, r.y + ROW + 1, r.w, r.h - ROW - 1);
+    }
+    int turn = degrees_to(-(roll % 360)), cx = r.x + r.w / 2, cy = r.y + r.h / 2, wing = imax(r.w / 8, 4);
+    bi_cmd *c = emit(ui, OP_HORIZON, op_horizon, accent(o, BI_A), r.x, r.y, r.w, r.h);
+    if (c) {
+      c->a = (uint8_t)turn;
+      c->b = (uint8_t)(int8_t)clamp32(pitch, -90, 90);
+    }
+    box(ui, r.x, r.y, r.w, r.h, 0, NO_INK, BI_MUTED);
+    if (imin(r.w, r.h) >= 48) {
+      int radius = imin(r.w, r.h) / 2 - 3;
+      for (int i = -2; i <= 2; i++) needle(ui, cx, cy, 192 + i * 21, radius - (i ? 3 : 5), radius, 2, BI_INK);
+      needle(ui, cx, cy, 192 + turn, radius - 11, radius - 6, 4, BI_D);
+    }
+    fill(ui, cx - wing - 4, cy - 2, wing + 2, 4, BI_PAPER);
+    fill(ui, cx + 3, cy - 2, wing + 2, 4, BI_PAPER);
+    fill(ui, cx - wing - 3, cy - 1, wing, 2, BI_D);
+    fill(ui, cx + 4, cy - 1, wing, 2, BI_D);
+    fill(ui, cx - 1, cy - 1, 3, 2, BI_D);
+    set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
+  }
+  close_item(ui);
+}
+
+void bi_tape(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, const bi_opt *o) {
+  widget w = open(ui, label, false, o, BI_LIVE);
+  o = w.o;
+  bi_rect r = w.r;
+  char num[16];
+  int32_t step = clamp32(o->step > 0 ? o->step : 10, 1, 500000), limit = 1000000000;
+  lo = clamp32(lo, -limit, limit);
+  hi = clamp32(hi, lo, limit);
+  v = clamp32(v, lo, hi);
+  format_number(num, v, o->decimals);
+  int vw = text_w(ui, num), parts = tiny_w(num) <= r.w && r.h >= 5 ? BI_PART_VALUE : 0;
+  bool tall = r.h >= r.w, room = r.w >= imax(vw + 6, 21) && r.h >= 21 && capped(o, 2) == 2;
+  bool named = room && label && r.h >= 21 + ROW + 2 && capped(o, 3) == 3;
+  int top = r.y + (named ? ROW + 2 : 0), high = r.y + r.h - top;
+  if (room) {
+    int32_t base = v / step * step;
+    int pitch = tall ? 20 : imax(vw + 14, 32), middle = tall ? top + high / 2 : r.x + r.w / 2;
+    int n = imin((tall ? high : r.w) / pitch / 2 + 2, 40), fine = step % 5 ? step % 2 ? 1 : 2 : 5;
+    if (tall)
+      solid(ui, r.x, top, 1, high);
+    else
+      solid(ui, r.x, top + high - 1, r.w, 1);
+    int bw = tall ? r.w : vw + 8, bh = tall ? 13 : imin(high - 6, TH + 8), bx = tall ? r.x : middle - bw / 2;
+    int by = tall ? middle - 6 : top + (high - 6 - bh) / 2;
+    for (int k = -n; k <= n; k++) {
+      int32_t at = base + k * step;
+      char name[16];
+      for (int i = 0; i < fine; i++) {
+        int32_t sub = at + i * (step / fine);
+        if (sub < lo || sub > hi) continue;
+        int off = (int)((sub - v) * pitch / step), long_tick = i ? 2 : 4;
+        if (tall)
+          fill(ui, r.x + 1, middle - off, long_tick, 1, i ? BI_MUTED : BI_INK);
+        else
+          fill(ui, middle + off, top + high - 1 - long_tick, 1, long_tick, i ? BI_MUTED : BI_INK);
+      }
+      if (at < lo || at > hi) continue;
+      format_number(name, at, o->decimals);
+      int off = (int)((at - v) * pitch / step), wide = text_w(ui, name);
+      bool small = tall && wide > r.w - 7;
+      if (small) wide = tiny_w(name);
+      int x = tall ? r.x + 7 : middle + off - wide / 2, y = tall ? middle - off - (small ? 2 : 3) : top + (high - 6 - TH) / 2;
+      bool hidden = x < bx + bw && x + wide > bx && y < by + bh && y + TH > by;
+      if (!hidden && x >= r.x && x + wide <= r.x + r.w && y >= top && y + TH <= r.y + r.h) text(ui, x, y, small ? 0 : 1, BI_MUTED, name, wide);
+    }
+    box(ui, bx, by, bw, bh, 0, BI_PAPER, accent(o, BI_D));
+    text(ui, bx + (bw - vw) / 2, by + (bh - TH) / 2, 1, BI_INK, num, vw);
+    parts |= BI_PART_GRAPHIC;
+    if (named) {
+      fill(ui, r.x, r.y, r.w, ROW + 1, BI_PAPER);
+      int lw = imin(text_w(ui, label), r.w), uw = text_w(ui, o->unit);
+      label_text(ui, r.x, r.y, label, lw, false);
+      if (uw && lw + 4 + uw <= r.w) text(ui, r.x + r.w - uw, r.y, 1, BI_MUTED, o->unit, uw);
+      parts |= BI_PART_LABEL;
+    }
+  } else if (parts) {
+    number(ui, r.x, r.y, vw <= r.w && r.h >= TH ? 1 : 0, num, r.w);
+  }
+  ui->parts = (uint8_t)parts;
+  close_item(ui);
+}
+
+void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt *o) {
+  static const char *const points[4] = {"N", "E", "S", "W"};
+  widget w = open(ui, label, false, o, BI_LIVE);
+  o = w.o;
+  bi_rect r = w.r;
+  char num[16];
+  int32_t whole = heading % 360;
+  format_number(num, whole < 0 ? whole + 360 : whole, 0);
+  bool round = imin(r.w, r.h) >= 31 && capped(o, 2) == 2;
+  bool named = round && label && imin(r.w, r.h - ROW - 1) >= 31 && capped(o, 3) == 3;
+  int parts = r.h >= 5 && r.w >= 11 ? BI_PART_VALUE : 0;
+  if (named) {
+    label_text(ui, r.x, r.y, label, r.w, false);
+    r = rect(r.x, r.y + ROW + 1, r.w, r.h - ROW - 1);
+    parts |= BI_PART_LABEL;
+  }
+  if (round) {
+    int radius = (imin(r.w, r.h) - 1) / 2, cx = r.x + r.w / 2, cy = r.y + radius, turn = degrees_to(heading), size = 1;
+    int vw = text_w(ui, num), fine = radius >= 36 ? 36 : 12;
+    ring(ui, cx, cy, radius, NO_INK);
+    for (int i = 0; i < fine; i++) {
+      bool major = i % (fine / 12) == 0;
+      needle(ui, cx, cy, i * 256 / fine - turn - 64, radius - (major ? 4 : 2), radius, 2, major ? BI_INK : BI_MUTED);
+    }
+    if (radius >= 22)
+      for (int i = 0; i < 4; i++) {
+        int a = i * 64 - turn - 64, far = radius - 9;
+        text(ui, cx + sine(a + 64) * far / 255 - 2, cy + sine(a) * far / 255 - 3, 1, i ? BI_INK : BI_C, points[i], 5);
+      }
+    if (bug >= 0) {
+      int a = degrees_to(bug) - turn - 64;
+      mark(ui, cx + sine(a + 64) * (radius - 2) / 255, cy + sine(a) * (radius - 2) / 255, 2, BI_MARK_DIAMOND, BI_D);
+    }
+    needle(ui, cx, cy, 192, radius - 5, radius, 6, accent(o, BI_D));
+    int inner = 2 * (radius - (radius >= 22 ? 14 : 5));
+    while (size < 6 && (vw + 1) * (size + 1) <= inner && TH * (size + 1) <= inner * 2 / 3) size++;
+    if (vw > inner) size = 0;
+    int wide = size ? (vw + 1) * size - size : tiny_w(num), tall = size ? TH * size : 5;
+    number(ui, cx - wide / 2, cy - tall / 2, size, num, wide);
+    parts |= BI_PART_GRAPHIC;
+  } else if (parts) {
+    number(ui, r.x, r.y, text_w(ui, num) <= r.w && r.h >= TH ? 1 : 0, num, r.w);
+  }
+  ui->parts = (uint8_t)parts;
   close_item(ui);
 }
 
