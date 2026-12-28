@@ -97,11 +97,7 @@ static bi_rect join(bi_rect a, bi_rect b) {
   return rect(x, y, imax(a.x + a.w, b.x + b.w) - x, imax(a.y + a.h, b.y + b.h) - y);
 }
 
-static bool same_rect(bi_rect a, bi_rect b) {
-  return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
-}
-
-static bool inside(bi_rect r, int x, int y) {
+SHARED bool inside(bi_rect r, int x, int y) {
   return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
 
@@ -858,7 +854,7 @@ static bool by_code(int format) { return IS(format, BI_FMT_2I) || IS(format, BI_
 
 static bool lights_up(const raster *r) { return r->invert || by_code(r->format); }
 
-static unsigned colors_of(int format) {
+SHARED unsigned colors_of(int format) {
   if (IS(format, BI_FMT_2H)) return ONLY_GRAY;
   if (IS(format, BI_FMT_BWR)) return ONLY_BWR;
   if (IS(format, BI_FMT_2I)) return ONLY_BWRY;
@@ -1283,7 +1279,7 @@ SHARED void shape(bi_ui *ui, int x, int y, int w, int h, uint32_t style) {
 
 static void fill(bi_ui *ui, int x, int y, int w, int h, int ink) { shape(ui, x, y, w, h, look(ink, 0, 0)); }
 
-static void hair(bi_ui *ui, int x, int y, int w, int h) { shape(ui, x, y, w, h, look(BI_MUTED, 0, 1)); }
+SHARED void hair(bi_ui *ui, int x, int y, int w, int h) { shape(ui, x, y, w, h, look(BI_MUTED, 0, 1)); }
 
 static void tint(bi_ui *ui, int x, int y, int w, int h, int ink) { shape(ui, x, y, w, h, look(ink, ink != BI_INK, 0)); }
 
@@ -1293,13 +1289,13 @@ SHARED void box(bi_ui *ui, int x, int y, int w, int h, int round, int ink, int e
   if (w > 0 && h > 0) emit(ui, OP_BOX, op_box, look(ink, edge, imin(round, 255)), x, y, w, h, 0);
 }
 
-static void well(bi_ui *ui, int x, int y, int w, int h, int round) { box(ui, x, y, w, h, round, NO_INK, BI_MUTED); }
+SHARED void well(bi_ui *ui, int x, int y, int w, int h, int round) { box(ui, x, y, w, h, round, NO_INK, BI_MUTED); }
 
 static void dots(bi_ui *ui, int x, int y, int w, int h, int across, int down) {
   if (w > 0 && h > 0) emit(ui, OP_DOTS, op_dots, look(BI_MUTED, across, down), x, y, w, h, 0);
 }
 
-static void ring(bi_ui *ui, int x, int y, int radius, int ink) {
+SHARED void ring(bi_ui *ui, int x, int y, int radius, int ink) {
   if (radius > 0) box(ui, x - radius, y - radius, 2 * radius + 1, 2 * radius + 1, 2 * radius + 1, ink, BI_MUTED);
 }
 
@@ -1307,7 +1303,7 @@ static void arc_from(bi_ui *ui, int x, int y, int radius, int from, int sweep, i
   emit(ui, OP_ARC, draw_arc, look(ink, thick, from), x, y, radius, sweep, 0);
 }
 
-static void arc(bi_ui *ui, int x, int y, int radius, int sweep, int thick, int ink) {
+SHARED void arc(bi_ui *ui, int x, int y, int radius, int sweep, int thick, int ink) {
   arc_from(ui, x, y, radius, 96, sweep, thick, ink);
 }
 
@@ -1318,11 +1314,11 @@ static void needle(bi_ui *ui, int x, int y, int angle, int from, int to, int wid
        y * 4 + 2 + part_of(dy, to * 4, 255), 0);
 }
 
-static void mark(bi_ui *ui, int x, int y, int size, int kind, int ink) {
+SHARED void mark(bi_ui *ui, int x, int y, int size, int kind, int ink) {
   emit(ui, OP_MARK, op_mark, look(ink, kind, size), x, y, 0, 0, 0);
 }
 
-static void ticks(bi_ui *ui, int x, int y, int w, int h) {
+SHARED void ticks(bi_ui *ui, int x, int y, int w, int h) {
   emit(ui, OP_TICKS, op_ticks, look(BI_MUTED, w >= 100 ? 10 : 4, 0), x, y, w, h, 0);
 }
 
@@ -1364,7 +1360,7 @@ SHARED void text(bi_ui *ui, int x, int y, int size, int ink, const char *s, int 
   glyphs(ui, x, y, size, ink, s, n);
 }
 
-static void words(bi_ui *ui, int x, int y, const char *s, int max_w) { text(ui, x, y, 1, BI_INK, s, max_w); }
+SHARED void words(bi_ui *ui, int x, int y, const char *s, int max_w) { text(ui, x, y, 1, BI_INK, s, max_w); }
 
 static void range_text(bi_ui *ui, int x, int y, int w, int32_t lo, int32_t hi, int decimals) {
   char a[16], b[16];
@@ -1376,7 +1372,7 @@ static void range_text(bi_ui *ui, int x, int y, int w, int32_t lo, int32_t hi, i
   text(ui, x + w - bw, y, 0, BI_MUTED, b, bw);
 }
 
-static void number(bi_ui *ui, int x, int y, int size, const char *s, int max_w) {
+SHARED void number(bi_ui *ui, int x, int y, int size, const char *s, int max_w) {
   int need = size ? advance(ui, s) * size - size : tiny_w(s);
   bool fits = need <= max_w;
   text(ui, x, y, fits ? size : 0, BI_INK, fits ? s : "#", max_w);
@@ -1387,7 +1383,7 @@ SHARED void label_text(bi_ui *ui, int x, int y, const char *s, int max_w, bool i
   text(ui, x, y, 1, inverse ? BI_PAPER : BI_INK, s, max_w);
 }
 
-static bi_rect titled(bi_ui *ui, bi_rect r, const char *label) {
+SHARED bi_rect titled(bi_ui *ui, bi_rect r, const char *label) {
   label_text(ui, r.x, r.y, label, r.w, false);
   return rect(r.x, r.y + ROW + 1, r.w, r.h - ROW - 1);
 }
@@ -1404,7 +1400,7 @@ static int widest_of(const bi_ui *ui, int32_t lo, int32_t hi, int decimals) {
   return imax(w, text_w(ui, num));
 }
 
-static int largest(int wide, int room, int high, int most) {
+SHARED int largest(int wide, int room, int high, int most) {
   return imax(imin(imin(wide > 0 ? room / wide : most, high / TH), most), 1);
 }
 
@@ -1736,7 +1732,7 @@ static void draw_value(bi_ui *ui, int x, int y, int w, int size, const char *num
     text(ui, x + nw + 3, y, 0, BI_MUTED, unit, uw);
 }
 
-static bool granted(int *room, int *more, int need, bool wide) {
+SHARED bool granted(int *room, int *more, int need, bool wide) {
   if (!wide || *more < 1 || need > *room) {
     *more = 0;
     return false;
@@ -1951,7 +1947,7 @@ void bi_begin(bi_ui *ui, uint32_t now_ms) {
 
 static bool changed(const bi_ui *ui, int i) {
   if (i >= ui->item_n || i >= ui->shown_n) return true;
-  return ui->items[i].hash != ui->shown[i].hash || !same_rect(ui->items[i].r, ui->shown[i].r);
+  return ui->items[i].hash != ui->shown[i].hash;
 }
 
 static bi_rect change_rect(const bi_ui *ui, int i) {
@@ -1970,55 +1966,45 @@ static void remember(bi_ui *ui) {
   ui->redraw = false;
 }
 
-static int show_live(bi_ui *ui) {
-  bi_rect all = {0, 0, 0, 0};
-  int32_t area = 0;
-  int n = imax(ui->item_n, ui->shown_n);
-  for (int i = 0; i < n; i++) {
-    if (!changed(ui, i)) continue;
-    bi_rect r = change_rect(ui, i);
-    area += (int32_t)r.w * r.h;
-    all = join(all, r);
-  }
-  if (ui->redraw) {
-    paint_new(ui, rect(0, 0, ui->panel->w, ui->panel->h));
-  } else if (empty(all)) {
-    return BI_IDLE;
-  } else if (area >= (int32_t)all.w * all.h / 4 * 3) {
-    paint_new(ui, physical(ui, all));
-  } else {
-    for (int i = 0; i < n; i++)
-      if (changed(ui, i)) paint_new(ui, physical(ui, change_rect(ui, i)));
-  }
-  remember(ui);
-  return BI_DREW;
-}
-
-static uint32_t until(uint32_t now, uint32_t since, uint32_t wait) {
+SHARED uint32_t until(uint32_t now, uint32_t since, uint32_t wait) {
   uint32_t gone = now - since;
   return gone >= wait ? 0 : wait - gone;
 }
 
-static int show_bistable(bi_ui *ui) {
+static int show(bi_ui *ui) {
   const bi_panel *p = ui->panel;
-  bi_rect all = {0, 0, 0, 0};
+  bool holds = BI_EPAPER && p->flags & BI_BISTABLE;
+  bi_rect all = {0, 0, 0, 0}, whole = rect(0, 0, p->w, p->h);
   uint32_t wait = BI_NEVER, settle = 2166136261u;
+  int32_t area = 0;
   int n = imax(ui->item_n, ui->shown_n);
-  for (int i = 0; i < ui->item_n; i++)
-    if (ui->items[i].motion == BI_SETTLE)
-      settle = hash_word(settle, ui->items[i].hash);
+  for (int i = 0; holds && i < ui->item_n; i++)
+    if (ui->items[i].motion == BI_SETTLE) settle = hash_word(settle, ui->items[i].hash);
   if (settle != ui->settle_sig) {
     ui->settle_sig = settle;
     ui->settle_since = ui->now;
   }
   for (int i = 0; i < n; i++) {
     if (!changed(ui, i)) continue;
-    all = join(all, change_rect(ui, i));
-    int motion = i < ui->item_n ? ui->items[i].motion : BI_STATIC;
+    bi_rect r = change_rect(ui, i);
+    area += (int32_t)r.w * r.h;
+    all = join(all, r);
+    int motion = holds && i < ui->item_n ? ui->items[i].motion : BI_STATIC;
     uint32_t due = 0;
     if (motion == BI_LIVE) due = until(ui->now, ui->last_refresh, p->live_every_ms);
     if (motion == BI_SETTLE) due = until(ui->now, ui->settle_since, p->settle_ms);
     if (due < wait) wait = due;
+  }
+  if (!holds) {
+    if (!ui->redraw && empty(all)) return BI_IDLE;
+    if (ui->redraw || area >= (int32_t)all.w * all.h / 4 * 3) {
+      paint_new(ui, ui->redraw ? whole : physical(ui, all));
+    } else {
+      for (int i = 0; i < n; i++)
+        if (changed(ui, i)) paint_new(ui, physical(ui, change_rect(ui, i)));
+    }
+    remember(ui);
+    return BI_DREW;
   }
   bool clean = ui->redraw;
   if (p->full_every_ms && ui->partials) {
@@ -2031,7 +2017,7 @@ static int show_bistable(bi_ui *ui) {
     return wait == BI_NEVER ? BI_IDLE : BI_WAITING;
   }
   if (p->flags & BI_FULL_ONLY || (p->partial_limit && ui->partials >= p->partial_limit)) clean = true;
-  ui->refresh_rect = clean ? rect(0, 0, p->w, p->h) : physical(ui, all);
+  ui->refresh_rect = clean ? whole : physical(ui, all);
   paint_new(ui, ui->refresh_rect);
   if (p->refresh) p->refresh(p->user, &ui->refresh_rect, clean ? BI_REFRESH_FULL : BI_REFRESH_PARTIAL);
   ui->last_refresh = ui->now;
@@ -2075,7 +2061,7 @@ int bi_end(bi_ui *ui) {
     ui->wake = 0;
     result = BI_WAITING;
   } else {
-    result = BI_EPAPER && ui->panel->flags & BI_BISTABLE ? show_bistable(ui) : show_live(ui);
+    result = show(ui);
   }
   if (ui->button == BUTTON_DOWN) {
     uint32_t due = until(ui->now, ui->button_at, LONG_PRESS_MS);
@@ -2159,7 +2145,7 @@ SHARED void set_parts(bi_ui *ui, int level, int first, int second, int third) {
   ui->parts = (uint8_t)((level >= 1 ? first : 0) | (level >= 2 ? second : 0) | (level >= 3 ? third : 0));
 }
 
-static void on_off(bi_ui *ui, int right, int y, bool on) {
+SHARED void on_off(bi_ui *ui, int right, int y, bool on) {
   text(ui, right - (on ? 11 : 17), y, 1, on ? BI_B : BI_MUTED, on ? "ON" : "OFF", 17);
 }
 
@@ -3701,7 +3687,7 @@ SHARED uint8_t qr_times(unsigned a, unsigned b) {
   return (uint8_t)p;
 }
 
-static void qr_check(const uint8_t *data, int n, int degree, uint8_t *rest) {
+SHARED void qr_check(const uint8_t *data, int n, int degree, uint8_t *rest) {
   uint8_t by[QR_CHECK];
   unsigned root_of = 1;
   for (int i = 0; i < degree; i++) by[i] = rest[i] = 0;
@@ -3804,7 +3790,7 @@ static const char *key_set(int page, bool grid) {
   return sets[grid][page];
 }
 
-static uint32_t hash_text(const char *s) {
+SHARED uint32_t hash_text(const char *s) {
   uint32_t h = 2166136261u;
   while (*s) h = hash_byte(h, (uint8_t)*s++);
   return h;
@@ -3963,7 +3949,7 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
   return event;
 }
 
-static bi_panel make_panel(int w, int h, int format, int flags) {
+SHARED bi_panel make_panel(int w, int h, int format, int flags) {
   bi_panel p;
   p.w = (int16_t)w;
   p.h = (int16_t)h;
