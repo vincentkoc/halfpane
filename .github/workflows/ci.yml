@@ -25,7 +25,7 @@ jobs:
         run: echo '#include "bistable.h"' | g++ -std=c++11 -Wall -Wextra -Werror -Isrc -fsyntax-only -x c++ -
       - name: Strict warnings
         run: gcc -std=c99 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion -Werror -O2 -c src/bistable.c -o /dev/null
-      - name: Core stays under 24 kB on Cortex-M0+
+      - name: A program with eight widgets stays under 24 kB on Cortex-M0+
         run: tools/size.sh arm-none-eabi-gcc arm-none-eabi-size 24576
 
   rust:

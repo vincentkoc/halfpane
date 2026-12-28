@@ -66,6 +66,35 @@ Widgets use roles, not colors: paper, ink, muted, ground and four accents, `BI_A
 
 Point `panel.palette` at `bi_theme_dark`, `bi_theme_light` or `bi_theme_amber`, or make your own list of eight with `BI_RGB(r, g, b)`.
 
+## Pictures
+
+```sh
+uv run --with pillow tools/image.py photo.jpg photo.h --size 200x150
+```
+
+```c
+#include "photo.h"
+bi_image(&ui, NULL, &photo, NULL);
+```
+
+Bistable scales the picture to its cell and dithers it for the panel as it draws. Set `fill` in the picture to crop it to the whole cell. The pixels are read from where they are, so they can live in flash.
+
+For the best result on e-paper, prepare the picture for that panel. It is then shown dot for dot, so give the size of the space it will have:
+
+```sh
+uv run --with pillow tools/image.py photo.jpg photo.h --size 400x300 --fill --for six
+```
+
+`--for` is `epaper`, `gray4`, `red`, `four` or `six`. Leave it out to keep full color, or use `gray` for half the size.
+
+For photos that arrive while the device is running, `bi_dither` does the same job. It needs memory for the result, half a byte per pixel. When you change the pixels of a picture, change its `stamp` too, so Bistable knows to draw it again.
+
+## Flight instruments
+
+`bi_horizon` shows pitch and roll in degrees. `bi_tape` slides numbers past a marker, and `step` in `bi_opt` sets the distance between them. `bi_compass` turns a card under a marker and can point out a bearing.
+
+These are for simulators, models and other projects. Don't rely on them to fly an aircraft.
+
 ## Smooth letters
 
 ```c
@@ -104,13 +133,26 @@ bi_value(&ui, "温度", 215, &celsius);
 
 `--lang` is `zh_hans`, `zh_tw`, `ja` or `ko`. Each character takes 37 bytes, or 9 with `--small`. `--common` includes the everyday set for a language, which takes 88 to 204 kB. A screen can use up to four fonts, counting the icons but not the smooth letters.
 
+## Make it smaller
+
+Widgets, fonts and pictures you don't use are left out when you compile with `-ffunction-sections -fdata-sections` and link with `--gc-sections`. Arduino, ESP-IDF and Cargo do this already.
+
+Two settings remove more. Give them to the compiler when it builds `bistable.c`:
+
+| Setting | Effect |
+|---|---|
+| `-D'BI_FORMATS=(1<<BI_FMT_1V)'` | Only draws for SSD1306-style screens. Add up the bits of the formats you need |
+| `-DBI_EPAPER=0` | Leaves out the e-paper refresh planner |
+
+`bi_init` returns false for a panel that needs something you left out.
+
 ## Other languages
 
-**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(bistable::icons::font())` for icons and `ui.font(bistable::smooth())` for smooth letters.
+**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(bistable::icons::font())` for icons and `ui.font(bistable::smooth())` for smooth letters. Wrap pixels with `Picture::new`.
 
-**Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons and `ui.Smooth()` for smooth letters.
+**Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons and `ui.Smooth()` for smooth letters. `NewPicture` copies its pixels, so free it when you are done.
 
-**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. RGB565 screens then get smooth letters on their own. The native module leaves them out to save memory.
+**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. RGB565 screens then get smooth letters on their own. `tools/image.py` writes a picture as a Python module when the output ends in `.py`. The native module leaves them out to save memory.
 
 **Arduino:** copy this folder into your libraries folder.
 

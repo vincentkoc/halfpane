@@ -42,9 +42,15 @@ void draw(uint32_t now_ms, int32_t battery) {
 
 Call `draw` as often as you like. It returns quickly when nothing changed. `bi_wake_ms` tells you how long you can sleep.
 
+![Speed and altitude tapes, an artificial horizon and a compass](docs/flight.png)
+
 ![A keyboard with drum pads, a level gauge and a loop range](docs/keys.png)
 
-The [guide](docs/guide.md) covers layout, e-paper, input, color, icons and other languages.
+Pictures are dithered for the panel, using the colors it really has. This is one photo on a color screen, black and white e-paper, four-color e-paper and six-color e-paper:
+
+![The same landscape on four kinds of screen](docs/pictures.png)
+
+The [guide](docs/guide.md) covers layout, e-paper, input, color, pictures, icons and other languages.
 
 ## Widgets
 
@@ -52,7 +58,8 @@ The [guide](docs/guide.md) covers layout, e-paper, input, color, icons and other
 |---|---|
 | Numbers | Value, Meter, Gauge, Scale, Change, Count, Time |
 | Graphs | Spark, Bars, Scope, Timeline, Keys |
-| Text and status | Title, Label, Status, Notice, Table, Log, Icon, Lamp |
+| Flight | Horizon, Tape, Compass |
+| Text and pictures | Title, Label, Status, Notice, Table, Log, Icon, Image, Lamp |
 | Controls | Fader, Knob, Stepper, Range, XY pad, Pads, List, Select, Steps, Switch, Press |
 | Layout | Rows, Columns, Auto, Group |
 
@@ -62,25 +69,29 @@ Every control works by touch, keys, an encoder or a single button.
 
 | Where | Result |
 |---|---|
-| ESP32-S3, 240×240 ST7789 color screen | Runs. Twelve test screens match the desktop build pixel for pixel |
+| ESP32-S3, 240×240 ST7789 color screen | Runs. Seventeen test screens match the desktop build pixel for pixel |
 | ESP-IDF 5.4.2 | Both examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | E-paper panels | Simulator only |
 | Arduino sketches, TinyGo, MicroPython native modules | Written, not yet built |
 
-On that ESP32-S3 board, drawing and sending the whole screen takes 19 to 40 ms with smooth letters, depending on the screen. Changing one value takes about 4 ms. Both times include a checksum the example computes. It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
+On that ESP32-S3 board, drawing and sending the whole screen takes 21 to 46 ms with smooth letters, depending on the screen. A photo that fills the screen takes 105 ms. Changing one value takes about 4 ms. Both times include a checksum the example computes. It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
 
 ### Size
 
-The core with every widget, without the icon font:
+A program carries only the parts it uses. These are whole programs for a Cortex-M0+, without fonts and without the compiler's division routines:
 
-| Chip | Compiler | Bytes |
+| Program | clang 22 `-Os` | `-Oz` |
 |---|---|---|
-| ESP32-S3 | gcc 14.2 `-Os` | 31,382 |
-| Cortex-M0+ | clang 22 `-Oz` | 34,708 |
-| Cortex-M0+ | clang 22 `-Os` | 37,932 |
+| Text only | 9,954 | 9,886 |
+| One picture | 12,680 | 12,812 |
+| Meter, fader and switch | 16,432 | 15,940 |
+| Eight widgets | 20,224 | 19,240 |
+| Everything | 46,054 | 42,206 |
 
-The target is 24,576 bytes on Cortex-M0+, so the full set is too big there. Unused widgets are left out if you compile with `-ffunction-sections` and link with `--gc-sections`. A small Cortex-M0+ program with a meter, a fader and a switch then comes to 17,940 bytes with `-Os`, not counting the compiler's division routines. The icon font adds 1,782 bytes and the smooth letters 18,962.
+On an ESP32-S3, everything takes 38,726 bytes with gcc 14.2 `-Os`. The icon font adds 1,782 bytes and the smooth letters 18,962.
+
+This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 
 ## Examples
 
