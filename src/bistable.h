@@ -1,0 +1,234 @@
+#ifndef BISTABLE_H
+#define BISTABLE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define BI_VERSION "0.1.0"
+#define BI_NEVER 0xFFFFFFFFu
+#define BI_MAX_DEPTH 6
+#define BI_MAX_WEIGHTS 8
+#define BI_MAX_PAGERS 4
+
+typedef struct {
+  int16_t x, y, w, h;
+} bi_rect;
+
+enum { BI_PAPER, BI_INK, BI_MUTED, BI_GROUND, BI_A, BI_B, BI_C, BI_D, BI_INKS };
+
+enum {
+  BI_FMT_1H,
+  BI_FMT_1V,
+  BI_FMT_2H,
+  BI_FMT_BWR,
+  BI_FMT_565,
+  BI_FMT_IDX8
+};
+
+enum { BI_PAPER_IS_1 = 1, BI_BISTABLE = 2, BI_OLD_PLANE = 4 };
+
+enum { BI_PLANE_NEW, BI_PLANE_OLD, BI_PLANE_RED };
+
+enum { BI_REFRESH_PARTIAL, BI_REFRESH_FULL };
+
+enum { BI_DEFAULT, BI_STATIC, BI_SETTLE, BI_LIVE };
+
+enum { BI_NONE, BI_CHANGED, BI_COMMITTED };
+
+enum { BI_KEY_NEXT, BI_KEY_PREV, BI_KEY_OK, BI_KEY_BACK };
+
+enum {
+  BI_IDLE,
+  BI_DREW,
+  BI_WAITING,
+  BI_REFRESHING,
+  BI_ERR_MEMORY,
+  BI_ERR_LAYOUT
+};
+
+enum {
+  BI_PART_VALUE = 1,
+  BI_PART_GRAPHIC = 2,
+  BI_PART_LABEL = 4,
+  BI_PART_SCALE = 8,
+  BI_PART_HISTORY = 16,
+  BI_PART_CONTROLS = 32
+};
+
+enum { BI_MARK_SQUARE, BI_MARK_DIAMOND, BI_MARK_PLUS, BI_MARK_CROSS, BI_MARK_TICK };
+
+typedef struct {
+  int16_t w, h;
+  uint8_t format, flags, zoom, align;
+  uint16_t partial_limit;
+  uint16_t settle_ms;
+  uint32_t full_every_ms;
+  uint32_t live_every_ms;
+  const uint16_t *palette;
+  void (*flush)(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane);
+  void (*refresh)(void *user, const bi_rect *r, int mode);
+  bool (*busy)(void *user);
+  void *user;
+} bi_panel;
+
+typedef struct {
+  const char *unit;
+  uint8_t decimals;
+  uint8_t ink;
+  uint8_t motion;
+  uint8_t max_parts;
+  int32_t step;
+  bool has_peak;
+  int32_t peak;
+  const int32_t *history;
+  uint16_t history_len;
+} bi_opt;
+
+typedef struct {
+  int8_t x, y;
+  uint8_t mark, ink;
+} bi_blip;
+
+typedef struct {
+  int32_t at;
+  uint8_t lane, mark, ink;
+} bi_event;
+
+typedef struct {
+  bi_rect r;
+  uint32_t id;
+  int32_t acc, sum;
+  int16_t fixed, gap, room;
+  int16_t weights[BI_MAX_WEIGHTS];
+  uint8_t kind, n, i, cols, cap, pager;
+  bool weighted;
+} bi_box;
+
+typedef struct {
+  uint32_t hash;
+  bi_rect r;
+  uint16_t cmd;
+  uint8_t motion, spare;
+} bi_item;
+
+typedef struct {
+  uint32_t hash;
+  bi_rect r;
+} bi_shown;
+
+typedef struct {
+  uint8_t op, ink, a, b;
+  int16_t x, y, w, h;
+  uint16_t data, len;
+} bi_cmd;
+
+typedef struct {
+  const bi_panel *panel;
+  bi_item *items;
+  bi_shown *shown;
+  uint8_t *arena;
+  uint8_t *strip;
+  uint32_t arena_len;
+  uint32_t strip_len;
+  uint32_t bytes;
+  uint16_t item_cap, item_n, shown_n, cmd_n;
+
+  bi_box stack[BI_MAX_DEPTH];
+  uint8_t depth;
+  uint8_t pages[BI_MAX_PAGERS];
+  uint8_t pager_n;
+  uint8_t error;
+  uint8_t parts;
+  bool recording, redraw, again, refreshing, refresh_full;
+  bi_rect refresh_rect;
+
+  uint32_t now, last_refresh, last_full, wake;
+  uint32_t settle_sig, settle_since;
+  uint16_t partials;
+
+  uint32_t focus_id, active_id;
+  int16_t focus_idx, focus_n, focus_total, focus_want;
+  int16_t nav, adjust;
+  uint8_t edit;
+  bool focus_seen, focus_on, ok, back, one_button;
+  int32_t undo[2];
+
+  int16_t tx, ty;
+  bool t_down, t_press, t_release, press, release;
+
+  uint32_t button_at;
+  uint8_t button;
+} bi_ui;
+
+bool bi_init(bi_ui *ui, const bi_panel *panel, void *mem, size_t mem_len, uint8_t *strip,
+             size_t strip_len);
+void bi_begin(bi_ui *ui, uint32_t now_ms);
+int bi_end(bi_ui *ui);
+bool bi_poll(bi_ui *ui, uint32_t now_ms);
+uint32_t bi_wake_ms(const bi_ui *ui);
+void bi_invalidate(bi_ui *ui);
+int bi_parts(const bi_ui *ui);
+size_t bi_used(const bi_ui *ui);
+size_t bi_ui_size(void);
+
+void bi_key(bi_ui *ui, int key);
+void bi_turn(bi_ui *ui, int steps);
+void bi_button(bi_ui *ui, bool down, uint32_t now_ms);
+void bi_touch(bi_ui *ui, int x, int y, bool down);
+
+void bi_rows(bi_ui *ui, int n, const int16_t *weights);
+void bi_cols(bi_ui *ui, int n, const int16_t *weights);
+void bi_auto(bi_ui *ui, int n, int min_w, int min_h);
+void bi_group(bi_ui *ui, const char *title);
+void bi_done(bi_ui *ui);
+void bi_skip(bi_ui *ui);
+bi_rect bi_peek(const bi_ui *ui);
+
+void bi_label(bi_ui *ui, const char *text, const bi_opt *opt);
+void bi_title(bi_ui *ui, const char *text, const bi_opt *opt);
+void bi_value(bi_ui *ui, const char *label, int32_t value, const bi_opt *opt);
+void bi_meter(bi_ui *ui, const char *label, int32_t value, int32_t lo, int32_t hi,
+              const bi_opt *opt);
+void bi_scale(bi_ui *ui, const char *label, int32_t value, int32_t lo, int32_t hi,
+              const bi_opt *opt);
+void bi_spark(bi_ui *ui, const char *label, const int32_t *data, int n, const bi_opt *opt);
+void bi_lamp(bi_ui *ui, const char *label, bool on, const bi_opt *opt);
+void bi_scope(bi_ui *ui, const char *label, const bi_blip *blips, int n, int sweep,
+              const bi_opt *opt);
+void bi_timeline(bi_ui *ui, const char *const *lanes, int lane_n, const bi_event *events,
+                 int event_n, int32_t from, int32_t to, int32_t now, const bi_opt *opt);
+
+int bi_press(bi_ui *ui, const char *label, const bi_opt *opt);
+int bi_switch(bi_ui *ui, const char *label, bool *on, const bi_opt *opt);
+int bi_select(bi_ui *ui, const char *label, const char *const *names, int n, int32_t *index,
+              const bi_opt *opt);
+int bi_fader(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t hi,
+             const bi_opt *opt);
+int bi_knob(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t hi,
+            const bi_opt *opt);
+int bi_stepper(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t hi,
+               const bi_opt *opt);
+int bi_xy(bi_ui *ui, const char *label, int32_t *x, int32_t *y, int32_t lo, int32_t hi,
+          const bi_opt *opt);
+
+bi_panel bi_panel_oled_128x64(void);
+bi_panel bi_panel_epd_212x104(void);
+bi_panel bi_panel_epd_250x122(void);
+bi_panel bi_panel_epd_296x128(void);
+bi_panel bi_panel_epd_400x300(void);
+bi_panel bi_panel_epd_800x480(void);
+bi_panel bi_panel_epd_bwr_296x128(void);
+bi_panel bi_panel_tft_240x135(void);
+bi_panel bi_panel_tft_320x240(void);
+bi_panel bi_panel_web(int w, int h, int zoom);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

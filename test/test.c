@@ -1,0 +1,634 @@
+#include "../src/bistable.c"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(ok, ...)                              \
+  do {                                              \
+    if (!(ok)) {                                    \
+      fprintf(stderr, "%s:%d: ", __func__, __LINE__); \
+      fprintf(stderr, __VA_ARGS__);                 \
+      fputc('\n', stderr);                          \
+      exit(1);                                      \
+    }                                               \
+  } while (0)
+
+enum { MAX_W = 320, MAX_H = 320, MEM = 32768 };
+
+typedef struct {
+  bi_panel panel;
+  uint8_t next[MAX_H][MAX_W], prior[MAX_H][MAX_W], red[MAX_H][MAX_W], screen[MAX_H][MAX_W];
+  int flushes, partials, fulls, busy;
+  int32_t flushed;
+} device;
+
+typedef struct {
+  bi_ui ui;
+  device dev;
+  uint32_t mem[MEM / 4];
+  uint8_t strip[MAX_W * MAX_H * 2];
+} rig;
+
+static uint32_t rng_state;
+static uint32_t rnd(void) {
+  rng_state ^= rng_state << 13;
+  rng_state ^= rng_state >> 17;
+  rng_state ^= rng_state << 5;
+  return rng_state;
+}
+static int pick(int lo, int hi) { return lo + (int)(rnd() % (uint32_t)(hi - lo + 1)); }
+
+static void dev_flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+  device *d = user;
+  int f = d->panel.format, stride = row_bytes(f, r->w);
+  d->flushes++;
+  d->flushed += (int32_t)r->w * r->h;
+  CHECK(r->x >= 0 && r->y >= 0 && r->x + r->w <= d->panel.w && r->y + r->h <= d->panel.h, "flush off panel");
+  CHECK(len == (size_t)stride * (size_t)(f == BI_FMT_1V ? (r->h + 7) / 8 : r->h), "flush length");
+  for (int y = 0; y < r->h; y++)
+    for (int x = 0; x < r->w; x++) {
+      int v;
+      switch (f) {
+        case BI_FMT_1V: v = px[y / 8 * stride + x] >> (y & 7) & 1; break;
+        case BI_FMT_1H:
+        case BI_FMT_BWR: v = px[y * stride + x / 8] >> (7 - (x & 7)) & 1; break;
+        case BI_FMT_2H: v = px[y * stride + x / 4] >> (6 - 2 * (x & 3)) & 3; break;
+        case BI_FMT_565: v = px[y * stride + 2 * x] ^ px[y * stride + 2 * x + 1]; break;
+        default: v = px[y * stride + x]; break;
+      }
+      uint8_t(*to)[MAX_W] = plane == BI_PLANE_OLD ? d->prior : plane == BI_PLANE_RED ? d->red : d->next;
+      to[r->y + y][r->x + x] = (uint8_t)v;
+      if (!(d->panel.flags & BI_BISTABLE)) d->screen[r->y + y][r->x + x] = (uint8_t)v;
+    }
+}
+
+static void dev_refresh(void *user, const bi_rect *r, int mode) {
+  device *d = user;
+  if (mode == BI_REFRESH_FULL)
+    d->fulls++;
+  else
+    d->partials++;
+  for (int y = r->y; y < r->y + r->h; y++)
+    for (int x = r->x; x < r->x + r->w; x++) {
+      bool drive = mode == BI_REFRESH_FULL || !(d->panel.flags & BI_OLD_PLANE) || d->next[y][x] != d->prior[y][x];
+      if (drive) d->screen[y][x] = (uint8_t)(d->next[y][x] | d->red[y][x] << 1);
+    }
+  d->busy = 2;
+}
+
+static bool dev_busy(void *user) {
+  device *d = user;
+  return d->busy > 0 && d->busy-- > 0;
+}
+
+static rig *make(bi_panel p, size_t strip) {
+  rig *r = calloc(1, sizeof *r);
+  r->dev.panel = p;
+  r->dev.panel.flush = dev_flush;
+  r->dev.panel.refresh = dev_refresh;
+  r->dev.panel.busy = dev_busy;
+  r->dev.panel.user = &r->dev;
+  CHECK(bi_init(&r->ui, &r->dev.panel, r->mem, sizeof r->mem, r->strip, strip ? strip : sizeof r->strip), "init");
+  return r;
+}
+
+typedef struct {
+  uint32_t shape;
+  int32_t v[8];
+  bool on;
+  int32_t hist[40];
+  bi_blip blips[4];
+  bi_event events[5];
+} model;
+
+static const char *const names3[] = {"A", "B", "C"};
+static const char *const modes[] = {"AUTO", "HEAT", "COOL", "OFF"};
+static const char *const lanes[] = {"KCK", "SNR", "HAT"};
+
+enum { WIDGETS = 17 };
+
+static int widget_at(bi_ui *ui, int kind, model *m, int flavor) {
+  bi_opt o;
+  memset(&o, 0, sizeof o);
+  if (flavor & 1) o.unit = "\xC2\xB0""C";
+  if (flavor & 2) {
+    o.history = m->hist;
+    o.history_len = 40;
+  }
+  if (flavor & 4) o.decimals = 1;
+  if (flavor & 8) {
+    o.has_peak = true;
+    o.peak = m->v[1];
+  }
+  o.ink = (uint8_t)(flavor >> 4 & 7);
+  switch (kind) {
+    case 0: bi_label(ui, "The quick brown fox jumps over it", &o); return 0;
+    case 1: bi_title(ui, "Bistable", &o); return 0;
+    case 2: bi_value(ui, "TEMP", m->v[0], &o); return 0;
+    case 3: bi_meter(ui, "GAIN", m->v[1], 0, 1000, &o); return 0;
+    case 4: bi_scale(ui, "TUNE", m->v[1], 0, 1000, &o); return 0;
+    case 5: bi_spark(ui, "LOAD", m->hist, 40, &o); return 0;
+    case 6: bi_lamp(ui, "PUMP", m->on, &o); return 0;
+    case 7: bi_scope(ui, "RADAR", m->blips, 4, (int)(m->v[2] & 255), &o); return 0;
+    case 8: bi_timeline(ui, lanes, 3, m->events, 5, 0, 1000, m->v[1], &o); return 0;
+    case 9: return bi_press(ui, "SEND", &o);
+    case 10: return bi_switch(ui, "FAN", &m->on, &o);
+    case 11: return bi_select(ui, "BANK", names3, 3, &m->v[3], &o);
+    case 12: return bi_select(ui, "MODE", modes, 4, &m->v[4], &o);
+    case 13: return bi_fader(ui, "MIX", &m->v[5], 0, 1000, &o);
+    case 14: return bi_knob(ui, "PAN", &m->v[6], -500, 500, &o);
+    case 15: return bi_stepper(ui, "STEP", &m->v[7], 0, 1000, &o);
+    default: return bi_xy(ui, "PAD", &m->v[5], &m->v[7], 0, 1000, &o);
+  }
+}
+
+static uint32_t mix(uint32_t *h) {
+  *h = (*h ^ *h >> 15) * 2654435761u + 12345u;
+  return *h >> 8;
+}
+
+static void scene(bi_ui *ui, model *m, uint32_t *h, int depth) {
+  uint32_t k = mix(h) % (depth ? 8u : 3u);
+  if (depth >= 4) k = 7;
+  if (k == 2 && ui->pager_n >= BI_MAX_PAGERS) k = 0;
+  int n = 1 + (int)(mix(h) % 5u);
+  int16_t w[5];
+  switch (k) {
+    case 0: bi_rows(ui, n, NULL); break;
+    case 1:
+      for (int i = 0; i < n; i++) w[i] = (int16_t)(mix(h) % 3 ? 1 + mix(h) % 4 : 0 - mix(h) % 40);
+      bi_cols(ui, n, w);
+      break;
+    case 2: bi_auto(ui, n + 2, 20 + (int)(mix(h) % 60), 10 + (int)(mix(h) % 40)); n += 2; break;
+    case 3:
+      bi_group(ui, "GROUP");
+      n = 1;
+      break;
+    default: widget_at(ui, (int)(mix(h) % WIDGETS), m, (int)(mix(h) & 127)); return;
+  }
+  for (int i = 0; i < n; i++) scene(ui, m, h, depth + 1);
+  bi_done(ui);
+}
+
+static void draw(bi_ui *ui, model *m) {
+  uint32_t h = m->shape;
+  scene(ui, m, &h, 0);
+}
+
+static void randomize(model *m) {
+  m->shape = rnd();
+  for (int i = 0; i < 8; i++) m->v[i] = pick(0, 1000);
+  m->v[0] = pick(-99999, 99999);
+  m->v[3] = pick(0, 2);
+  m->v[4] = pick(0, 3);
+  m->v[6] = pick(-500, 500);
+  m->on = rnd() & 1;
+  for (int i = 0; i < 40; i++) m->hist[i] = pick(-300, 300);
+  for (int i = 0; i < 4; i++) {
+    m->blips[i].x = (int8_t)pick(-100, 100);
+    m->blips[i].y = (int8_t)pick(-100, 100);
+    m->blips[i].mark = (uint8_t)i;
+    m->blips[i].ink = (uint8_t)(i + 1);
+  }
+  for (int i = 0; i < 5; i++) {
+    m->events[i].at = pick(0, 1000);
+    m->events[i].lane = (uint8_t)pick(0, 2);
+    m->events[i].mark = (uint8_t)i;
+    m->events[i].ink = (uint8_t)i;
+  }
+}
+
+static bi_panel random_panel(void) {
+  static const uint8_t formats[] = {BI_FMT_1H, BI_FMT_1V, BI_FMT_2H, BI_FMT_BWR, BI_FMT_565, BI_FMT_IDX8};
+  bi_panel p = make_panel(pick(16, MAX_W), pick(16, MAX_H), formats[pick(0, 5)], pick(0, 1));
+  p.zoom = (uint8_t)pick(1, 3);
+  if (p.format == BI_FMT_1V) p.h = (int16_t)(p.h / 8 * 8);
+  return p;
+}
+
+static void same_screen(const rig *a, const rig *b, const char *what, int round) {
+  int w = a->dev.panel.w, h = a->dev.panel.h;
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++)
+      CHECK(a->dev.screen[y][x] == b->dev.screen[y][x], "%s differs at %d,%d in round %d", what, x, y, round);
+}
+
+static void check_text(const bi_ui *ui) {
+  const bi_cmd *c = (const bi_cmd *)(const void *)ui->arena;
+  for (int i = 0; i < ui->item_n; i++) {
+    int last = i + 1 < ui->item_n ? ui->items[i + 1].cmd : ui->cmd_n;
+    bi_rect r = ui->items[i].r;
+    for (int k = ui->items[i].cmd; k < last; k++) {
+      if (c[k].op != OP_TEXT) continue;
+      int adv = c[k].a ? TW * c[k].a : 4, gap = c[k].a ? c[k].a : 1, high = c[k].a ? TH * c[k].a : 5;
+      CHECK(c[k].x >= r.x && c[k].y >= r.y && c[k].x + c[k].len * adv - gap <= r.x + r.w && c[k].y + high <= r.y + r.h,
+            "text outside its cell %d,%d %dx%d: text %d,%d size %d len %d", r.x, r.y, r.w, r.h, c[k].x, c[k].y, c[k].a, c[k].len);
+    }
+  }
+}
+
+static int frame_of(rig *r, model *m, uint32_t now) {
+  bi_begin(&r->ui, now);
+  draw(&r->ui, m);
+  return bi_end(&r->ui);
+}
+
+static void test_strips(void) {
+  for (int round = 0; round < 1500; round++) {
+    model m;
+    randomize(&m);
+    bi_panel p = random_panel();
+    rig *whole = make(p, 0), *thin = make(p, (size_t)row_bytes(p.format, p.w) * (size_t)pick(1, 9));
+    int a = frame_of(whole, &m, 0), b = frame_of(thin, &m, 0);
+    CHECK(a == BI_DREW && b == BI_DREW, "draw %d %d", a, b);
+    check_text(&whole->ui);
+    same_screen(whole, thin, "strip", round);
+    free(whole);
+    free(thin);
+  }
+}
+
+static void poke(bi_ui *ui, int w, int h, uint32_t now) {
+  switch (pick(0, 7)) {
+    case 0: bi_key(ui, pick(0, 3)); break;
+    case 1: bi_turn(ui, pick(-3, 3)); break;
+    case 2: bi_touch(ui, pick(0, w - 1), pick(0, h - 1), true); break;
+    case 3: bi_touch(ui, pick(0, w - 1), pick(0, h - 1), false); break;
+    case 4: bi_button(ui, true, now); break;
+    case 5: bi_button(ui, false, now); break;
+    default: break;
+  }
+}
+
+static void test_updates(bool bistable) {
+  for (int round = 0; round < 500; round++) {
+    model m;
+    randomize(&m);
+    bi_panel p = random_panel();
+    if (bistable) {
+      p.format = BI_FMT_1H;
+      p.flags = BI_PAPER_IS_1 | BI_BISTABLE | BI_OLD_PLANE;
+      p.partial_limit = 5;
+      p.settle_ms = 300;
+      p.live_every_ms = 1000;
+      p.full_every_ms = 9000;
+    }
+    rig *r = make(p, 0), *fresh = make(p, 0);
+    uint32_t now = 0;
+    int drawn = 0;
+    for (int step = 0; step < 40; step++) {
+      if (pick(0, 3) == 0) m.v[pick(0, 2)] = pick(0, 900);
+      if (pick(0, 9) == 0) randomize(&m);
+      poke(&r->ui, p.w, p.h, now);
+      int result = frame_of(r, &m, now);
+      CHECK(result < BI_ERR_MEMORY, "error %d", result);
+      if (result == BI_DREW) {
+        drawn++;
+        fresh->ui = r->ui;
+        fresh->ui.panel = &fresh->dev.panel;
+        fresh->ui.strip = fresh->strip;
+        fresh->dev.busy = 0;
+        paint(&fresh->ui, rect(0, 0, p.w, p.h), BI_PLANE_NEW);
+        if (p.format == BI_FMT_BWR) paint(&fresh->ui, rect(0, 0, p.w, p.h), BI_PLANE_RED);
+        if (bistable) dev_refresh(&fresh->dev, &(bi_rect){0, 0, p.w, p.h}, BI_REFRESH_FULL);
+        same_screen(r, fresh, bistable ? "e-paper update" : "update", round);
+      }
+      now += (uint32_t)pick(5, 400);
+    }
+    CHECK(drawn > 0, "nothing drawn");
+    free(r);
+    free(fresh);
+  }
+}
+
+static int parts_at(rig *r, int kind, model *m, int w, int h, int flavor) {
+  int16_t row[2] = {(int16_t)-h, 1}, col[2] = {(int16_t)-w, 1};
+  bi_begin(&r->ui, 0);
+  bi_rows(&r->ui, 2, row);
+  bi_cols(&r->ui, 2, col);
+  widget_at(&r->ui, kind, m, flavor);
+  int parts = bi_parts(&r->ui);
+  bi_skip(&r->ui);
+  bi_done(&r->ui);
+  bi_skip(&r->ui);
+  bi_done(&r->ui);
+  int result = bi_end(&r->ui);
+  CHECK(result < BI_ERR_MEMORY, "error %d", result);
+  check_text(&r->ui);
+  return parts;
+}
+
+static void test_detail(void) {
+  enum { W = 190, H = 110 };
+  static uint8_t seen[W + 1][H + 1];
+  rig *r = make(make_panel(320, 320, BI_FMT_IDX8, 0), 0);
+  r->dev.panel.flush = NULL;
+  for (int kind = 0; kind < WIDGETS; kind++)
+    for (int flavor = 0; flavor < 8; flavor++) {
+      model m;
+      rng_state = 77;
+      randomize(&m);
+      m.v[0] = 215;
+      int most = 0;
+      for (int w = 1; w <= W; w++)
+        for (int h = 1; h <= H; h++) {
+          int now = parts_at(r, kind, &m, w, h, flavor);
+          seen[w][h] = (uint8_t)now;
+          most |= now;
+          if (w > 1)
+            CHECK((seen[w - 1][h] & ~now) == 0, "widget %d/%d lost %d going wider to %dx%d", kind, flavor,
+                  seen[w - 1][h] & ~now, w, h);
+          if (h > 1)
+            CHECK((seen[w][h - 1] & ~now) == 0, "widget %d/%d lost %d going taller to %dx%d", kind, flavor,
+                  seen[w][h - 1] & ~now, w, h);
+        }
+      CHECK(most && seen[W][H] == most, "widget %d/%d never reaches full detail", kind, flavor);
+    }
+  free(r);
+}
+
+static int single(rig *r, int kind, model *m, uint32_t now) {
+  bi_begin(&r->ui, now);
+  int event = widget_at(&r->ui, kind, m, 0);
+  CHECK(bi_end(&r->ui) < BI_ERR_MEMORY, "error");
+  return event;
+}
+
+static int tap_button(rig *r, int kind, model *m, uint32_t *now, uint32_t hold) {
+  int event;
+  bi_button(&r->ui, true, *now);
+  event = single(r, kind, m, *now);
+  *now += hold;
+  int more = single(r, kind, m, *now);
+  if (more > event) event = more;
+  bi_button(&r->ui, false, *now);
+  more = single(r, kind, m, *now += 10);
+  return more > event ? more : event;
+}
+
+static void test_one_button(void) {
+  for (int kind = 9; kind < WIDGETS; kind++) {
+    rig *r = make(bi_panel_epd_250x122(), 0);
+    r->dev.panel.busy = NULL;
+    model m;
+    memset(&m, 0, sizeof m);
+    uint32_t now = 1000;
+    single(r, kind, &m, now);
+    model before = m;
+    int best = tap_button(r, kind, &m, &now, 50);
+    int longest = tap_button(r, kind, &m, &now, 600);
+    if (longest > best) best = longest;
+    for (int i = 0; i < 2; i++) {
+      tap_button(r, kind, &m, &now, 50);
+      int e = tap_button(r, kind, &m, &now, 600);
+      if (e > best) best = e;
+    }
+    CHECK(best == BI_COMMITTED, "widget %d cannot be operated with one button", kind);
+    if (kind != 9) CHECK(memcmp(&before, &m, sizeof m) != 0 || kind == 10, "widget %d did not change", kind);
+    free(r);
+  }
+}
+
+static void test_wrap_and_revert(void) {
+  rig *r = make(bi_panel_oled_128x64(), 0);
+  model m;
+  memset(&m, 0, sizeof m);
+  m.v[5] = 400;
+  single(r, 13, &m, 0);
+  bi_key(&r->ui, BI_KEY_NEXT);
+  single(r, 13, &m, 0);
+  bi_key(&r->ui, BI_KEY_OK);
+  single(r, 13, &m, 0);
+  bi_turn(&r->ui, 7);
+  CHECK(single(r, 13, &m, 0) == BI_CHANGED && m.v[5] == 407, "turn gave %d", (int)m.v[5]);
+  bi_key(&r->ui, BI_KEY_BACK);
+  CHECK(single(r, 13, &m, 0) == BI_CHANGED && m.v[5] == 400, "back gave %d", (int)m.v[5]);
+  bi_key(&r->ui, BI_KEY_OK);
+  single(r, 13, &m, 0);
+  bi_turn(&r->ui, 900);
+  single(r, 13, &m, 0);
+  bi_key(&r->ui, BI_KEY_OK);
+  CHECK(single(r, 13, &m, 0) == BI_COMMITTED && m.v[5] == 1000, "commit gave %d", (int)m.v[5]);
+  free(r);
+}
+
+static void test_touch(void) {
+  rig *r = make(bi_panel_tft_320x240(), 0);
+  model m;
+  memset(&m, 0, sizeof m);
+  single(r, 13, &m, 0);
+  bi_touch(&r->ui, 309, 100, true);
+  CHECK(single(r, 13, &m, 0) == BI_CHANGED && m.v[5] == 1000, "drag gave %d", (int)m.v[5]);
+  bi_touch(&r->ui, 0, 100, true);
+  CHECK(single(r, 13, &m, 0) == BI_CHANGED && m.v[5] == 0, "drag back gave %d", (int)m.v[5]);
+  bi_touch(&r->ui, 160, 100, true);
+  bi_touch(&r->ui, 160, 100, false);
+  CHECK(single(r, 13, &m, 0) == BI_COMMITTED && m.v[5] > 400 && m.v[5] < 600, "release gave %d", (int)m.v[5]);
+  bi_touch(&r->ui, 10, 10, true);
+  bi_touch(&r->ui, 10, 10, false);
+  CHECK(single(r, 9, &m, 0) == BI_COMMITTED, "a tap between frames was lost");
+  free(r);
+}
+
+static void test_refresh_plan(void) {
+  bi_panel p = bi_panel_epd_296x128();
+  p.partial_limit = 3;
+  p.live_every_ms = 1000;
+  p.settle_ms = 300;
+  rig *r = make(p, 0);
+  model m;
+  memset(&m, 0, sizeof m);
+  CHECK(single(r, 2, &m, 0) == 0 && r->dev.fulls == 1, "first frame is a full refresh");
+  single(r, 2, &m, 10);
+  CHECK(r->ui.refreshing && bi_wake_ms(&r->ui) == 0, "still busy");
+  for (uint32_t t = 20; t < 60; t += 10) single(r, 2, &m, t);
+  CHECK(bi_wake_ms(&r->ui) == 3600000u || bi_wake_ms(&r->ui) == BI_NEVER, "idle wake %u", bi_wake_ms(&r->ui));
+  uint32_t t = 100;
+  for (int i = 0; i < 4; i++) {
+    m.v[0]++;
+    for (int k = 0; k < 5; k++) single(r, 2, &m, t += 10);
+  }
+  CHECK(r->dev.partials == 3 && r->dev.fulls == 2, "cleaning refresh: %d partial %d full", r->dev.partials, r->dev.fulls);
+  free(r);
+
+  r = make(p, 0);
+  for (uint32_t k = 0; k < 5; k++) single(r, 3, &m, k);
+  m.v[1] = 500;
+  single(r, 3, &m, 400);
+  CHECK(r->dev.partials == 0 && bi_wake_ms(&r->ui) == 600, "live waits, wake %u", bi_wake_ms(&r->ui));
+  single(r, 3, &m, 1000);
+  CHECK(r->dev.partials == 1, "live is due");
+  free(r);
+}
+
+static void test_limits(void) {
+  bi_panel p = make_panel(200, 200, BI_FMT_1H, 0);
+  bi_ui ui;
+  uint32_t mem[100];
+  uint8_t strip[25];
+  CHECK(!bi_init(&ui, &p, mem, 100, strip, sizeof strip), "too little memory accepted");
+  CHECK(!bi_init(&ui, &p, mem, sizeof mem, strip, 24), "too short a strip accepted");
+  CHECK(bi_init(&ui, &p, mem, sizeof mem, strip, sizeof strip), "init");
+  bi_begin(&ui, 0);
+  bi_rows(&ui, 20, NULL);
+  for (int i = 0; i < 20; i++) bi_label(&ui, "HELLO", NULL);
+  bi_done(&ui);
+  CHECK(bi_end(&ui) == BI_ERR_MEMORY, "memory error hidden");
+  bi_begin(&ui, 0);
+  bi_label(&ui, "A", NULL);
+  bi_label(&ui, "B", NULL);
+  CHECK(bi_end(&ui) == BI_ERR_LAYOUT, "layout error hidden");
+  bi_begin(&ui, 0);
+  bi_label(&ui, "A", NULL);
+  CHECK(bi_end(&ui) == BI_IDLE || ui.redraw == false, "recovers");
+
+  char s[16];
+  format_number(s, INT32_MIN, 0);
+  CHECK(!strcmp(s, "-2147483648"), "%s", s);
+  format_number(s, -5, 1);
+  CHECK(!strcmp(s, "-0.5"), "%s", s);
+  format_number(s, INT32_MIN, 9);
+  CHECK(!strcmp(s, "-2.147483648"), "%s", s);
+  format_number(s, 1205, 2);
+  CHECK(!strcmp(s, "12.05"), "%s", s);
+  CHECK(scale_to(INT32_MAX, INT32_MIN, INT32_MAX, 100) == 100, "wide range");
+  CHECK(scale_from(100, 100, INT32_MIN, INT32_MAX, 1) == INT32_MAX, "wide range back");
+}
+
+static void test_paging(void) {
+  rig *r = make(bi_panel_oled_128x64(), 0);
+  int visited = 0;
+  bi_key(&r->ui, BI_KEY_NEXT);
+  for (int turn = 0; turn < 24; turn++) {
+    for (int pass = 0; pass < 2; pass++) {
+      bi_begin(&r->ui, 0);
+      bi_auto(&r->ui, 12, 50, 20);
+      for (int i = 0; i < 12; i++) {
+        char name[3] = {'N', (char)('A' + i), 0};
+        bool visible = bi_peek(&r->ui).w > 0;
+        bi_value(&r->ui, name, i, NULL);
+        if (visible && pass && r->ui.focus_idx == i) visited |= 1 << i;
+      }
+      bi_done(&r->ui);
+      CHECK(bi_end(&r->ui) < BI_ERR_MEMORY, "error");
+    }
+    bi_key(&r->ui, BI_KEY_NEXT);
+  }
+  CHECK(visited == 0xFFF, "paged cells reached: %x", visited);
+  free(r);
+}
+
+static uint32_t screen_hash(const device *d) {
+  uint32_t h = 2166136261u;
+  for (int y = 0; y < d->panel.h; y++)
+    for (int x = 0; x < d->panel.w; x++) h = hash_byte(h, d->screen[y][x]);
+  return h;
+}
+
+static void golden(FILE *f, bool write) {
+  static const int16_t sizes[5][2] = {{30, 12}, {64, 32}, {40, 90}, {148, 64}, {300, 140}};
+  static const uint8_t formats[4] = {BI_FMT_1H, BI_FMT_2H, BI_FMT_BWR, BI_FMT_IDX8};
+  for (int kind = 0; kind < WIDGETS; kind++)
+    for (int s = 0; s < 5; s++)
+      for (int k = 0; k < 4; k++) {
+        rng_state = 99;
+        model m;
+        randomize(&m);
+        m.v[0] = 215;
+        rig *r = make(make_panel(sizes[s][0], sizes[s][1], formats[k], 0), 0);
+        single(r, kind, &m, 0);
+        uint32_t now = screen_hash(&r->dev), then;
+        int a, b, c;
+        if (write)
+          fprintf(f, "%d %d %d %08x\n", kind, s, k, now);
+        else
+          CHECK(fscanf(f, "%d %d %d %x", &a, &b, &c, &then) == 4 && a == kind && b == s && c == k && then == now,
+                "widget %d at %dx%d format %d looks different", kind, sizes[s][0], sizes[s][1], formats[k]);
+        free(r);
+      }
+}
+
+static void test_golden(void) {
+  FILE *f = fopen("test/golden.txt", "r");
+  CHECK(f, "run from the repository root");
+  golden(f, false);
+  fclose(f);
+}
+
+static void parity_flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+  uint32_t *h = user;
+  (void)r;
+  (void)plane;
+  for (size_t i = 0; i < len; i++) *h = hash_byte(*h, px[i]);
+}
+
+static void test_parity(void) {
+  bi_panel p = make_panel(296, 128, BI_FMT_1H, 0);
+  uint32_t hash = 2166136261u, want = 0;
+  p.flush = parity_flush;
+  p.user = &hash;
+  static uint32_t mem[512];
+  static uint8_t strip[37 * 16];
+  bi_ui ui;
+  bi_opt temp;
+  memset(&temp, 0, sizeof temp);
+  temp.decimals = 1;
+  temp.unit = "\xC2\xB0""C";
+  int32_t pan = 25, mode = 1, level = 40;
+  bool fan = true;
+  CHECK(bi_init(&ui, &p, mem, sizeof mem, strip, sizeof strip), "init");
+  bi_begin(&ui, 0);
+  bi_rows(&ui, 2, NULL);
+  bi_cols(&ui, 3, NULL);
+  bi_meter(&ui, "GAIN", 70, 0, 100, NULL);
+  bi_knob(&ui, "PAN", &pan, 0, 100, NULL);
+  bi_value(&ui, "TEMP", 215, &temp);
+  bi_done(&ui);
+  bi_auto(&ui, 4, 60, 20);
+  bi_switch(&ui, "FAN", &fan, NULL);
+  bi_select(&ui, "MODE", names3, 3, &mode, NULL);
+  bi_fader(&ui, "MIX", &level, 0, 100, NULL);
+  bi_lamp(&ui, "LINK", true, NULL);
+  bi_done(&ui);
+  bi_done(&ui);
+  CHECK(bi_end(&ui) == BI_DREW, "draw");
+  FILE *f = fopen("test/parity.txt", "r");
+  CHECK(f && fscanf(f, "%x", &want) == 1, "test/parity.txt is missing");
+  fclose(f);
+  CHECK(hash == want, "parity %08x, expected %08x", hash, want);
+}
+
+int main(int argc, char **argv) {
+  if (argc > 1 && !strcmp(argv[1], "write-golden")) {
+    FILE *f = fopen("test/golden.txt", "w");
+    CHECK(f, "cannot write");
+    golden(f, true);
+    return fclose(f);
+  }
+  const char *only = argc > 1 ? argv[1] : "";
+  struct {
+    const char *name;
+    void (*run)(void);
+  } tests[] = {{"strips", test_strips},       {"detail", test_detail},   {"button", test_one_button},
+               {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
+               {"limits", test_limits},       {"paging", test_paging},
+               {"golden", test_golden},       {"parity", test_parity}};
+  for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
+    if (*only && strcmp(only, tests[i].name)) continue;
+    rng_state = 0x1234567;
+    tests[i].run();
+    printf("ok %s\n", tests[i].name);
+  }
+  if (!*only || !strcmp(only, "live")) {
+    rng_state = 0x89ABCD;
+    test_updates(false);
+    puts("ok live");
+  }
+  if (!*only || !strcmp(only, "epaper")) {
+    rng_state = 0xFEDCBA;
+    test_updates(true);
+    puts("ok epaper");
+  }
+  return 0;
+}
