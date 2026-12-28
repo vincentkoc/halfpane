@@ -1,16 +1,29 @@
 #ifndef BISTABLE_DEMO_H
 #define BISTABLE_DEMO_H
 
-#include "bistable.h"
+#include "bistable_icons.h"
 
-enum { DEMO_POWER, DEMO_SYNTH, DEMO_ROOM, DEMO_RADAR, DEMO_COUNT };
+enum {
+  DEMO_POWER,
+  DEMO_SYNTH,
+  DEMO_ROOM,
+  DEMO_RADAR,
+  DEMO_WEATHER,
+  DEMO_GROOVE,
+  DEMO_LANGUAGE,
+  DEMO_ICONS,
+  DEMO_CONSOLE,
+  DEMO_COUNT
+};
 
 typedef struct {
   int32_t battery, solar, load, temp, target, humidity;
   int32_t cutoff, resonance, drive, mix, tempo, wave, bank;
   int32_t pad_x, pad_y, mode, beat, sweep;
+  int32_t gain, peak, volume, language, swing, channels[4];
   int32_t history[48];
-  bool pump, fan, run, armed;
+  uint32_t steps[4];
+  bool pump, fan, run, armed, loop, mute;
   bi_blip blips[4];
   bi_event events[14];
 } demo_state;
@@ -47,7 +60,19 @@ static inline void demo_init(demo_state *d) {
   d->mode = 1;
   d->beat = 6;
   d->sweep = 40;
-  d->pump = d->run = d->armed = true;
+  d->gain = -60;
+  d->peak = 72;
+  d->volume = 65;
+  d->swing = 12;
+  d->steps[0] = 0x1111;
+  d->steps[1] = 0x1010;
+  d->steps[2] = 0x5555;
+  d->steps[3] = 0x8420;
+  d->channels[0] = 74;
+  d->channels[1] = 58;
+  d->channels[2] = 66;
+  d->channels[3] = 31;
+  d->pump = d->run = d->armed = d->loop = true;
   for (int i = 0; i < 48; i++) d->history[i] = wave[i];
   for (int i = 0; i < 4; i++) d->blips[i] = blips[i];
   for (int i = 0; i < 14; i++) {
@@ -66,6 +91,8 @@ static inline void demo_step(demo_state *d) {
   d->history[47] = first;
   d->solar = 1000 + d->history[47] * 8;
   d->load = 300 + d->history[24] * 4;
+  d->peak = 40 + d->history[12];
+  for (int i = 0; i < 4; i++) d->channels[i] = 20 + d->history[(47 + i * 13) % 48] * (4 + i) / 4;
 }
 
 static inline void demo_power(bi_ui *ui, demo_state *d) {
@@ -145,12 +172,187 @@ static inline void demo_radar(bi_ui *ui, demo_state *d) {
   if (wide) bi_done(ui);
 }
 
+static inline void demo_weather(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {"09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_3};
+  static const int16_t split[3] = {-10, 3, 2};
+  static const char *const icons[] = {BI_ICON_CLOUD, BI_ICON_RAIN, BI_ICON_SUN, BI_ICON_SNOW};
+  static const char *const days[] = {"TUE 18", "WED 14", "THU 21", "FRI -2"};
+  bi_opt degrees = {0}, sun = {0};
+  degrees.unit = "\xC2\xB0" "C";
+  degrees.decimals = 1;
+  degrees.history = d->history;
+  degrees.history_len = 48;
+  sun.ink = BI_B;
+  bi_rows(ui, 3, split);
+  bi_status(ui, "WEATHER", badges, 3, NULL);
+  bi_cols(ui, 2, NULL);
+  bi_icon(ui, BI_ICON_SUN, "SUNNY", &sun);
+  bi_value(ui, "NOW", d->temp, &degrees);
+  bi_done(ui);
+  bi_cols(ui, 4, NULL);
+  for (int i = 0; i < 4; i++) bi_icon(ui, icons[i], days[i], NULL);
+  bi_done(ui);
+  bi_done(ui);
+}
+
+static inline void demo_groove(bi_ui *ui, demo_state *d) {
+  static const char *const tracks[] = {"KCK", "SNR", "HAT", "CLP"};
+  static const uint8_t inks[] = {BI_A, BI_B, BI_C, BI_D};
+  static const int16_t split[3] = {-10, 3, 2};
+  const char *badges[] = {d->loop ? "LOOP" : "ONCE", "120", d->run ? BI_ICON_PLAY : BI_ICON_PAUSE};
+  bi_opt percent = {0};
+  percent.unit = "%";
+  bi_rows(ui, 3, split);
+  bi_status(ui, "BEATS", badges, 3, NULL);
+  bi_rows(ui, 4, NULL);
+  for (int i = 0; i < 4; i++) {
+    bi_opt o = {0};
+    o.ink = inks[i];
+    bi_steps(ui, tracks[i], &d->steps[i], 16, (int)d->beat, &o);
+  }
+  bi_done(ui);
+  bi_auto(ui, 4, 52, 20);
+  bi_knob(ui, "CUTOFF", &d->cutoff, 0, 127, NULL);
+  bi_knob(ui, "SWING", &d->swing, 0, 50, &percent);
+  bi_fader(ui, BI_ICON_VOLUME, &d->volume, 0, 100, &percent);
+  bi_switch(ui, "RUN", &d->run, NULL);
+  bi_done(ui);
+  bi_done(ui);
+}
+
+static inline void demo_language(bi_ui *ui, demo_state *d) {
+  static const char *const names[] = {"中文", "日本語", "한국어", "ENGLISH"};
+  static const char *const text[4][5] = {{"客厅", "温度", "目标", "湿度", "风扇"},
+                                         {"リビング", "温度", "設定", "湿度", "送風"},
+                                         {"거실", "온도", "목표", "습도", "선풍기"},
+                                         {"LIVING ROOM", "TEMP", "TARGET", "HUMIDITY", "FAN"}};
+  static const char *const badges[] = {BI_ICON_WIFI_2, BI_ICON_BATTERY_CHARGING};
+  static const int16_t split[2] = {-10, 1};
+  const char *const *t = text[d->language & 3];
+  bi_opt degrees = {0}, target = {0}, percent = {0};
+  degrees.unit = target.unit = "\xC2\xB0" "C";
+  degrees.decimals = target.decimals = 1;
+  degrees.ink = BI_B;
+  target.step = 5;
+  percent.unit = "%";
+  bi_rows(ui, 2, split);
+  bi_status(ui, t[0], badges, 2, NULL);
+  bi_auto(ui, 5, 56, 22);
+  bi_select(ui, "LANG", names, 4, &d->language, NULL);
+  bi_value(ui, t[1], d->temp, &degrees);
+  bi_fader(ui, t[2], &d->target, 100, 300, &target);
+  bi_meter(ui, t[3], d->humidity, 0, 100, &percent);
+  bi_switch(ui, t[4], &d->fan, NULL);
+  bi_done(ui);
+  bi_done(ui);
+}
+
+static inline void demo_icons(bi_ui *ui, demo_state *d) {
+  (void)d;
+  bi_auto(ui, 48, 16, 14);
+  for (int i = 0; i < 48; i++) {
+    char name[4] = {(char)0xEE, (char)0x80, (char)(0x80 + i), 0};
+    bi_icon(ui, name, NULL, NULL);
+  }
+  bi_done(ui);
+}
+
+static inline void demo_console(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {"44.1 KHZ", BI_ICON_CLOCK " 09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_FULL};
+  static const char *const tracks[] = {"KCK", "SNR", "HAT", "CLP"};
+  static const char *const strips[] = {"CH 1", "CH 2", "CH 3", "CH 4"};
+  static const uint8_t inks[] = {BI_A, BI_B, BI_C, BI_D};
+  static const int16_t split[3] = {-16, 5, 3}, thirds[3] = {4, 5, 4}, halves[2] = {1, 1};
+  bi_opt gain = {0}, peak = {0}, green = {0}, blue = {0}, bpm = {0}, percent = {0};
+  bool wide = bi_peek(ui).w >= 280;
+  gain.unit = peak.unit = "DB";
+  gain.decimals = 1;
+  gain.history = d->history;
+  gain.history_len = 48;
+  gain.ink = blue.ink = BI_A;
+  peak.has_peak = true;
+  peak.peak = 90;
+  peak.ink = green.ink = BI_B;
+  bpm.unit = "BPM";
+  percent.unit = "%";
+  if (!wide) {
+    bi_auto(ui, 10, 56, 24);
+    bi_fader(ui, "GAIN", &d->gain, -240, 120, &gain);
+    bi_meter(ui, "PEAK", d->peak, 0, 100, &peak);
+    bi_scope(ui, "SCOPE", d->blips, 4, (int)d->sweep, &green);
+    bi_xy(ui, "PAD", &d->pad_x, &d->pad_y, 0, 100, NULL);
+    bi_knob(ui, "CUTOFF", &d->cutoff, 0, 127, &blue);
+    bi_stepper(ui, "TEMPO", &d->tempo, 40, 240, &bpm);
+    bi_spark(ui, "SIGNAL", d->history, 48, &blue);
+    bi_steps(ui, "KCK", &d->steps[0], 16, (int)d->beat, &blue);
+    bi_select(ui, "WAVE", demo_waves, 4, &d->wave, NULL);
+    bi_switch(ui, "RUN", &d->run, NULL);
+    bi_done(ui);
+    return;
+  }
+  bi_rows(ui, 3, split);
+  bi_status(ui, "BISTABLE", badges, 4, NULL);
+  bi_cols(ui, 3, thirds);
+  bi_rows(ui, 3, NULL);
+  bi_fader(ui, "GAIN", &d->gain, -240, 120, &gain);
+  bi_meter(ui, "PEAK", d->peak, 0, 100, &peak);
+  bi_cols(ui, 3, NULL);
+  bi_knob(ui, "FREQ", &d->cutoff, 0, 127, &blue);
+  bi_knob(ui, "RESO", &d->resonance, 0, 127, &blue);
+  bi_knob(ui, "SWING", &d->swing, 0, 50, NULL);
+  bi_done(ui);
+  bi_done(ui);
+  bi_rows(ui, 2, halves);
+  bi_cols(ui, 2, halves);
+  bi_scope(ui, "SCOPE", d->blips, 4, (int)d->sweep, &green);
+  bi_xy(ui, "PAD", &d->pad_x, &d->pad_y, 0, 100, NULL);
+  bi_done(ui);
+  bi_timeline(ui, demo_lanes, 3, d->events, 14, 0, 15, d->beat, NULL);
+  bi_done(ui);
+  bi_rows(ui, 6, NULL);
+  for (int i = 0; i < 4; i++) {
+    bi_opt o = {0};
+    o.ink = inks[i];
+    bi_meter(ui, strips[i], d->channels[i], 0, 100, &o);
+  }
+  bi_select(ui, "WAVE", demo_waves, 4, &d->wave, NULL);
+  bi_cols(ui, 2, NULL);
+  bi_lamp(ui, "LINK", true, &green);
+  bi_switch(ui, "MUTE", &d->mute, NULL);
+  bi_done(ui);
+  bi_done(ui);
+  bi_done(ui);
+  bi_cols(ui, 2, thirds);
+  bi_rows(ui, 3, NULL);
+  bi_stepper(ui, "TEMPO", &d->tempo, 40, 240, &bpm);
+  bi_fader(ui, BI_ICON_VOLUME " VOLUME", &d->volume, 0, 100, &percent);
+  bi_cols(ui, 2, NULL);
+  bi_switch(ui, BI_ICON_PLAY " RUN", &d->run, NULL);
+  bi_switch(ui, "LOOP", &d->loop, NULL);
+  bi_done(ui);
+  bi_done(ui);
+  bi_rows(ui, 4, NULL);
+  for (int i = 0; i < 4; i++) {
+    bi_opt o = {0};
+    o.ink = inks[i];
+    bi_steps(ui, tracks[i], &d->steps[i], 16, (int)d->beat, &o);
+  }
+  bi_done(ui);
+  bi_done(ui);
+  bi_done(ui);
+}
+
 static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
   switch (which) {
     case DEMO_POWER: demo_power(ui, d); break;
     case DEMO_SYNTH: demo_synth(ui, d); break;
     case DEMO_ROOM: demo_room(ui, d); break;
-    default: demo_radar(ui, d); break;
+    case DEMO_RADAR: demo_radar(ui, d); break;
+    case DEMO_WEATHER: demo_weather(ui, d); break;
+    case DEMO_GROOVE: demo_groove(ui, d); break;
+    case DEMO_LANGUAGE: demo_language(ui, d); break;
+    case DEMO_ICONS: demo_icons(ui, d); break;
+    default: demo_console(ui, d); break;
   }
 }
 

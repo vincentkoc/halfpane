@@ -1,51 +1,62 @@
-#include "../examples/demo.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static uint8_t screen[480][800];
+#include "../src/bistable.c"
+#include "../src/bistable_icons.c"
+#include "../examples/demo.h"
+#include "../examples/demo_ja.h"
+#include "../examples/demo_ko.h"
+#include "../examples/demo_zh.h"
 
-static void put(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
-  const bi_panel *p = user;
-  (void)len;
+typedef struct {
+  uint8_t *image;
+  int w;
+  uint32_t hash;
+} shot;
+
+static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+  shot *s = user;
   (void)plane;
-  int stride = p->format == BI_FMT_1H ? (r->w + 7) / 8 : r->w;
+  for (size_t i = 0; i < len; i++) s->hash = (s->hash ^ px[i]) * 16777619u;
   for (int y = 0; y < r->h; y++)
-    for (int x = 0; x < r->w; x++)
-      screen[r->y + y][r->x + x] =
-          p->format == BI_FMT_1H   ? (px[y * stride + x / 8] >> (7 - (x & 7)) & 1) ^ 1
-          : p->format == BI_FMT_1V ? px[y / 8 * stride + x] >> (y & 7) & 1
-                                   : px[y * stride + x];
+    memcpy(s->image + ((r->y + y) * s->w + r->x) * 2, px + y * r->w * 2, (size_t)r->w * 2);
 }
 
 int main(int argc, char **argv) {
-  if (argc != 4) return 2;
-  static uint32_t mem[2048];
-  static uint8_t strip[800 * 16];
-  bi_panel panels[] = {bi_panel_oled_128x64(),  bi_panel_epd_212x104(), bi_panel_epd_250x122(),
-                       bi_panel_epd_296x128(),  bi_panel_epd_400x300(), bi_panel_epd_800x480(),
-                       bi_panel_web(320, 240, 1)};
-  bi_panel p = panels[atoi(argv[1])];
-  p.flush = put;
-  p.user = &p;
-  demo_state d;
+  static const uint16_t *const themes[] = {bi_theme_dark, bi_theme_light, bi_theme_amber};
+  static uint32_t memory[8192];
+  if (argc < 7) return fprintf(stderr, "usage: snap SCENE WIDTH HEIGHT ZOOM THEME OUT.ppm\n"), 2;
+  int w = atoi(argv[2]), h = atoi(argv[3]);
+  shot s = {calloc((size_t)w * (size_t)h, 2), w, 2166136261u};
+  size_t strip_len = (size_t)w * 24 * 2;
+  uint8_t *strip = malloc(strip_len);
+  bi_panel p = make_panel(w, h, BI_FMT_565, 0);
+  p.zoom = (uint8_t)atoi(argv[4]);
+  p.palette = themes[atoi(argv[5])];
+  p.flush = flush;
+  p.user = &s;
   bi_ui ui;
+  demo_state d;
   demo_init(&d);
-  if (!bi_init(&ui, &p, mem, sizeof mem, strip, sizeof strip)) return 1;
+  if (!s.image || !strip || !bi_init(&ui, &p, memory, sizeof memory, strip, strip_len)) return 1;
+  bi_font(&ui, bi_icons, BI_ICONS_SIZE);
+  bi_font(&ui, demo_zh, sizeof demo_zh);
+  bi_font(&ui, demo_ja, sizeof demo_ja);
+  bi_font(&ui, demo_ko, sizeof demo_ko);
   bi_begin(&ui, 0);
-  demo_draw(&ui, &d, atoi(argv[2]));
+  demo_draw(&ui, &d, atoi(argv[1]));
   int result = bi_end(&ui);
-  if (result >= BI_ERR_MEMORY) return result;
-  FILE *f = fopen(argv[3], "wb");
+  FILE *f = fopen(argv[6], "wb");
   if (!f) return 1;
-  fprintf(f, "P5\n%d %d\n255\n", p.w, p.h);
-  for (int y = 0; y < p.h; y++)
-    for (int x = 0; x < p.w; x++) {
-      static const uint8_t shade[BI_INKS] = {255, 0, 150, 235, 90, 110, 130, 140};
-      fputc(shade[screen[y][x]], f);
-    }
+  fprintf(f, "P6 %d %d 255\n", w, h);
+  for (int i = 0; i < w * h; i++) {
+    unsigned c = (unsigned)s.image[2 * i] << 8 | s.image[2 * i + 1];
+    fputc((int)(c >> 11 << 3), f);
+    fputc((int)((c >> 5 & 63) << 2), f);
+    fputc((int)((c & 31) << 3), f);
+  }
   fclose(f);
-  fprintf(stderr, "%dx%d demo %s: %zu bytes, %u items\n", p.w, p.h, argv[2], bi_used(&ui), ui.item_n);
-  return 0;
+  printf("scene %s zoom %s hash %08x memory %zu result %d\n", argv[1], argv[4], s.hash, bi_used(&ui), result);
+  return result == BI_DREW ? 0 : 1;
 }
