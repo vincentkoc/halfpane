@@ -165,7 +165,7 @@ typedef struct {
   uint16_t data, len;
 } bi_cmd;
 
-typedef void (*bi_draw)(const void *raster, const bi_cmd *cmd, const uint8_t *arena);
+typedef void (*bi_draw)(const void *raster, const bi_cmd *cmd, const uint8_t *data);
 typedef bool (*bi_glyph)(const void *raster, const bi_cmd *cmd, int x, int y, int glyph);
 
 typedef struct {
