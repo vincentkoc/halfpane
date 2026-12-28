@@ -21,6 +21,8 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi
       - run: CC=gcc tools/check.sh
       - run: CC=clang tools/check.sh
+      - name: Arduino sketches draw the right pixels
+        run: tools/sketches.sh
       - name: Header works from C++
         run: echo '#include "bistable.h"' | g++ -std=c++11 -Wall -Wextra -Werror -Isrc -fsyntax-only -x c++ -
       - name: Strict warnings
