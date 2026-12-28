@@ -5,6 +5,7 @@ static uint8_t photo_px[64 * 48 * 2];
 static const bi_picture demo_lake = {photo_px, 64, 48, BI_PIC_565, false, 0};
 #define DEMO_PHOTO_READY
 #include "../../examples/demo.h"
+#include "../../examples/pocket.h"
 
 #ifdef __AVR__
 #include <avr/io.h>
@@ -30,11 +31,15 @@ static const shape shapes[] = {
     {240, 240, BI_FMT_565, 2, 1, 0},
     {320, 240, BI_FMT_565, 1, 0, 0},
     {600, 448, BI_FMT_4I, 1, 0, BI_BISTABLE | BI_FULL_ONLY},
+    {48, 64, BI_FMT_1H, 1, 0, 0},
+    {296, 128, BI_FMT_1H, 1, 0, BI_BISTABLE | BI_OLD_PLANE | BI_PAPER_IS_1},
 };
+enum { CARDS_FROM = 6 };
 
-static uint32_t memory[2048], hash;
+static uint32_t memory[2304], hash;
 static uint8_t strip[5120];
 static demo_state state;
+static pocket_state cards;
 static bi_ui ui;
 
 static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
@@ -74,6 +79,7 @@ static void draw(int at, int scene) {
   p.refresh = refresh;
   p.busy = busy;
   demo_init(&state);
+  pocket_init(&cards);
   hash = 2166136261u;
   if (!bi_init(&ui, &p, memory, sizeof memory, strip, sizeof strip)) return;
   bi_font(&ui, bi_icons, BI_ICONS_SIZE);
@@ -82,9 +88,13 @@ static void draw(int at, int scene) {
   for (int i = 0; i < 4; i++) {
     if (i) bi_touch(&ui, p.w - p.w / 5, p.h - p.h / 4, i < 3);
     bi_begin(&ui, (uint32_t)i * 40000);
-    demo_draw(&ui, &state, scene);
+    if (at >= CARDS_FROM)
+      pocket_draw(&ui, &cards, scene);
+    else
+      demo_draw(&ui, &state, scene);
     result = bi_end(&ui);
     demo_step(&state);
+    pocket_step(&cards, 1);
   }
   number((uint32_t)at, 1);
   number((uint32_t)scene, 2);
@@ -100,7 +110,7 @@ int main(int argc, char **argv) {
   chosen = argc > 1 ? atoi(argv[1]) : 0;
 #endif
   for (uint16_t i = 0; i < sizeof photo_px; i++) photo_px[i] = (uint8_t)(i * 7u ^ i >> 6);
-  for (int scene = shard() >> 4; scene < DEMO_COUNT; scene += 4) draw(shard() & 15, scene);
+  for (int scene = shard() >> 4; scene < ((shard() & 15) < CARDS_FROM ? (int)DEMO_COUNT : (int)POCKET_COUNT); scene += 4) draw(shard() & 15, scene);
 #ifdef __AVR__
   __asm__ volatile("break");
 #endif
