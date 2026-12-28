@@ -77,9 +77,10 @@ Every control works by touch, keys, an encoder or a single button.
 | ESP-IDF 5.4.2 | Both examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | E-paper panels | Simulator only |
-| Arduino sketches | Run on a computer with stand-ins for the display libraries. Not yet built for a board |
+| Arduino Mega 2560 | 138 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
+| Raspberry Pi Pico | All three Arduino sketches build, and so does the TinyGo test. Not yet run on a board |
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
-| TinyGo | Written, not yet built |
+| TinyGo 0.45 | Same pixels as C on a Mac. Builds for the Pico, ESP32-C3 and ESP32-S3 |
 
 On that ESP32-S3 board, drawing and sending the whole screen takes 21 to 46 ms with smooth letters, depending on the screen. A photo that fills the screen takes 107 ms. Changing one value takes about 4 ms. Both times include a checksum the example computes. It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
 
@@ -90,12 +91,12 @@ A program carries only the parts it uses. These are whole programs for a Cortex-
 | Program | clang 22 `-Os` | `-Oz` |
 |---|---|---|
 | Text only | 9,962 | 9,914 |
-| One picture | 12,724 | 12,896 |
-| Meter, fader and switch | 16,436 | 15,972 |
+| One picture | 12,720 | 12,904 |
+| Meter, fader and switch | 16,432 | 15,972 |
 | Eight widgets | 20,228 | 19,272 |
-| Everything | 52,445 | 48,087 |
+| Everything | 52,447 | 48,077 |
 
-On an ESP32-S3, everything takes 44,362 bytes with gcc 14.2 `-Os`. The icon font adds 1,782 bytes and the smooth letters 18,962.
+On an ESP32-S3, everything takes 44,369 bytes with gcc 14.2 `-Os`. The icon font adds 1,782 bytes and the smooth letters 18,962.
 
 This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 
@@ -103,7 +104,7 @@ This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and
 
 - [`examples/esp32-lcd154`](examples/esp32-lcd154): ESP32-S3 with a 1.54-inch color screen, three buttons and a battery
 - [`examples/idf`](examples/idf): the smallest ESP-IDF project
-- [`examples/OledSynth`](examples/OledSynth), [`EpaperPower`](examples/EpaperPower), [`TftRoom`](examples/TftRoom): Arduino sketches
+- [`examples/OledSynth`](examples/OledSynth), [`EpaperPower`](examples/EpaperPower), [`TftRoom`](examples/TftRoom): Arduino sketches. `TftRoom` needs more memory than a Mega has
 - [`site`](site): the website. Run `tools/wasm.sh`, then `python3 -m http.server -d site`
 
 ## Tests
@@ -111,7 +112,10 @@ This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and
 ```sh
 tools/check.sh
 tools/sketches.sh
+tools/avr.sh
 ```
+
+`tools/sketches.sh` runs the Arduino sketches on your computer. `tools/avr.sh` needs `avr-gcc`, and compares a simulated Mega with your computer.
 
 ## Licence
 

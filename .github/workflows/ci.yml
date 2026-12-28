@@ -103,6 +103,7 @@ jobs:
       matrix:
         include:
           - { sketch: OledSynth, core: "arduino:avr", board: "arduino:avr:mega", libs: "Adafruit SSD1306" }
+          - { sketch: EpaperPower, core: "arduino:avr", board: "arduino:avr:mega", libs: "GxEPD2" }
           - { sketch: EpaperPower, core: "esp32:esp32", board: "esp32:esp32:esp32s3", libs: "GxEPD2" }
           - { sketch: TftRoom, core: "rp2040:rp2040", board: "rp2040:rp2040:rpipico", libs: "Adafruit ILI9341" }
     env:
@@ -115,6 +116,14 @@ jobs:
       - run: arduino-cli core update-index && arduino-cli core install "${{ matrix.core }}"
       - run: arduino-cli lib install "${{ matrix.libs }}"
       - run: arduino-cli compile --warnings default -b "${{ matrix.board }}" --library Bistable "Bistable/examples/${{ matrix.sketch }}"
+
+  avr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq gcc-avr avr-libc
+      - run: tools/avr.sh
 
   esp-idf:
     runs-on: ubuntu-24.04
