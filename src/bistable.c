@@ -3336,7 +3336,8 @@ static void draw_key(bi_ui *ui, bi_rect k, const char *name, int size, bool lit,
 }
 
 int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o) {
-  static const char *const pages[3] = {"ABC", "#+=", "abc"};
+  static const char extras[KEY_EXTRAS + 2][6] = {"ABC", "#+=", "abc", "SPACE", "DEL", "OK"};
+  static const char signs[KEY_EXTRAS][3] = {"AB", "SP", "DL", "OK"};
   widget w = open(ui, label, true, o, BI_SETTLE);
   o = w.o;
   bi_rect r = w.r;
@@ -3437,8 +3438,6 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
     if (!live && !pad && !*tail) solid(ui, r.x, y + TH - 1, imin(r.w, 11), 1);
     if (live && !inline_key) fill(ui, caret, ty - 1, 1, TH + 2, ink);
     char one[2] = {0, 0};
-    const char *const extras[KEY_EXTRAS] = {pages[ui->key_page % 3], "SPACE", "DEL", "OK"};
-    const char *const signs[KEY_EXTRAS] = {"AB", "SP", "DL", "OK"};
     if (inline_key) {
       one[0] = ui->key_at < chars ? set[ui->key_at] : 0;
       draw_key(ui, rect(caret, ty - 1, 7, field == TH ? TH : TH + 2), one[0] ? one : signs[ui->key_at - chars], one[0] != 0, true, ink);
@@ -3462,7 +3461,7 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
         bi_rect k = rect(r.x + left, board + 4 * pitch, (i + 1) * (r.w + 2) / KEY_EXTRAS - left - 2, pitch - 1);
         bool lit = (keys && chars + i == ui->key_at) || chars + i == hit;
         if (!lit) well(ui, k.x, k.y, k.w, k.h, 0);
-        draw_key(ui, k, extras[i], 1, lit, ink);
+        draw_key(ui, k, extras[i ? i + 2 : ui->key_page % 3], 1, lit, ink);
       }
     }
     set_parts(ui, level, BI_PART_VALUE, BI_PART_LABEL, BI_PART_GRAPHIC);

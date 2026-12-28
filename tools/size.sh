@@ -56,5 +56,9 @@ build "Eight widgets, OLED build" "$oled" "$eight"
 build "One picture" "" 'bi_image(&ui, NULL, &picture, NULL);'
 "$cc" "${common[@]}" -c src/bistable.c -o build/size_core.o
 printf '%-34s %6d\n' "Everything" "$("$size" build/size_core.o | awk 'NR==2 {print $1 + $2}')"
+"$cc" "${common[@]}" -fpic -c src/bistable.c -o build/size_core.o
+data=$("$size" build/size_core.o | awk 'NR==2 {print $2 + $3}')
+echo "$data bytes of writable data"
 echo "$typical of $limit bytes for eight widgets"
 test "$typical" -le "$limit"
+test "$data" -eq 0
