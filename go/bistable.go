@@ -371,6 +371,11 @@ func (u *UI) Icons() bool {
 	return bool(C.bi_font(u.ui, &C.bi_icons[0], C.BI_ICONS_SIZE))
 }
 
+// Smooth adds smooth letters and icons for colour screens.
+func (u *UI) Smooth() bool {
+	return bool(C.bi_font(u.ui, &C.bi_smooth[0], C.BI_SMOOTH_SIZE))
+}
+
 // Begin starts a frame. now is in milliseconds and may wrap.
 func (u *UI) Begin(now uint32) { C.bi_begin(u.ui, C.uint32_t(now)) }
 
@@ -512,14 +517,80 @@ func (u *UI) Scale(label string, v, lo, hi int32, o *Opt) {
 	})
 }
 
+func numbers(data []int32) (*C.int32_t, C.int) {
+	if len(data) == 0 {
+		return nil, 0
+	}
+	return (*C.int32_t)(unsafe.Pointer(&data[0])), C.int(len(data))
+}
+
 // Spark draws past values as a graph.
 func (u *UI) Spark(label string, data []int32, o *Opt) {
 	var t text
-	var p *C.int32_t
-	if len(data) > 0 {
-		p = (*C.int32_t)(unsafe.Pointer(&data[0]))
-	}
-	o.with(func(c *C.bi_opt) { C.bi_spark(u.ui, t.set(label), p, C.int(len(data)), c) })
+	p, n := numbers(data)
+	o.with(func(c *C.bi_opt) { C.bi_spark(u.ui, t.set(label), p, n, c) })
+}
+
+// Bars draws values side by side as columns.
+func (u *UI) Bars(label string, data []int32, lo, hi int32, o *Opt) {
+	var t text
+	p, n := numbers(data)
+	o.with(func(c *C.bi_opt) { C.bi_bars(u.ui, t.set(label), p, n, C.int32_t(lo), C.int32_t(hi), c) })
+}
+
+// Gauge is a number inside a dial.
+func (u *UI) Gauge(label string, v, lo, hi int32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) {
+		C.bi_gauge(u.ui, t.set(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c)
+	})
+}
+
+// Time is a clock or a countdown, from seconds.
+func (u *UI) Time(label string, seconds int32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_time(u.ui, t.set(label), C.int32_t(seconds), c) })
+}
+
+// Change is a number and how far it moved.
+func (u *UI) Change(label string, v, before int32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_change(u.ui, t.set(label), C.int32_t(v), C.int32_t(before), c) })
+}
+
+// Count is a number out of a total.
+func (u *UI) Count(label string, v, of int32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_count(u.ui, t.set(label), C.int32_t(v), C.int32_t(of), c) })
+}
+
+// Table is names with their values.
+func (u *UI) Table(names, values []string, o *Opt) {
+	n := C.int(min(len(names), len(values)))
+	withNames(names, func(left **C.char) {
+		withNames(values, func(right **C.char) {
+			o.with(func(c *C.bi_opt) { C.bi_table(u.ui, left, right, n, c) })
+		})
+	})
+}
+
+// Log is the last lines that fit, newest at the bottom.
+func (u *UI) Log(lines []string, o *Opt) {
+	withNames(lines, func(list **C.char) {
+		o.with(func(c *C.bi_opt) { C.bi_log(u.ui, list, C.int(len(lines)), c) })
+	})
+}
+
+// Notice is a message with an icon.
+func (u *UI) Notice(icon, s string, o *Opt) {
+	var i, t text
+	o.with(func(c *C.bi_opt) { C.bi_notice(u.ui, i.set(icon), t.set(s), c) })
+}
+
+// Keys is a piano from note low, where 0 is a C. Bit 0 of down is the first key.
+func (u *UI) Keys(label string, low, n int, down uint32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_keys(u.ui, t.set(label), C.int(low), C.int(n), C.uint32_t(down), c) })
 }
 
 // Lamp is an indicator.
@@ -580,6 +651,40 @@ func (u *UI) Select(label string, names []string, index *int32, o *Opt) (e Event
 		})
 	})
 	*index = int32(v)
+	return e
+}
+
+// List is a list of names that scrolls.
+func (u *UI) List(label string, names []string, index *int32, o *Opt) (e Event) {
+	var t text
+	v := C.int32_t(*index)
+	withNames(names, func(list **C.char) {
+		o.with(func(c *C.bi_opt) {
+			e = Event(C.bi_list(u.ui, t.set(label), list, C.int(len(names)), &v, c))
+		})
+	})
+	*index = int32(v)
+	return e
+}
+
+// Pads is up to 32 buttons in a grid. It returns the one that was hit, or -1.
+func (u *UI) Pads(label string, names []string, across int, o *Opt) (hit int) {
+	var t text
+	n := C.int(min(len(names), 32))
+	withNames(names, func(list **C.char) {
+		o.with(func(c *C.bi_opt) { hit = int(C.bi_pads(u.ui, t.set(label), list, n, C.int(across), c)) })
+	})
+	return hit
+}
+
+// Range is the two ends of a range.
+func (u *UI) Range(label string, from, to *int32, lo, hi int32, o *Opt) (e Event) {
+	var t text
+	a, b := C.int32_t(*from), C.int32_t(*to)
+	o.with(func(c *C.bi_opt) {
+		e = Event(C.bi_range(u.ui, t.set(label), &a, &b, C.int32_t(lo), C.int32_t(hi), c))
+	})
+	*from, *to = int32(a), int32(b)
 	return e
 }
 

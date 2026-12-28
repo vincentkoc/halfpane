@@ -5,6 +5,7 @@
 #endif
 
 #include "../src/bistable_icons.h"
+#include "../src/bistable_smooth.h"
 
 #ifdef BISTABLE_NATMOD
 void *memset(void *s, int c, size_t n) {
@@ -20,7 +21,7 @@ void *memcpy(void *d, const void *s, size_t n) {
 }
 #endif
 
-#define MAX_NAMES 16
+#define MAX_NAMES 32
 
 typedef struct {
   bi_ui ui;
@@ -102,6 +103,13 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(init_obj, 7, 7, init);
 static mp_obj_t font(mp_obj_t o, mp_obj_t data) {
   bi_ui *ui = &screen_of(o)->ui;
   if (data == mp_const_none) return mp_obj_new_bool(bi_font(ui, bi_icons, BI_ICONS_SIZE));
+  if (data == mp_const_true) {
+#ifdef BISTABLE_NATMOD
+    return mp_const_false;
+#else
+    return mp_obj_new_bool(bi_font(ui, bi_smooth, BI_SMOOTH_SIZE));
+#endif
+  }
   mp_buffer_info_t b;
   mp_get_buffer_raise(data, &b, MP_BUFFER_READ);
   return mp_obj_new_bool(bi_font(ui, b.buf, b.len));
@@ -169,7 +177,8 @@ static MP_DEFINE_CONST_FUN_OBJ_1(peek_obj, peek);
 
 enum {
   W_GROUP, W_LABEL, W_TITLE, W_VALUE, W_METER, W_SCALE, W_SPARK, W_LAMP, W_PRESS,
-  W_SWITCH, W_SELECT, W_FADER, W_KNOB, W_STEPPER, W_XY, W_SCOPE, W_TIMELINE, W_ICON, W_STATUS, W_STEPS
+  W_SWITCH, W_SELECT, W_FADER, W_KNOB, W_STEPPER, W_XY, W_SCOPE, W_TIMELINE, W_ICON, W_STATUS, W_STEPS,
+  W_GAUGE, W_BARS, W_TIME, W_CHANGE, W_COUNT, W_TABLE, W_LOG, W_NOTICE, W_KEYS, W_LIST, W_PADS, W_RANGE
 };
 
 static const int32_t *ints(mp_obj_t o, int *n) {
@@ -187,7 +196,7 @@ static int names_of(mp_obj_t o, const char **out) {
   mp_obj_t *v;
   size_t n;
   mp_obj_get_array(o, &n, &v);
-  if (n > MAX_NAMES) mp_raise_ValueError(MP_ERROR_TEXT("at most 16 names"));
+  if (n > MAX_NAMES) mp_raise_ValueError(MP_ERROR_TEXT("at most 32 names"));
   for (size_t i = 0; i < n; i++) out[i] = mp_obj_str_get_str(v[i]);
   return (int)n;
 }
@@ -217,8 +226,10 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
   bi_opt o;
   options(&o, a[3]);
   int32_t v[4] = {0, 0, 0, 0};
-  bool numbers = kind != W_SPARK && kind != W_SELECT && kind != W_SCOPE && kind != W_TIMELINE &&
-                 kind != W_ICON && kind != W_STATUS;
+  const uint32_t mixed = 1u << W_SPARK | 1u << W_SELECT | 1u << W_SCOPE | 1u << W_TIMELINE | 1u << W_ICON |
+                         1u << W_STATUS | 1u << W_BARS | 1u << W_TABLE | 1u << W_LOG | 1u << W_NOTICE |
+                         1u << W_LIST | 1u << W_PADS;
+  bool numbers = !(mixed >> (kind & 31) & 1u);
   for (size_t i = 4; numbers && i < n && i < 8; i++) v[i - 4] = mp_obj_get_int(a[i]);
   switch (kind) {
     case W_GROUP: bi_group(ui, label); break;
@@ -295,6 +306,45 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
       v[0] = (int32_t)bits;
       break;
     }
+    case W_GAUGE: bi_gauge(ui, label, v[0], v[1], v[2], &o); break;
+    case W_BARS: {
+      const int32_t *data = ints(a[4], &count);
+      bi_bars(ui, label, data, count, mp_obj_get_int(a[5]), mp_obj_get_int(a[6]), &o);
+      break;
+    }
+    case W_TIME: bi_time(ui, label, v[0], &o); break;
+    case W_CHANGE: bi_change(ui, label, v[0], v[1], &o); break;
+    case W_COUNT: bi_count(ui, label, v[0], v[1], &o); break;
+    case W_TABLE: {
+      const char *names[MAX_NAMES], *values[MAX_NAMES];
+      int value_n = names_of(a[5], values);
+      count = names_of(a[4], names);
+      bi_table(ui, names, values, count < value_n ? count : value_n, &o);
+      break;
+    }
+    case W_LOG: {
+      const char *lines[MAX_NAMES];
+      count = names_of(a[4], lines);
+      bi_log(ui, lines, count, &o);
+      break;
+    }
+    case W_NOTICE: bi_notice(ui, mp_obj_str_get_str(a[4]), label, &o); break;
+    case W_KEYS: bi_keys(ui, label, v[0], v[1], (uint32_t)v[2], &o); break;
+    case W_LIST: {
+      const char *names[MAX_NAMES];
+      count = names_of(a[5], names);
+      v[0] = mp_obj_get_int(a[4]);
+      event = bi_list(ui, label, names, count, &v[0], &o);
+      break;
+    }
+    case W_PADS: {
+      const char *names[MAX_NAMES];
+      count = names_of(a[4], names);
+      v[0] = bi_pads(ui, label, names, count, mp_obj_get_int(a[5]), &o);
+      event = v[0] < 0 ? BI_NONE : BI_COMMITTED;
+      break;
+    }
+    case W_RANGE: event = bi_range(ui, label, &v[0], &v[1], v[2], v[3], &o); break;
     default: mp_raise_ValueError(MP_ERROR_TEXT("unknown widget"));
   }
   mp_obj_t out[3] = {MP_OBJ_NEW_SMALL_INT(event), mp_obj_new_int(v[0]), mp_obj_new_int(v[1])};

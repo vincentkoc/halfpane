@@ -67,3 +67,21 @@ with ui.rows((-9, 1, 1)):
     assert ui.steps("KCK", 0x11, 16, 3) == 0x11
 assert ui.end() == bistable.DREW
 print("ok micropython icons")
+
+ui = bistable.UI(Hash(), 320, 240, format=bistable.RGB565, memory=4096, rows=4)
+ui.begin(0)
+with ui.auto(12, 70, 40):
+    ui.gauge("CPU", 40, 0, 100)
+    ui.bars("BANDS", (1, 5, 3, 9), 0, 10)
+    ui.time("LEFT", 75)
+    ui.change("TEMP", 21, 19)
+    ui.count("STEPS", 700, 1000)
+    ui.table((("IP", "10.0.0.2"), ("UP", "3 D")))
+    ui.log(("BOOT", "READY"))
+    ui.notice(icons.ALERT, "DOOR OPEN")
+    ui.keys("KEYS", 0, 12, 0x91)
+    assert ui.list("MODE", 1, ("A", "B", "C")) == 1
+    assert ui.pads("PADS", ("1", "2", "3", "4"), 2) == -1
+    assert ui.range("LOOP", 20, 80, 0, 100) == (20, 80)
+assert ui.end() == bistable.DREW
+print("ok micropython widgets")

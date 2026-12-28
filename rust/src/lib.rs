@@ -11,12 +11,19 @@ use core::mem::MaybeUninit;
 use core::ptr;
 
 pub mod icons;
+
+/// Smooth letters and icons for colour screens. Add it with [`Ui::font`].
+pub fn smooth() -> &'static [u8] {
+    // SAFETY: constant data in the C core.
+    unsafe { &sys::bi_smooth }
+}
+
 mod sys;
 
 #[cfg(feature = "embedded-graphics")]
 pub mod graphics;
 
-const MAX_NAMES: usize = 16;
+const MAX_NAMES: usize = 32;
 
 /// An area of the panel in pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -514,7 +521,8 @@ impl<'a, D: Device> Ui<'a, D> {
         }
     }
 
-    /// Adds a font made by `tools/font.py`, such as [`icons::font`]. Up to four fit.
+    /// Adds a font made by `tools/font.py`, such as [`icons::font`] or [`smooth`]. Four fit, plus
+    /// the smooth one.
     /// Returns false if the data is not a font or there is no room.
     pub fn font(&mut self, font: &'a [u8]) -> bool {
         // SAFETY: the core checks the length and the data is borrowed for 'a.
@@ -781,7 +789,7 @@ impl Frame<'_> {
         }
     }
 
-    /// Events on up to 16 lanes.
+    /// Events on up to 32 lanes.
     pub fn timeline(
         &mut self,
         lanes: &[&CStr],
@@ -807,6 +815,145 @@ impl Frame<'_> {
         }
     }
 
+    /// A number inside a dial.
+    pub fn gauge(&mut self, label: &CStr, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_gauge(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
+    }
+
+    /// Values side by side as columns.
+    pub fn bars(&mut self, label: &CStr, data: &[i32], lo: i32, hi: i32, opt: Opt<'_>) {
+        let n = data.len() as c_int;
+        // SAFETY: as for `label`.
+        unsafe {
+            sys::bi_bars(
+                self.raw,
+                label.as_ptr(),
+                data.as_ptr(),
+                n,
+                lo,
+                hi,
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// A clock or a countdown, from seconds.
+    pub fn time(&mut self, label: &CStr, seconds: i32, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_time(self.raw, label.as_ptr(), seconds, &opt.to_c()) }
+    }
+
+    /// A number and how far it moved.
+    pub fn change(&mut self, label: &CStr, value: i32, before: i32, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_change(self.raw, label.as_ptr(), value, before, &opt.to_c()) }
+    }
+
+    /// A number out of a total.
+    pub fn count(&mut self, label: &CStr, value: i32, of: i32, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_count(self.raw, label.as_ptr(), value, of, &opt.to_c()) }
+    }
+
+    /// Up to 32 names with their values.
+    pub fn table(&mut self, names: &[&CStr], values: &[&CStr], opt: Opt<'_>) {
+        let ((left, n), (right, m)) = (pointers(names), pointers(values));
+        // SAFETY: as for `label`, and both lists hold at least the smaller count.
+        unsafe {
+            sys::bi_table(
+                self.raw,
+                left.as_ptr(),
+                right.as_ptr(),
+                n.min(m),
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// The last lines of a log that fit, newest at the bottom.
+    pub fn log(&mut self, lines: &[&CStr], opt: Opt<'_>) {
+        let (list, n) = pointers(&lines[lines.len().saturating_sub(MAX_NAMES)..]);
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_log(self.raw, list.as_ptr(), n, &opt.to_c()) }
+    }
+
+    /// A message with an icon.
+    pub fn notice(&mut self, icon: &CStr, text: &CStr, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_notice(self.raw, icon.as_ptr(), text.as_ptr(), &opt.to_c()) }
+    }
+
+    /// Piano keys from note `low`, where 0 is a C. Bit 0 of `down` is the first key.
+    pub fn keys(&mut self, label: &CStr, low: u8, n: u8, down: u32, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe {
+            sys::bi_keys(
+                self.raw,
+                label.as_ptr(),
+                low.into(),
+                n.into(),
+                down,
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// A list of up to 32 names that scrolls.
+    pub fn list(&mut self, label: &CStr, names: &[&CStr], index: &mut i32, opt: Opt<'_>) -> Event {
+        let (list, n) = pointers(names);
+        // SAFETY: as for `label`.
+        Event::from_c(unsafe {
+            sys::bi_list(
+                self.raw,
+                label.as_ptr(),
+                list.as_ptr(),
+                n,
+                index,
+                &opt.to_c(),
+            )
+        })
+    }
+
+    /// Up to 32 buttons in a grid. Returns the one that was hit.
+    pub fn pads(
+        &mut self,
+        label: &CStr,
+        names: &[&CStr],
+        across: u8,
+        opt: Opt<'_>,
+    ) -> Option<usize> {
+        let (list, n) = pointers(names);
+        // SAFETY: as for `label`.
+        let hit = unsafe {
+            sys::bi_pads(
+                self.raw,
+                label.as_ptr(),
+                list.as_ptr(),
+                n,
+                across.into(),
+                &opt.to_c(),
+            )
+        };
+        usize::try_from(hit).ok()
+    }
+
+    /// The two ends of a range.
+    pub fn range(
+        &mut self,
+        label: &CStr,
+        from: &mut i32,
+        to: &mut i32,
+        lo: i32,
+        hi: i32,
+        opt: Opt<'_>,
+    ) -> Event {
+        // SAFETY: as for `label`.
+        Event::from_c(unsafe {
+            sys::bi_range(self.raw, label.as_ptr(), from, to, lo, hi, &opt.to_c())
+        })
+    }
+
     /// A button.
     pub fn press(&mut self, label: &CStr, opt: Opt<'_>) -> bool {
         // SAFETY: as for `label`.
@@ -819,7 +966,7 @@ impl Frame<'_> {
         Event::from_c(unsafe { sys::bi_switch(self.raw, label.as_ptr(), on, &opt.to_c()) })
     }
 
-    /// One of up to 16 names.
+    /// One of up to 32 names.
     pub fn select(
         &mut self,
         label: &CStr,

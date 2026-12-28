@@ -42,5 +42,37 @@ func main() {
 		panic(err)
 	}
 	ui.Close()
+	others()
 	fmt.Printf("%08x\n", uint32(h))
+}
+
+func others() {
+	var h hash
+	ui, err := bistable.NewUI(bistable.Panel{Width: 320, Height: 240, Format: bistable.RGB565}, &h, 4096, 640*8)
+	if err != nil {
+		panic(err)
+	}
+	if !ui.Icons() || !ui.Smooth() {
+		panic("fonts did not load")
+	}
+	index, from, to := int32(1), int32(20), int32(80)
+	ui.Begin(0)
+	ui.Auto(12, 70, 40)
+	ui.Gauge("CPU", 40, 0, 100, nil)
+	ui.Bars("BANDS", []int32{1, 5, 3, 9}, 0, 10, nil)
+	ui.Time("LEFT", 75, nil)
+	ui.Change("TEMP", 21, 19, nil)
+	ui.Count("STEPS", 700, 1000, nil)
+	ui.Table([]string{"IP", "UP"}, []string{"10.0.0.2", "3 D"}, nil)
+	ui.Log([]string{"BOOT", "READY"}, nil)
+	ui.Notice(bistable.IconAlert, "DOOR OPEN", nil)
+	ui.Keys("KEYS", 0, 12, 0x91, nil)
+	ui.List("MODE", []string{"A", "B", "C"}, &index, nil)
+	hit := ui.Pads("PADS", []string{"1", "2", "3", "4"}, 2, nil)
+	ui.Range("LOOP", &from, &to, 0, 100, nil)
+	ui.Done()
+	if out, err := ui.End(); err != nil || out != bistable.Drew || hit != -1 || index != 1 || from != 20 || to != 80 {
+		panic("the other widgets did not draw")
+	}
+	ui.Close()
 }

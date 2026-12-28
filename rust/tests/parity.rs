@@ -93,3 +93,37 @@ fn edits_a_value_with_keys() {
         ]
     );
 }
+
+#[test]
+fn draws_every_other_widget() {
+    let (mut memory, mut strip, mut hash) = (Memory::<1024>::new(), [0; 640 * 16], Hash(0));
+    let mut ui = Ui::new(
+        Panel::live(320, 240, Format::Rgb565),
+        &mut memory,
+        &mut strip,
+        &mut hash,
+    )
+    .unwrap();
+    assert!(ui.font(bistable::icons::font()));
+    assert!(ui.font(bistable::smooth()));
+    let (mut index, mut from, mut to) = (1, 20, 80);
+    let o = Opt::default();
+    let outcome = ui.frame(0, |f| {
+        f.auto(12, 70, 40, |f| {
+            f.gauge(c"CPU", 40, 0, 100, o);
+            f.bars(c"BANDS", &[1, 5, 3, 9], 0, 10, o);
+            f.time(c"LEFT", 75, o);
+            f.change(c"TEMP", 21, 19, o);
+            f.count(c"STEPS", 700, 1000, o);
+            f.table(&[c"IP", c"UP"], &[c"10.0.0.2", c"3 D"], o);
+            f.log(&[c"BOOT", c"READY"], o);
+            f.notice(bistable::icons::ALERT, c"DOOR OPEN", o);
+            f.keys(c"KEYS", 0, 12, 0b1001_0001, o);
+            f.list(c"MODE", &[c"A", c"B", c"C"], &mut index, o);
+            assert_eq!(f.pads(c"PADS", &[c"1", c"2", c"3", c"4"], 2, o), None);
+            f.range(c"LOOP", &mut from, &mut to, 0, 100, o);
+        });
+    });
+    assert_eq!(outcome, Ok(Outcome::Drew));
+    assert_eq!((index, from, to), (1, 20, 80));
+}

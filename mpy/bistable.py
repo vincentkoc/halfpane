@@ -44,12 +44,14 @@ class UI:
     """One screen.
 
     ``device`` needs ``flush(x, y, w, h, pixels, plane)``. E-paper also needs
-    ``refresh(x, y, w, h, full)`` and may have ``busy()``.
+    ``refresh(x, y, w, h, full)`` and may have ``busy()``. Color screens get smooth letters
+    when Bistable is built into the firmware.
     """
 
     def __init__(self, device, width, height, format=MONO, paper_is_one=False, bistable=False,
                  old_plane=False, zoom=1, partial_limit=20, settle_ms=400, full_every_ms=3600000,
-                 live_every_ms=30000, memory=2048, rows=16, full_only=False, colors=DARK, icons=True):
+                 live_every_ms=30000, memory=2048, rows=16, full_only=False, colors=DARK, icons=True,
+                 smooth=None):
         per_row = {MONO: (width + 7) // 8, BLACK_RED: (width + 7) // 8, GRAY2: (width + 3) // 4,
                    INDEX2: (width + 3) // 4, INDEX4: (width + 1) // 2,
                    RGB565: width * 2}.get(format, width)
@@ -71,6 +73,8 @@ class UI:
         self._fonts = []
         if icons:
             _b.font(self._s, None)
+        if smooth or (smooth is None and format == RGB565):
+            _b.font(self._s, True)
 
     def font(self, data):
         """Add a font made by tools/font.py. Up to four fit, counting the icons."""
@@ -178,6 +182,47 @@ class UI:
 
     def lamp(self, label, on, **opt):
         self._w(7, label, opt, int(on))
+
+    def gauge(self, label, value, lo, hi, **opt):
+        self._w(20, label, opt, value, lo, hi)
+
+    def bars(self, label, data, lo, hi, **opt):
+        self._w(21, label, opt, _ints(data), lo, hi)
+
+    def time(self, label, seconds, **opt):
+        """A clock or a countdown, from seconds."""
+        self._w(22, label, opt, seconds)
+
+    def change(self, label, value, before, **opt):
+        self._w(23, label, opt, value, before)
+
+    def count(self, label, value, of, **opt):
+        self._w(24, label, opt, value, of)
+
+    def table(self, rows, **opt):
+        """``rows`` is a list of (name, value) strings, at most 32."""
+        self._w(25, None, opt, [r[0] for r in rows], [r[1] for r in rows])
+
+    def log(self, lines, **opt):
+        """The last lines that fit, newest at the bottom."""
+        self._w(26, None, opt, lines[-32:])
+
+    def notice(self, icon, text, **opt):
+        self._w(27, text, opt, icon)
+
+    def keys(self, label, low, n, down, **opt):
+        """Piano keys from note ``low``, where 0 is a C. Bit 0 of ``down`` is the first key."""
+        self._w(28, label, opt, low, n, down)
+
+    def list(self, label, index, names, **opt):
+        return self._w(29, label, opt, index, names)[1]
+
+    def pads(self, label, names, across, **opt):
+        """Buttons in a grid. Returns the one that was hit, or -1."""
+        return self._w(30, label, opt, names, across)[1]
+
+    def range(self, label, start, end, lo, hi, **opt):
+        return self._w(31, label, opt, start, end, lo, hi)[1:]
 
     def press(self, label, **opt):
         return self._w(8, label, opt)[0] == COMMITTED

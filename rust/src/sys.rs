@@ -48,9 +48,11 @@ pub const UI_WORDS: usize = 72;
 pub struct Ui(pub [u64; UI_WORDS]);
 
 pub const ICONS_SIZE: usize = 1782;
+pub const SMOOTH_SIZE: usize = 18962;
 
 extern "C" {
     pub static bi_icons: [u8; ICONS_SIZE];
+    pub static bi_smooth: [u8; SMOOTH_SIZE];
     pub static bi_theme_light: [u16; 8];
     pub static bi_theme_amber: [u16; 8];
     pub static bi_colors_bwry: [u16; 8];
@@ -123,6 +125,54 @@ extern "C" {
         now: i32,
         o: *const Opt,
     );
+    pub fn bi_gauge(ui: *mut Ui, s: *const c_char, v: i32, lo: i32, hi: i32, o: *const Opt);
+    pub fn bi_bars(
+        ui: *mut Ui,
+        s: *const c_char,
+        data: *const i32,
+        n: c_int,
+        lo: i32,
+        hi: i32,
+        o: *const Opt,
+    );
+    pub fn bi_time(ui: *mut Ui, s: *const c_char, seconds: i32, o: *const Opt);
+    pub fn bi_change(ui: *mut Ui, s: *const c_char, v: i32, before: i32, o: *const Opt);
+    pub fn bi_count(ui: *mut Ui, s: *const c_char, v: i32, of: i32, o: *const Opt);
+    pub fn bi_table(
+        ui: *mut Ui,
+        names: *const *const c_char,
+        values: *const *const c_char,
+        n: c_int,
+        o: *const Opt,
+    );
+    pub fn bi_log(ui: *mut Ui, lines: *const *const c_char, n: c_int, o: *const Opt);
+    pub fn bi_notice(ui: *mut Ui, icon: *const c_char, s: *const c_char, o: *const Opt);
+    pub fn bi_keys(ui: *mut Ui, s: *const c_char, low: c_int, n: c_int, down: u32, o: *const Opt);
+    pub fn bi_list(
+        ui: *mut Ui,
+        s: *const c_char,
+        names: *const *const c_char,
+        n: c_int,
+        index: *mut i32,
+        o: *const Opt,
+    ) -> c_int;
+    pub fn bi_pads(
+        ui: *mut Ui,
+        s: *const c_char,
+        names: *const *const c_char,
+        n: c_int,
+        across: c_int,
+        o: *const Opt,
+    ) -> c_int;
+    pub fn bi_range(
+        ui: *mut Ui,
+        s: *const c_char,
+        from: *mut i32,
+        to: *mut i32,
+        lo: i32,
+        hi: i32,
+        o: *const Opt,
+    ) -> c_int;
     pub fn bi_press(ui: *mut Ui, s: *const c_char, o: *const Opt) -> c_int;
     pub fn bi_switch(ui: *mut Ui, s: *const c_char, on: *mut bool, o: *const Opt) -> c_int;
     pub fn bi_select(
