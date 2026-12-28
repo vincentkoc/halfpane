@@ -924,6 +924,13 @@ static uint32_t between(const uint32_t at[4], uint32_t across, uint32_t down) {
   return (over * (256 - down) + under * down) >> 8 & 0xFF00FFu;
 }
 
+static void keep_pixel(patch *held, int i, const bi_picture *p, int x, int y) {
+  int c[3];
+  fetch(p, x, y, c);
+  held->outer[i] = (uint32_t)c[0] << 16 | (uint32_t)c[2];
+  held->green[i] = (uint32_t)c[1];
+}
+
 static void sample(const bi_picture *p, patch *held, int32_t u, int32_t v, int32_t step, int c[3]) {
   if (step == 256 || dotted(p)) {
     fetch(p, (int)((u + step / 2) >> 8), (int)((v + step / 2) >> 8), c);
@@ -934,15 +941,14 @@ static void sample(const bi_picture *p, patch *held, int32_t u, int32_t v, int32
     int x = (int)(right >> 8) - 1, y = (int)(low >> 8) - 1;
     if (x != held->x || y != held->y) {
       bool next = x == held->x + 1 && y == held->y;
-      for (int i = 0; i < 4; i++) {
-        if (next && !(i & 1)) {
+      for (int i = 0; i < 4; i += 2) {
+        if (next) {
           held->outer[i] = held->outer[i + 1];
           held->green[i] = held->green[i + 1];
-          continue;
+        } else {
+          keep_pixel(held, i, p, x, y + i / 2);
         }
-        fetch(p, x + (i & 1), y + (i >> 1), c);
-        held->outer[i] = (uint32_t)c[0] << 16 | (uint32_t)c[2];
-        held->green[i] = (uint32_t)c[1];
+        keep_pixel(held, i + 1, p, x + 1, y + i / 2);
       }
       held->x = x;
       held->y = y;
