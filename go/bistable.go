@@ -1,0 +1,538 @@
+// Package bistable is an adaptive UI kit for e-ink, small screens and DIY hardware.
+// It works with Go and TinyGo.
+package bistable
+
+/*
+#cgo CFLAGS: -std=gnu99
+#include <stdlib.h>
+#include "glue.h"
+*/
+import "C"
+
+import (
+	"errors"
+	"unsafe"
+)
+
+// Format is how pixels are packed for the panel.
+type Format uint8
+
+const (
+	Mono      Format = iota // 1 bit, rows, leftmost pixel in the high bit
+	MonoPages               // 1 bit, eight-pixel pages, as on SSD1306
+	Gray2                   // 2 bits, four grays
+	BlackRed                // black and red planes
+	RGB565                  // 16-bit colour, high byte first
+	InkBytes                // one ink number per byte
+)
+
+// Plane is which image a flush belongs to.
+type Plane int
+
+const (
+	New Plane = iota // the image to show next
+	Old              // the image already shown
+	Red              // the red plane
+)
+
+// Ink is a colour role.
+type Ink uint8
+
+const (
+	DefaultInk Ink = 0
+	MainInk    Ink = 1
+	Muted      Ink = 2
+	AccentA    Ink = 4
+	AccentB    Ink = 5
+	AccentC    Ink = 6
+	AccentD    Ink = 7
+)
+
+// Motion is when a change is worth a refresh on e-paper.
+type Motion uint8
+
+const (
+	DefaultMotion Motion = iota
+	Static               // at once
+	Settle               // once it stops changing
+	Live                 // at the panel's live interval
+)
+
+// Event is what a control did this frame.
+type Event int
+
+const (
+	None      Event = iota
+	Changed         // the value moved
+	Committed       // the user finished; save it now
+)
+
+// Outcome is what End did.
+type Outcome int
+
+const (
+	Idle Outcome = iota
+	Drew
+	Waiting
+	Refreshing
+)
+
+// Key is a navigation key.
+type Key int
+
+const (
+	Next Key = iota
+	Previous
+	OK
+	Back
+)
+
+// Mark is a shape on a scope or timeline.
+type Mark uint8
+
+const (
+	Square Mark = iota
+	Diamond
+	Plus
+	Cross
+	Tick
+)
+
+var (
+	ErrMemory = errors.New("bistable: not enough memory for this screen")
+	ErrLayout = errors.New("bistable: widgets do not match cells")
+	ErrInit   = errors.New("bistable: memory or strip too small for this panel")
+)
+
+// Rect is an area in pixels.
+type Rect struct{ X, Y, W, H int }
+
+// Device is your display. Pixels are only valid during the call.
+type Device interface {
+	Flush(area Rect, pixels []byte, plane Plane)
+	Refresh(area Rect, full bool)
+	Busy() bool
+}
+
+// Panel holds panel settings.
+type Panel struct {
+	Width, Height int
+	Format        Format
+	PaperIsOne    bool
+	Bistable      bool
+	OldPlane      bool
+	Zoom          int
+	PartialLimit  int
+	SettleMs      int
+	FullEveryMs   int
+	LiveEveryMs   int
+}
+
+// EPaper returns settings for a black and white e-paper panel.
+// The timings are starting points for your panel.
+func EPaper(w, h int) Panel {
+	return Panel{Width: w, Height: h, PaperIsOne: true, Bistable: true, OldPlane: true,
+		PartialLimit: 20, SettleMs: 400, FullEveryMs: 3600000, LiveEveryMs: 30000}
+}
+
+// Opt holds optional extras for a widget. A nil *Opt is fine.
+type Opt struct {
+	Unit     string
+	Decimals int
+	Ink      Ink
+	Motion   Motion
+	MaxParts int
+	Step     int32
+	HasPeak  bool
+	Peak     int32
+	History  []int32
+}
+
+// Blip is a mark on a scope. Positions run from -100 to 100.
+type Blip struct {
+	X, Y int8
+	Mark Mark
+	Ink  Ink
+}
+
+// Moment is a mark on a timeline.
+type Moment struct {
+	At   int32
+	Lane uint8
+	Mark Mark
+	Ink  Ink
+}
+
+// UI is one screen.
+type UI struct {
+	g  *C.glue
+	ui *C.bi_ui
+	id uintptr
+}
+
+var devices []Device
+
+// NewUI binds a device. memory suits about ten widgets at 2048; strip must hold at least one row.
+func NewUI(p Panel, d Device, memory, strip int) (*UI, error) {
+	flags := 0
+	if p.PaperIsOne {
+		flags |= C.BI_PAPER_IS_1
+	}
+	if p.Bistable {
+		flags |= C.BI_BISTABLE
+	}
+	if p.OldPlane {
+		flags |= C.BI_OLD_PLANE
+	}
+	var c C.bi_panel
+	c.w, c.h = C.int16_t(p.Width), C.int16_t(p.Height)
+	c.format, c.flags = C.uint8_t(p.Format), C.uint8_t(flags)
+	c.zoom, c.align = C.uint8_t(p.Zoom), 1
+	if p.Bistable {
+		c.align = 8
+	}
+	c.partial_limit, c.settle_ms = C.uint16_t(p.PartialLimit), C.uint16_t(p.SettleMs)
+	c.full_every_ms, c.live_every_ms = C.uint32_t(p.FullEveryMs), C.uint32_t(p.LiveEveryMs)
+	id := uintptr(len(devices))
+	for i, used := range devices {
+		if used == nil {
+			id = uintptr(i)
+			break
+		}
+	}
+	if id == uintptr(len(devices)) {
+		devices = append(devices, d)
+	} else {
+		devices[id] = d
+	}
+	g := C.glue_new(c, C.uintptr_t(id), C.size_t(memory&^3), C.size_t(strip))
+	if g == nil {
+		devices[id] = nil
+		return nil, ErrInit
+	}
+	return &UI{g: g, ui: &g.ui, id: id}, nil
+}
+
+// Close frees the screen.
+func (u *UI) Close() {
+	if u.g == nil {
+		return
+	}
+	C.glue_free(u.g)
+	devices[u.id] = nil
+	u.g, u.ui = nil, nil
+}
+
+//export bistableFlush
+func bistableFlush(id C.uintptr_t, x, y, w, h C.int, px unsafe.Pointer, n, plane C.int) {
+	devices[id].Flush(Rect{int(x), int(y), int(w), int(h)}, unsafe.Slice((*byte)(px), int(n)), Plane(plane))
+}
+
+//export bistableRefresh
+func bistableRefresh(id C.uintptr_t, x, y, w, h, mode C.int) {
+	devices[id].Refresh(Rect{int(x), int(y), int(w), int(h)}, mode == C.BI_REFRESH_FULL)
+}
+
+//export bistableBusy
+func bistableBusy(id C.uintptr_t) C.int {
+	if devices[id].Busy() {
+		return 1
+	}
+	return 0
+}
+
+type text struct {
+	short [24]C.char
+	long  []C.char
+}
+
+func (t *text) set(s string) *C.char {
+	b := t.short[:]
+	if len(s) >= len(b) {
+		t.long = make([]C.char, len(s)+1)
+		b = t.long
+	}
+	for i := 0; i < len(s); i++ {
+		b[i] = C.char(s[i])
+	}
+	b[len(s)] = 0
+	return &b[0]
+}
+
+func (o *Opt) with(f func(*C.bi_opt)) {
+	if o == nil {
+		f(nil)
+		return
+	}
+	n := len(o.Unit) + 1
+	size := C.size_t(unsafe.Sizeof(C.bi_opt{}))
+	block := C.malloc(size + C.size_t(len(o.History)*4+n))
+	c := (*C.bi_opt)(block)
+	*c = C.bi_opt{}
+	history := unsafe.Slice((*int32)(unsafe.Add(block, uintptr(size))), len(o.History))
+	copy(history, o.History)
+	unit := unsafe.Slice((*byte)(unsafe.Add(block, uintptr(size)+uintptr(len(o.History)*4))), n)
+	copy(unit, o.Unit)
+	unit[n-1] = 0
+	if n > 1 {
+		c.unit = (*C.char)(unsafe.Pointer(&unit[0]))
+	}
+	if len(o.History) > 0 {
+		c.history = (*C.int32_t)(unsafe.Pointer(&history[0]))
+		c.history_len = C.uint16_t(min(len(o.History), 65535))
+	}
+	c.decimals, c.ink, c.motion = C.uint8_t(o.Decimals), C.uint8_t(o.Ink), C.uint8_t(o.Motion)
+	c.max_parts, c.step = C.uint8_t(o.MaxParts), C.int32_t(o.Step)
+	c.has_peak, c.peak = C.bool(o.HasPeak), C.int32_t(o.Peak)
+	f(c)
+	C.free(block)
+}
+
+func withNames(names []string, f func(**C.char)) {
+	total := 0
+	for _, s := range names {
+		total += len(s) + 1
+	}
+	word := int(unsafe.Sizeof(uintptr(0)))
+	block := C.malloc(C.size_t(len(names)*word + total + 1))
+	list := unsafe.Slice((**C.char)(block), len(names))
+	bytes := unsafe.Slice((*byte)(unsafe.Add(block, len(names)*word)), total+1)
+	at := 0
+	for i, s := range names {
+		copy(bytes[at:], s)
+		bytes[at+len(s)] = 0
+		list[i] = (*C.char)(unsafe.Pointer(&bytes[at]))
+		at += len(s) + 1
+	}
+	f((**C.char)(block))
+	C.free(block)
+}
+
+// Begin starts a frame. now is in milliseconds and may wrap.
+func (u *UI) Begin(now uint32) { C.bi_begin(u.ui, C.uint32_t(now)) }
+
+// End finishes a frame and sends what changed.
+func (u *UI) End() (Outcome, error) {
+	switch r := C.bi_end(u.ui); r {
+	case C.BI_ERR_MEMORY:
+		return Idle, ErrMemory
+	case C.BI_ERR_LAYOUT:
+		return Idle, ErrLayout
+	default:
+		return Outcome(r), nil
+	}
+}
+
+// WakeMs is the time until the next frame is needed. ok is false if only input can change the screen.
+func (u *UI) WakeMs() (ms uint32, ok bool) {
+	ms = uint32(C.bi_wake_ms(u.ui))
+	return ms, ms != 0xFFFFFFFF
+}
+
+// Invalidate redraws everything on the next frame.
+func (u *UI) Invalidate() { C.bi_invalidate(u.ui) }
+
+// Key sends a key.
+func (u *UI) Key(k Key) { C.bi_key(u.ui, C.int(k)) }
+
+// Turn sends encoder steps.
+func (u *UI) Turn(steps int) { C.bi_turn(u.ui, C.int(steps)) }
+
+// Button reports the only button: a short press moves, a long press is OK.
+func (u *UI) Button(down bool, now uint32) { C.bi_button(u.ui, C.bool(down), C.uint32_t(now)) }
+
+// Touch reports a touch.
+func (u *UI) Touch(x, y int, down bool) { C.bi_touch(u.ui, C.int(x), C.int(y), C.bool(down)) }
+
+func weights(w []int16) *C.int16_t {
+	if len(w) == 0 {
+		return nil
+	}
+	return (*C.int16_t)(unsafe.Pointer(&w[0]))
+}
+
+// Rows splits the cell. Weights are optional: positive shares space, negative is pixels.
+func (u *UI) Rows(n int, w ...int16) {
+	if len(w) != 0 {
+		n = len(w)
+	}
+	C.bi_rows(u.ui, C.int(n), weights(w))
+}
+
+// Cols splits the cell. Weights are optional: positive shares space, negative is pixels.
+func (u *UI) Cols(n int, w ...int16) {
+	if len(w) != 0 {
+		n = len(w)
+	}
+	C.bi_cols(u.ui, C.int(n), weights(w))
+}
+
+// Auto picks a grid for n cells of at least this size, and pages if they do not fit.
+func (u *UI) Auto(n, minW, minH int) { C.bi_auto(u.ui, C.int(n), C.int(minW), C.int(minH)) }
+
+// Group frames one cell with a title when there is room.
+func (u *UI) Group(title string) {
+	var t text
+	C.bi_group(u.ui, t.set(title))
+}
+
+// Done closes a container.
+func (u *UI) Done() { C.bi_done(u.ui) }
+
+// Skip leaves a cell empty.
+func (u *UI) Skip() { C.bi_skip(u.ui) }
+
+// Peek is the next cell's area.
+func (u *UI) Peek() Rect {
+	r := C.bi_peek(u.ui)
+	return Rect{int(r.x), int(r.y), int(r.w), int(r.h)}
+}
+
+// Label is wrapped text.
+func (u *UI) Label(s string, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_label(u.ui, t.set(s), c) })
+}
+
+// Title is one line, as large as fits.
+func (u *UI) Title(s string, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_title(u.ui, t.set(s), c) })
+}
+
+// Value is a number.
+func (u *UI) Value(label string, v int32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_value(u.ui, t.set(label), C.int32_t(v), c) })
+}
+
+// Meter is a number with a bar.
+func (u *UI) Meter(label string, v, lo, hi int32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) {
+		C.bi_meter(u.ui, t.set(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c)
+	})
+}
+
+// Scale is a number on a ruler.
+func (u *UI) Scale(label string, v, lo, hi int32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) {
+		C.bi_scale(u.ui, t.set(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c)
+	})
+}
+
+// Spark draws past values as a graph.
+func (u *UI) Spark(label string, data []int32, o *Opt) {
+	var t text
+	var p *C.int32_t
+	if len(data) > 0 {
+		p = (*C.int32_t)(unsafe.Pointer(&data[0]))
+	}
+	o.with(func(c *C.bi_opt) { C.bi_spark(u.ui, t.set(label), p, C.int(len(data)), c) })
+}
+
+// Lamp is an indicator.
+func (u *UI) Lamp(label string, on bool, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_lamp(u.ui, t.set(label), C.bool(on), c) })
+}
+
+// Scope is a round plot. sweep is 0 to 255 around the circle, or -1 for none.
+func (u *UI) Scope(label string, blips []Blip, sweep int, o *Opt) {
+	var t text
+	list := make([]C.bi_blip, len(blips)+1)
+	for i, b := range blips {
+		list[i].x, list[i].y = C.int8_t(b.X), C.int8_t(b.Y)
+		list[i].mark, list[i].ink = C.uint8_t(b.Mark), C.uint8_t(b.Ink)
+	}
+	o.with(func(c *C.bi_opt) { C.bi_scope(u.ui, t.set(label), &list[0], C.int(len(blips)), C.int(sweep), c) })
+}
+
+// Timeline draws moments on lanes.
+func (u *UI) Timeline(lanes []string, moments []Moment, from, to, now int32, o *Opt) {
+	list := make([]C.bi_event, len(moments)+1)
+	for i, m := range moments {
+		list[i].at, list[i].lane = C.int32_t(m.At), C.uint8_t(m.Lane)
+		list[i].mark, list[i].ink = C.uint8_t(m.Mark), C.uint8_t(m.Ink)
+	}
+	withNames(lanes, func(names **C.char) {
+		o.with(func(c *C.bi_opt) {
+			C.bi_timeline(u.ui, names, C.int(len(lanes)), &list[0], C.int(len(moments)),
+				C.int32_t(from), C.int32_t(to), C.int32_t(now), c)
+		})
+	})
+}
+
+// Press is a button.
+func (u *UI) Press(label string, o *Opt) (pressed bool) {
+	var t text
+	o.with(func(c *C.bi_opt) { pressed = C.bi_press(u.ui, t.set(label), c) == C.BI_COMMITTED })
+	return pressed
+}
+
+// Switch is an on/off switch.
+func (u *UI) Switch(label string, on *bool, o *Opt) (e Event) {
+	var t text
+	v := C.bool(*on)
+	o.with(func(c *C.bi_opt) { e = Event(C.bi_switch(u.ui, t.set(label), &v, c)) })
+	*on = bool(v)
+	return e
+}
+
+// Select picks one of the names.
+func (u *UI) Select(label string, names []string, index *int32, o *Opt) (e Event) {
+	var t text
+	v := C.int32_t(*index)
+	withNames(names, func(list **C.char) {
+		o.with(func(c *C.bi_opt) {
+			e = Event(C.bi_select(u.ui, t.set(label), list, C.int(len(names)), &v, c))
+		})
+	})
+	*index = int32(v)
+	return e
+}
+
+// Fader is a slider.
+func (u *UI) Fader(label string, value *int32, lo, hi int32, o *Opt) (e Event) {
+	var t text
+	v := C.int32_t(*value)
+	o.with(func(c *C.bi_opt) {
+		e = Event(C.bi_fader(u.ui, t.set(label), &v, C.int32_t(lo), C.int32_t(hi), c))
+	})
+	*value = int32(v)
+	return e
+}
+
+// Knob is a dial.
+func (u *UI) Knob(label string, value *int32, lo, hi int32, o *Opt) (e Event) {
+	var t text
+	v := C.int32_t(*value)
+	o.with(func(c *C.bi_opt) {
+		e = Event(C.bi_knob(u.ui, t.set(label), &v, C.int32_t(lo), C.int32_t(hi), c))
+	})
+	*value = int32(v)
+	return e
+}
+
+// Stepper is a number with minus and plus.
+func (u *UI) Stepper(label string, value *int32, lo, hi int32, o *Opt) (e Event) {
+	var t text
+	v := C.int32_t(*value)
+	o.with(func(c *C.bi_opt) {
+		e = Event(C.bi_stepper(u.ui, t.set(label), &v, C.int32_t(lo), C.int32_t(hi), c))
+	})
+	*value = int32(v)
+	return e
+}
+
+// XY is two values on a pad.
+func (u *UI) XY(label string, x, y *int32, lo, hi int32, o *Opt) (e Event) {
+	var t text
+	cx, cy := C.int32_t(*x), C.int32_t(*y)
+	o.with(func(c *C.bi_opt) {
+		e = Event(C.bi_xy(u.ui, t.set(label), &cx, &cy, C.int32_t(lo), C.int32_t(hi), c))
+	})
+	*x, *y = int32(cx), int32(cy)
+	return e
+}

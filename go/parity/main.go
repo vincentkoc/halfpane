@@ -1,0 +1,46 @@
+// Command parity prints the checksum of the parity screen. It runs under Go and TinyGo.
+package main
+
+import (
+	"fmt"
+
+	bistable "github.com/vincentkoc/bistable/go"
+)
+
+type hash uint32
+
+func (h *hash) Flush(_ bistable.Rect, pixels []byte, _ bistable.Plane) {
+	for _, b := range pixels {
+		*h = (*h ^ hash(b)) * 16777619
+	}
+}
+func (h *hash) Refresh(bistable.Rect, bool) {}
+func (h *hash) Busy() bool                  { return false }
+
+func main() {
+	h := hash(2166136261)
+	ui, err := bistable.NewUI(bistable.Panel{Width: 296, Height: 128}, &h, 2048, 37*16)
+	if err != nil {
+		panic(err)
+	}
+	pan, mode, level, fan := int32(25), int32(1), int32(40), true
+	ui.Begin(0)
+	ui.Rows(2)
+	ui.Cols(3)
+	ui.Meter("GAIN", 70, 0, 100, nil)
+	ui.Knob("PAN", &pan, 0, 100, nil)
+	ui.Value("TEMP", 215, &bistable.Opt{Decimals: 1, Unit: "°C"})
+	ui.Done()
+	ui.Auto(4, 60, 20)
+	ui.Switch("FAN", &fan, nil)
+	ui.Select("MODE", []string{"A", "B", "C"}, &mode, nil)
+	ui.Fader("MIX", &level, 0, 100, nil)
+	ui.Lamp("LINK", true, nil)
+	ui.Done()
+	ui.Done()
+	if _, err := ui.End(); err != nil {
+		panic(err)
+	}
+	ui.Close()
+	fmt.Printf("%08x\n", uint32(h))
+}
