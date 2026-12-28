@@ -487,7 +487,7 @@ static int zoom_of(const bi_panel *p) { return p->zoom ? p->zoom : 1; }
 static bi_rect physical(const bi_ui *ui, bi_rect r) {
   if (empty(r)) return r;
   const bi_panel *p = ui->panel;
-  int z = zoom_of(p), ax = imax(p->align, 1), ay = p->format == BI_FMT_1V ? 8 : 1;
+  int z = zoom_of(p), ax = imax(p->align, 1), ay = imax(ax, p->format == BI_FMT_1V ? 8 : 1);
   int least = p->format == BI_FMT_1H || p->format == BI_FMT_BWR ? 8 : p->format == BI_FMT_2H ? 4 : 1;
   ax = imax(ax, least);
   int x0 = r.x * z / ax * ax, y0 = r.y * z / ay * ay;
@@ -501,6 +501,7 @@ static void paint(bi_ui *ui, bi_rect area, int plane) {
   int unit = p->format == BI_FMT_1V ? 8 : 1;
   int stride = row_bytes(p->format, area.w);
   int lines = imin((int)(ui->strip_len / (uint32_t)stride), 4096) * unit;
+  if (p->align > 1 && lines > p->align) lines -= lines % p->align;
   const bi_cmd *cmds = (const bi_cmd *)(const void *)ui->arena;
   raster r;
   r.px = ui->strip;

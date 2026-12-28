@@ -20,6 +20,7 @@ typedef struct {
   bi_panel panel;
   uint8_t next[MAX_H][MAX_W], prior[MAX_H][MAX_W], red[MAX_H][MAX_W], screen[MAX_H][MAX_W];
   int flushes, partials, fulls, busy;
+  bool thin;
   int32_t flushed;
 } device;
 
@@ -45,6 +46,7 @@ static void dev_flush(void *user, const bi_rect *r, const uint8_t *px, size_t le
   d->flushes++;
   d->flushed += (int32_t)r->w * r->h;
   CHECK(r->x >= 0 && r->y >= 0 && r->x + r->w <= d->panel.w && r->y + r->h <= d->panel.h, "flush off panel");
+  CHECK(d->panel.align < 8 || r->y % 8 == 0 || d->thin, "flush at row %d", r->y);
   CHECK(len == (size_t)stride * (size_t)(f == BI_FMT_1V ? (r->h + 7) / 8 : r->h), "flush length");
   for (int y = 0; y < r->h; y++)
     for (int x = 0; x < r->w; x++) {
@@ -89,6 +91,7 @@ static rig *make(bi_panel p, size_t strip) {
   r->dev.panel.refresh = dev_refresh;
   r->dev.panel.busy = dev_busy;
   r->dev.panel.user = &r->dev;
+  r->dev.thin = strip != 0;
   CHECK(bi_init(&r->ui, &r->dev.panel, r->mem, sizeof r->mem, r->strip, strip ? strip : sizeof r->strip), "init");
   return r;
 }
@@ -203,6 +206,7 @@ static bi_panel random_panel(void) {
   static const uint8_t formats[] = {BI_FMT_1H, BI_FMT_1V, BI_FMT_2H, BI_FMT_BWR, BI_FMT_565, BI_FMT_IDX8};
   bi_panel p = make_panel(pick(16, MAX_W), pick(16, MAX_H), formats[pick(0, 5)], pick(0, 1));
   p.zoom = (uint8_t)pick(1, 3);
+  p.align = pick(0, 1) ? 8 : 1;
   if (p.format == BI_FMT_1V) p.h = (int16_t)(p.h / 8 * 8);
   return p;
 }
