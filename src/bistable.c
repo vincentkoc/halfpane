@@ -540,36 +540,52 @@ static void draw_bits(const raster *r, const uint8_t *bits, int w, int h, int pi
   }
 }
 
-enum { LETTER_W = 14, LETTER_H = 20, SIGN_W = 16, SIGN_H = 14, SIGNS = 0xE000 };
+enum { LETTER_W = 14, LETTER_H = 20, SIGN_W = 16, SIGN_H = 14, SIGNS = 0xE000, ROW_AGAIN = 0x20 };
 
-static int unpack(const uint8_t *field, int w, int h, int v, uint8_t *out) {
-  int last = 0;
-  field += (int)clamp32(v, 0, h - 1) * (w / 2);
-  for (int i = 1; i <= w; i += 2, field++) {
-    out[i] = *field >> 4;
-    out[i + 1] = *field & 15;
-    if (*field) last = i + 1;
+typedef struct {
+  const uint8_t *next, *row;
+  int seen, w, h, ends[2];
+  uint8_t cells[2][SIGN_W + 2];
+} letter;
+
+static void load_row(letter *l, int v) {
+  uint8_t *out = l->cells[v & 1];
+  for (int want = (int)clamp32(v, 0, l->h - 1); l->seen < want; l->seen++) {
+    int from = *l->next >> 4, to = *l->next & 15;
+    if (*l->next != ROW_AGAIN) l->row = l->next;
+    l->next += to < from ? 1 : 2 + (to - from) / 2;
+  }
+  int from = *l->row >> 4, to = *l->row & 15;
+  for (int i = 0; i < l->w + 2; i++) out[i] = 0;
+  l->ends[v & 1] = to < from ? 0 : to + 1;
+  const uint8_t *data = l->row + 1;
+  for (int i = from; i <= to; i += 2, data++) {
+    out[i + 1] = *data >> 4;
+    out[i + 2] = *data & 15;
   }
   out[0] = out[1];
-  out[w + 1] = out[w];
-  return last;
+  if (to == l->w - 1) out[l->w + 1] = out[l->w];
 }
 
 static void draw_field(const raster *r, const uint8_t *field, int w, int h, int x, int y, int W, int H, int ink) {
   bi_rect b = within(r, x, y, W, H);
-  uint8_t cells[2][SIGN_W + 2];
-  int slope = imax(H * 16 / h, 8), hop = w * 16 / W, spare = w * 16 % W, held = -9, ends[2] = {0, 0};
+  letter l;
+  int slope = imax(H * 16 / h, 8), hop = w * 16 / W, spare = w * 16 % W, held = -9;
   int32_t first = (int32_t)(2 * (b.x - x) + 1) * (w * 8);
   bool rich = IS(r->format, BI_FMT_565);
   if (empty(b)) return;
+  l.next = field;
+  l.seen = -1;
+  l.w = w;
+  l.h = h;
   for (int Y = b.y; Y < b.y + b.h; Y++) {
     int v = part_of(2 * (Y - y) + 1, h * 8, H) - 8, down = v & 15, last = -1, left = 0, right = 0;
     v >>= 4;
-    if (v != held + 1 && v != held) ends[v & 1] = unpack(field, w, h, v, cells[v & 1]);
-    if (v != held) ends[(v + 1) & 1] = unpack(field, w, h, v + 1, cells[(v + 1) & 1]);
+    if (v != held + 1 && v != held) load_row(&l, v);
+    if (v != held) load_row(&l, v + 1);
     held = v;
-    const uint8_t *above = cells[v & 1], *below = cells[(v + 1) & 1];
-    int end = imax(ends[0], ends[1]), u = (int)(first / W) + 8, rest = (int)(first % W);
+    const uint8_t *above = l.cells[v & 1], *below = l.cells[(v + 1) & 1];
+    int end = imax(l.ends[0], l.ends[1]), u = (int)(first / W) + 8, rest = (int)(first % W);
     uint8_t *p = r->px + (Y - r->by) * r->stride + (b.x - r->bx) * 2;
     if (!end) continue;
     for (int X = b.x; X < b.x + b.w; X++, p += 2) {
@@ -603,22 +619,26 @@ static const uint8_t *font_with(const bi_ui *ui, int *glyph) {
   return *font;
 }
 
+static const uint8_t *field_at(const uint8_t *smooth, int i) {
+  const uint8_t *at = smooth + 6 + 2 * i;
+  return smooth + ((unsigned)at[0] << 8 | at[1]);
+}
+
 static bool draw_smooth(const void *at, const bi_cmd *c, int x, int y, int g) {
   const raster *r = at;
   const uint8_t *smooth = r->ui->smooth;
   int scale = c->a ? c->a * r->zoom : r->zoom;
   if (!smooth || scale < (g < GLYPHS || IS(r->format, BI_FMT_565) ? 2 : 4)) return false;
-  smooth += 6;
   if (g < GLYPHS) {
     int W = c->a ? TW * scale * LETTER_W / 12 : 21 * scale / 5, H = (c->a ? TH : 5) * scale * LETTER_H / 14;
-    draw_field(r, smooth + g * (LETTER_W * LETTER_H / 2), LETTER_W, LETTER_H, x - W / LETTER_W, y - H / LETTER_H, W, H,
+    draw_field(r, field_at(smooth, g), LETTER_W, LETTER_H, x - W / LETTER_W, y - H / LETTER_H, W, H,
                c->ink);
     return true;
   }
   const uint8_t *font = font_with(r->ui, &g);
   int32_t sign = ((int32_t)font[6 + g * 2] << 8 | font[7 + g * 2]) - (int32_t)SIGNS;
   if (sign < 0 || sign >= (int)font_count(r->ui->smooth) - GLYPHS) return false;
-  draw_field(r, smooth + GLYPHS * (LETTER_W * LETTER_H / 2) + sign * (SIGN_W * SIGN_H / 2), SIGN_W, SIGN_H, x, y,
+  draw_field(r, field_at(smooth, GLYPHS + (int)sign), SIGN_W, SIGN_H, x, y,
              WIDE * scale, TH * scale, c->ink);
   return true;
 }
@@ -1866,9 +1886,9 @@ bool bi_init(bi_ui *ui, const bi_panel *panel, void *mem, size_t mem_len, uint8_
 }
 
 bool bi_font(bi_ui *ui, const uint8_t *font, size_t len) {
-  if (font && len > 6 && font[0] == 'B' && font[1] == 'F' && font[2] == 2) {
+  if (font && len > 6 && font[0] == 'B' && font[1] == 'F' && font[2] == 3) {
     unsigned n = font_count(font);
-    if (n < GLYPHS || len < 6 + GLYPHS * (LETTER_W * LETTER_H / 2) + (n - GLYPHS) * (SIGN_W * SIGN_H / 2)) return false;
+    if (n < GLYPHS || len < 8 + 2 * n || field_at(font, (int)n) != font + len) return false;
     ui->smooth = font;
     ui->soft = draw_smooth;
     ui->redraw = true;

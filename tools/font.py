@@ -256,10 +256,56 @@ extern const uint8_t bi_smooth[BI_SMOOTH_SIZE];
 """
 
 
+def pack_field(levels, w):
+    """One byte per row says where its first and last lit cells are, then 4 bits for each cell between."""
+    out, before = b"", None
+    for at in range(0, len(levels), w):
+        row = levels[at : at + w]
+        lit = [i for i, level in enumerate(row) if level]
+        if row == before:
+            out += bytes([0x20])
+        elif not lit:
+            out += bytes([0x10])
+        else:
+            cells = row[lit[0] : lit[-1] + 1] + [0]
+            out += bytes([lit[0] << 4 | lit[-1]])
+            out += bytes(a << 4 | b for a, b in zip(cells[::2], cells[1::2]))
+        before = row
+    return out
+
+
+def pack_smooth(fields):
+    packed = [pack_field(levels, 14 if i < 97 else 16) for i, levels in enumerate(fields)]
+    at, starts = 8 + 2 * len(packed), []
+    for part in [*packed, b""]:
+        starts.append(at)
+        at += len(part)
+    return b"BF" + bytes([3, 0]) + struct.pack(f">H{len(starts)}H", len(packed), *starts) + b"".join(packed)
+
+
+def unpack_smooth(data):
+    fields = []
+    for i in range(struct.unpack_from(">H", data, 4)[0]):
+        at, w, h = struct.unpack_from(">H", data, 6 + 2 * i)[0], *((14, 20) if i < 97 else (16, 14))
+        levels, row = [], []
+        for _ in range(h):
+            first, last = data[at] >> 4, data[at] & 15
+            at += 1
+            if first > last:
+                row = row if first == 2 else [0] * w
+            else:
+                size = (last - first) // 2 + 1
+                cells = [level for byte in data[at : at + size] for level in (byte >> 4, byte & 15)]
+                row = [0] * first + cells[: last - first + 1] + [0] * (w - 1 - last)
+                at += size
+            levels += row
+        fields.append(levels)
+    return fields
+
+
 def built_letters():
     text = (ROOT / "src" / "bistable_smooth.c").read_text()
-    data = bytes(int(x, 16) for x in re.findall(r"0x([0-9A-F]{2}),", text))
-    return data[6 : 6 + 97 * 140]
+    return unpack_smooth(bytes(int(x, 16) for x in re.findall(r"0x([0-9A-F]{2}),", text)))[:97]
 
 
 def letters(path, fine, field):
@@ -271,7 +317,7 @@ def letters(path, fine, field):
     advance = font.getlength("H")
     high, wide = 13.7 * fine / cap, 11.2 * fine / advance
     pad = 4 * fine
-    out = b""
+    out = []
     for code in [*range(32, 127), 0xB0, 0xB5]:
         big = Image.new("L", (1000, 1600))
         ImageDraw.Draw(big).text((200, 1100), chr(code), font=font, fill=255, anchor="ls")
@@ -279,7 +325,7 @@ def letters(path, fine, field):
         cell = Image.new("L", (14 * fine + 2 * pad, 20 * fine + 2 * pad))
         cell.paste(small, (round(pad + 6 * fine - (200 + advance / 2) * wide), round(pad + 14.85 * fine - 1100 * high)))
         shape = np.array(cell)[pad:-pad, pad:-pad] > 127
-        out += field(shape, 14, 20)
+        out.append(field(shape, 14, 20))
     return out
 
 
@@ -295,16 +341,15 @@ def make_smooth(path):
         edge = fine // 2 - 1
         rows = [[far[y * fine + edge : y * fine + edge + 2, x * fine + edge : x * fine + edge + 2].mean() / fine
                  for x in range(w)] for y in range(h)]
-        level = np.clip(np.round(7.5 + 4 * np.array(rows)), 0, 15).astype(int).ravel()
-        return bytes(int(a) << 4 | int(b) for a, b in zip(level[::2], level[1::2]))
+        return np.clip(np.round(7.5 + 4 * np.array(rows)), 0, 15).astype(int).ravel().tolist()
 
     out = letters(path, fine, field) if path else built_letters()
     signs = read_icons()
     if len(signs) != len(SIGNS):
         sys.exit("tools/signs.py and fonts/icons.txt list different icons")
     for i in range(len(signs)):
-        out += field(np.array(draw(i, fine)) > 127, 16, 14)
-    data = b"BF" + bytes([2, 0]) + struct.pack(">H", 97 + len(signs)) + out
+        out.append(field(np.array(draw(i, fine)) > 127, 16, 14))
+    data = pack_smooth(out)
     (ROOT / "src" / "bistable_smooth.h").write_text(SMOOTH_HEADER % len(data))
     notice = "Letters from JetBrains Mono, SIL Open Font License 1.1, see fonts/OFL-JetBrainsMono.txt"
     (ROOT / "src" / "bistable_smooth.c").write_text(

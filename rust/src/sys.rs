@@ -68,7 +68,7 @@ pub const UI_WORDS: usize = 96;
 pub struct Ui(pub [u64; UI_WORDS]);
 
 pub const ICONS_SIZE: usize = 2374;
-pub const SMOOTH_SIZE: usize = 20754;
+pub const SMOOTH_SIZE: usize = 14174;
 
 extern "C" {
     pub static bi_icons: [u8; ICONS_SIZE];

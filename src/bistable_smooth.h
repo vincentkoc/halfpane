@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define BI_SMOOTH_SIZE 20754
+#define BI_SMOOTH_SIZE 14174
 extern const uint8_t bi_smooth[BI_SMOOTH_SIZE];
 
 #ifdef __cplusplus
