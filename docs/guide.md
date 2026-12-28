@@ -58,6 +58,21 @@ Choosing the field opens a keyboard inside its cell. A large cell shows every ke
 
 If your device has a real keyboard, pass each character to `bi_type` while the field is open. Send 8 to delete and 13 to finish.
 
+## Send while drawing
+
+If your board can send pixels in the background, for example with DMA, set `BI_TWO_STRIPS`. Bistable then splits the strip in two, and draws into one half while you send the other. Each half must hold at least one row.
+
+`flush` may then return before its pixels are sent. It must first wait for the pixels from the call before. On an e-paper panel, `refresh` must wait too.
+
+```c
+static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+  wait_until_sent();
+  start_sending(r, px, len);
+}
+```
+
+Before you change the screen in any other way, or put it to sleep, wait for the last pixels as well. The [ESP32-S3 example](../examples/esp32-lcd154/main/main.c) does this. Rust and Go don't offer it yet.
+
 ## Use e-paper
 
 Give the panel `refresh` and `busy` functions as well as `flush`, and set `BI_BISTABLE`. Add `BI_OLD_PLANE` if your controller compares against the previous image, and `BI_FULL_ONLY` if it can't refresh part of the screen.

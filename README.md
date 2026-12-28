@@ -86,7 +86,7 @@ Every control works by touch, keys, an encoder or a single button.
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
 | TinyGo 0.45 | Same pixels as C on a Mac. Builds for the Pico, ESP32-C3 and ESP32-S3 |
 
-On that ESP32-S3 board, drawing and sending the whole screen takes 21 to 46 ms with smooth letters, depending on the screen. A photo that fills the screen takes 107 ms. Changing one value takes about 4 ms. Both times include a checksum the example computes. It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
+On that ESP32-S3 board, drawing and sending the whole screen takes 14 to 21 ms with smooth letters, depending on the screen. A photo that fills the screen takes 58 ms. Changing one value takes about 3 ms. The example draws one strip [while it sends the one before](docs/guide.md#send-while-drawing). It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
 
 ### Size
 
@@ -94,13 +94,13 @@ A program carries only the parts it uses. These are whole programs for a Cortex-
 
 | Program | clang 22 `-Os` | `-Oz` |
 |---|---|---|
-| Text only | 9,818 | 9,774 |
-| One picture | 12,764 | 12,980 |
-| Meter, fader and switch | 16,848 | 16,068 |
-| Eight widgets | 20,676 | 19,408 |
-| Everything | 62,989 | 56,183 |
+| Text only | 10,410 | 10,210 |
+| One picture | 14,176 | 13,940 |
+| Meter, fader and switch | 16,852 | 16,632 |
+| Eight widgets | 20,340 | 19,932 |
+| Everything | 59,187 | 57,613 |
 
-On an ESP32-S3, everything takes 51,899 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 20,754 and all 14 drawings 4,960.
+On an ESP32-S3, everything takes 53,092 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 20,754 and all 14 drawings 4,960.
 
 This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 
@@ -117,9 +117,10 @@ This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and
 tools/check.sh
 tools/sketches.sh
 tools/avr.sh
+tools/speed.sh
 ```
 
-`tools/sketches.sh` runs the Arduino sketches on your computer. `tools/avr.sh` needs `avr-gcc`, and compares a simulated Mega with your computer.
+`tools/sketches.sh` runs the Arduino sketches on your computer. `tools/avr.sh` needs `avr-gcc`, and compares a simulated Mega with your computer. `tools/speed.sh` draws the example pages with your last commit and with your changes, and compares pixels and time.
 
 ## Licence
 
