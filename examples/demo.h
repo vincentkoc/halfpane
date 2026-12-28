@@ -2,6 +2,7 @@
 #define BISTABLE_DEMO_H
 
 #include "bistable_icons.h"
+#include "demo_lake.h"
 
 enum {
   DEMO_POWER,
@@ -19,6 +20,11 @@ enum {
   DEMO_SERVER,
   DEMO_WATCH,
   DEMO_KEYS,
+  DEMO_FLIGHT,
+  DEMO_HEALTH,
+  DEMO_MONEY,
+  DEMO_TRIP,
+  DEMO_PHOTO,
   DEMO_COUNT
 };
 
@@ -28,9 +34,10 @@ typedef struct {
   int32_t pad_x, pad_y, mode, beat, sweep;
   int32_t gain, peak, volume, language, swing, channels[4];
   int32_t song, from, to, seconds, walked;
+  int32_t speed, height, heading, pitch, roll, pulse;
   int32_t history[48], bands[16];
   uint32_t steps[4], notes;
-  bool pump, fan, run, armed, loop, mute;
+  bool pump, fan, run, armed, loop, mute, taken;
   bi_blip blips[4];
   bi_event events[14];
 } demo_state;
@@ -40,7 +47,7 @@ static const char *const demo_waves[] = {"SIN", "TRI", "SAW", "SQR"};
 static const char *const demo_lanes[] = {"KCK", "SNR", "HAT"};
 static const char *const demo_songs[] = {"TIDE", "EMBER", "PAPER", "NIGHT", "SALT", "FIELD", "HARBOR", "TRAIN"};
 static const char *const demo_facts[] = {"ADDRESS", "UP", "DISK", "TEMP"};
-static const char *const demo_values[] = {"10.0.0.2", "41 DAYS", "61%", "48\xC2\xB0" "C"};
+static const char *const demo_values[] = {"10.0.0.2", "41 DAYS", "61%", ("48\xC2\xB0" "C")};
 static const char *const demo_lines[] = {"09:12 BACKUP DONE", "09:20 LOGIN OK", "09:31 FAN 40%", "09:41 READY",
                                          "09:12 BACKUP DONE", "09:20 LOGIN OK", "09:31 FAN 40%"};
 static const char *const demo_buttons[] = {BI_ICON_PREVIOUS, BI_ICON_PLAY, BI_ICON_NEXT};
@@ -92,6 +99,12 @@ static inline void demo_init(demo_state *d) {
   d->seconds = 83;
   d->walked = 7240;
   d->notes = 0x91;
+  d->speed = 128;
+  d->height = 2480;
+  d->heading = 42;
+  d->pitch = 4;
+  d->roll = 14;
+  d->pulse = 64;
   for (int i = 0; i < 16; i++) d->bands[i] = wave[(i * 7 + 9) % 48] * 2;
   d->pump = d->run = d->armed = d->loop = true;
   for (int i = 0; i < 48; i++) d->history[i] = wave[i];
@@ -117,6 +130,12 @@ static inline void demo_step(demo_state *d) {
   if (d->run) d->notes = chords[d->beat / 4];
   if (d->beat % 8 == 0 && d->run) d->seconds = (d->seconds + 1) % 214;
   for (int i = 0; i < 16; i++) d->bands[i] = d->history[(i * 7 + 9) % 48] * 2;
+  d->roll = d->history[10] * 7 / 10 - 18;
+  d->pitch = d->history[30] / 5 - 4;
+  d->speed = 112 + d->history[20] / 2;
+  d->height = 2300 + d->history[36] * 6;
+  d->heading = (d->heading + 360 + d->roll / 9) % 360;
+  d->pulse = 58 + d->history[40] / 4;
   for (int i = 0; i < 4; i++) d->channels[i] = 20 + d->history[(47 + i * 13) % 48] * (4 + i) / 4;
 }
 
@@ -548,6 +567,132 @@ static inline void demo_keys(bi_ui *ui, demo_state *d) {
   if (hit >= 0) d->steps[hit & 3] ^= 1u << (d->beat & 15);
 }
 
+static inline void demo_flight(bi_ui *ui, demo_state *d) {
+  static const int16_t split[2] = {5, 2}, deck[3] = {-28, 1, -34}, wide_deck[4] = {2, 6, 2, 5};
+  bi_opt knots = {0}, feet = {0}, bearing = {0};
+  bi_rect all = bi_peek(ui);
+  bool wide = all.w >= 280;
+  knots.unit = "KT";
+  knots.step = 10;
+  feet.step = 100;
+  feet.unit = "FT";
+  bearing.step = 10;
+  bi_rows(ui, wide ? 1 : 2, split);
+  bi_cols(ui, wide ? 4 : 3, wide ? wide_deck : deck);
+  bi_tape(ui, "SPD", d->speed, 0, 400, &knots);
+  bi_horizon(ui, wide ? "ATTITUDE" : NULL, (int)d->pitch, (int)d->roll, NULL);
+  bi_tape(ui, "ALT", d->height, 0, 20000, &feet);
+  if (wide) {
+    bi_rows(ui, 2, split);
+    bi_compass(ui, "HEADING", (int)d->heading, 90, NULL);
+    bi_cols(ui, 2, NULL);
+    bi_lamp(ui, "AP", true, NULL);
+    bi_switch(ui, "LDG", &d->armed, NULL);
+    bi_done(ui);
+    bi_done(ui);
+  }
+  bi_done(ui);
+  if (!wide) bi_tape(ui, "HDG", d->heading, 0, 360, &bearing);
+  bi_done(ui);
+}
+
+static inline void demo_health(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {"MON 28", BI_ICON_BATTERY_3};
+  static const int32_t sleep[7] = {62, 71, 55, 80, 68, 90, 76};
+  static const int16_t split[4] = {-10, 5, 4, -9}, wide_split[3] = {-16, 4, 3};
+  bi_opt heart = {0}, percent = {0}, violet = {0}, green = {0};
+  bool wide = bi_peek(ui).w >= 280;
+  heart.unit = "BPM";
+  heart.ink = BI_C;
+  heart.history = d->history;
+  heart.history_len = 48;
+  percent.unit = "%";
+  violet.ink = BI_D;
+  green.ink = BI_B;
+  bi_rows(ui, wide ? 3 : 4, wide ? wide_split : split);
+  bi_status(ui, "TODAY", badges, 2, NULL);
+  bi_cols(ui, wide ? 3 : 2, NULL);
+  bi_value(ui, BI_ICON_HEART " PULSE", d->pulse, &heart);
+  bi_gauge(ui, "MOVE", d->walked / 90, 0, 100, &green);
+  if (wide) bi_count(ui, "STEPS", d->walked, 9000, NULL);
+  bi_done(ui);
+  bi_cols(ui, wide ? 3 : 2, NULL);
+  bi_bars(ui, "SLEEP", sleep, 7, 0, 100, &violet);
+  bi_meter(ui, "OXYGEN", 97, 80, 100, &percent);
+  if (wide) bi_switch(ui, "TABLETS TAKEN", &d->taken, &green);
+  bi_done(ui);
+  if (!wide) bi_switch(ui, "TABLETS", &d->taken, &green);
+  bi_done(ui);
+}
+
+static inline void demo_money(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {"DEC", BI_ICON_LOCK};
+  static const char *const bills[] = {"RENT", "POWER", "PHONE", "WATER"};
+  static const char *const due[] = {"1 JAN", "4 JAN", "9 JAN", "15 JAN"};
+  static const int16_t split[4] = {-10, 3, 3, 4}, wide_split[2] = {-16, 1}, halves[2] = {3, 2}, tall[2] = {2, 3};
+  bi_opt cents = {0}, blue = {0}, percent = {0};
+  bool wide = bi_peek(ui).w >= 280;
+  cents.decimals = 2;
+  blue.ink = BI_A;
+  percent.unit = "%";
+  percent.ink = BI_B;
+  if (wide) {
+    bi_rows(ui, 2, wide_split);
+    bi_status(ui, "HOUSEHOLD", badges, 2, NULL);
+    bi_cols(ui, 2, halves);
+    bi_rows(ui, 2, tall);
+    bi_change(ui, "BALANCE", 248015, 243740, &cents);
+    bi_bars(ui, "SPENT EACH DAY", d->history, 30, 0, 50, &blue);
+    bi_done(ui);
+    bi_rows(ui, 2, tall);
+    bi_meter(ui, "BUDGET LEFT", 38, 0, 100, &percent);
+    bi_table(ui, bills, due, 4, NULL);
+    bi_done(ui);
+    bi_done(ui);
+    bi_done(ui);
+    return;
+  }
+  bi_rows(ui, 4, split);
+  bi_status(ui, "MONEY", badges, 2, NULL);
+  bi_change(ui, "BALANCE", 248015, 243740, &cents);
+  bi_meter(ui, "BUDGET", 38, 0, 100, &percent);
+  bi_table(ui, bills, due, 4, NULL);
+  bi_done(ui);
+}
+
+static inline void demo_trip(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {"ON TIME", BI_ICON_WIFI_2};
+  static const char *const names[] = {"GATE", "SEAT", "BOARDS"};
+  static const char *const values[] = {"24B", "17A", "10:35"};
+  static const char *const legs[] = {"FLY", "RAIL"};
+  static const bi_event plan[5] = {{2, 0, BI_MARK_SQUARE, BI_A}, {12, 0, BI_MARK_DIAMOND, BI_A}, {14, 1, BI_MARK_SQUARE, BI_D},
+                                   {17, 1, BI_MARK_PLUS, BI_D}, {19, 1, BI_MARK_DIAMOND, BI_D}};
+  static const int16_t split[4] = {-10, 3, 4, 3}, wide_split[3] = {-16, 3, 2}, thirds[3] = {4, 3, 3};
+  bi_opt left = {0}, blue = {0};
+  bool wide = bi_peek(ui).w >= 280;
+  blue.ink = BI_A;
+  bi_rows(ui, wide ? 3 : 4, wide ? wide_split : split);
+  bi_status(ui, "BX 204", badges, 2, NULL);
+  if (wide) bi_cols(ui, 3, thirds);
+  bi_title(ui, "SYD-NRT", &blue);
+  if (wide) {
+    bi_table(ui, names, values, 3, NULL);
+    bi_time(ui, "TO BOARDING", 2700 - d->seconds, &left);
+    bi_done(ui);
+  } else {
+    bi_table(ui, names, values, 3, NULL);
+  }
+  bi_timeline(ui, legs, 2, plan, 5, 0, 20, d->beat, NULL);
+  bi_done(ui);
+}
+
+static inline void demo_photo(bi_ui *ui, demo_state *d) {
+  bi_picture lake = demo_lake;
+  (void)d;
+  lake.fill = true;
+  bi_image(ui, NULL, &lake, NULL);
+}
+
 static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
   switch (which) {
     case DEMO_POWER: demo_power(ui, d); break;
@@ -564,6 +709,11 @@ static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
     case DEMO_SERVER: demo_server(ui, d); break;
     case DEMO_WATCH: demo_watch(ui, d); break;
     case DEMO_KEYS: demo_keys(ui, d); break;
+    case DEMO_FLIGHT: demo_flight(ui, d); break;
+    case DEMO_HEALTH: demo_health(ui, d); break;
+    case DEMO_MONEY: demo_money(ui, d); break;
+    case DEMO_TRIP: demo_trip(ui, d); break;
+    case DEMO_PHOTO: demo_photo(ui, d); break;
     default: demo_console(ui, d); break;
   }
 }
