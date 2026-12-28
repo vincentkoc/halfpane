@@ -785,7 +785,19 @@ static void sample(const bi_picture *p, int32_t u, int32_t v, int32_t step, int 
     fetch(p, (int)((u + step / 2) >> 8), (int)((v + step / 2) >> 8), c);
     return;
   }
-  int32_t wide = step > 256 ? step : 256, u0 = u + step / 2 - wide / 2, v0 = v + step / 2 - wide / 2;
+  if (step < 256) {
+    int32_t right = u + step / 2 + 128, low = v + step / 2 + 128;
+    int x = (int)(right >> 8) - 1, y = (int)(low >> 8) - 1, near[4][3];
+    int across = (int)(right & 255), down = (int)(low & 255);
+    for (int i = 0; i < 4; i++) fetch(p, x + (i & 1), y + (i >> 1), near[i]);
+    for (int j = 0; j < 3; j++) {
+      int32_t over = (int32_t)near[0][j] * (256 - across) + (int32_t)near[1][j] * across;
+      int32_t under = (int32_t)near[2][j] * (256 - across) + (int32_t)near[3][j] * across;
+      c[j] = (int)(((over >> 8) * (256 - down) + (under >> 8) * down) >> 8);
+    }
+    return;
+  }
+  int32_t wide = step, u0 = u, v0 = v;
   int n = step > 512 ? 4 : 3, sum[3] = {0, 0, 0};
   for (int i = 0; i < n; i++)
     for (int k = 0; k < n; k++) {
