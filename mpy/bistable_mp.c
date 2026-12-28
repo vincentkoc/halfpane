@@ -29,6 +29,7 @@ size_t strlen(const char *s) {
 
 #define MAX_NAMES 32
 #define MAX_BLIPS 64
+#define MAX_EVENTS 32
 
 typedef struct {
   bi_ui ui;
@@ -231,10 +232,7 @@ static void options(bi_opt *o, mp_obj_t list) {
   o->history_len = (uint16_t)(history > 65535 ? 65535 : history);
 }
 
-static int blips_of(mp_obj_t o, bi_blip *out) {
-  int n;
-  const int32_t *data = ints(o, &n);
-  n /= 4;
+static bi_blip *blips_of(const int32_t *data, int n, bi_blip *out) {
   if (n > MAX_BLIPS) mp_raise_ValueError(MP_ERROR_TEXT("at most 64 marks"));
   for (int i = 0; i < n; i++, data += 4) {
     out[i].x = (int8_t)data[0];
@@ -242,19 +240,27 @@ static int blips_of(mp_obj_t o, bi_blip *out) {
     out[i].mark = (uint8_t)data[2];
     out[i].ink = (uint8_t)data[3];
   }
-  return n;
+  return out;
 }
 
-static void picture_of(bi_picture *p, mp_obj_t px, mp_obj_t w, mp_obj_t h, mp_obj_t format) {
-  mp_buffer_info_t b;
-  mp_get_buffer_raise(px, &b, MP_BUFFER_READ);
-  int wide = mp_obj_get_int(w), high = mp_obj_get_int(h);
-  p->format = (uint8_t)mp_obj_get_int(format);
+static bi_event *events_of(const int32_t *data, int n, bi_event *out) {
+  if (n > MAX_EVENTS) mp_raise_ValueError(MP_ERROR_TEXT("at most 32 events"));
+  for (int i = 0; i < n; i++, data += 4) {
+    out[i].at = data[0];
+    out[i].lane = (uint8_t)data[1];
+    out[i].mark = (uint8_t)data[2];
+    out[i].ink = (uint8_t)data[3];
+  }
+  return out;
+}
+
+static void picture_of(bi_picture *p, const mp_buffer_info_t *b, int wide, int high, int format) {
+  p->format = (uint8_t)format;
   size_t row = p->format == BI_PIC_565 ? (size_t)wide * 2 : p->format == BI_PIC_1 ? ((size_t)wide + 7) / 8
                : p->format == BI_PIC_CODES ? ((size_t)wide + 1) / 2 : (size_t)wide;
-  if (wide < 1 || high < 1 || wide > 65535 || high > 65535 || p->format > BI_PIC_CODES || b.len / row < (size_t)high)
+  if (wide < 1 || high < 1 || wide > 65535 || high > 65535 || p->format > BI_PIC_CODES || b->len / row < (size_t)high)
     mp_raise_ValueError(MP_ERROR_TEXT("too few pixels for that size"));
-  p->px = b.buf;
+  p->px = b->buf;
   p->w = (uint16_t)wide;
   p->h = (uint16_t)high;
   p->fill = false;
@@ -265,7 +271,9 @@ static mp_obj_t dither(size_t n, const mp_obj_t *a) {
   (void)n;
   screen *s = screen_of(a[0]);
   bi_picture from, out;
-  picture_of(&from, a[1], a[2], a[3], a[4]);
+  mp_buffer_info_t pixels;
+  mp_get_buffer_raise(a[1], &pixels, MP_BUFFER_READ);
+  picture_of(&from, &pixels, mp_obj_get_int(a[2]), mp_obj_get_int(a[3]), mp_obj_get_int(a[4]));
   mp_obj_t *v;
   size_t count;
   mp_obj_get_array(a[5], &count, &v);
@@ -283,18 +291,60 @@ static mp_obj_t dither(size_t n, const mp_obj_t *a) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(dither_obj, 6, 6, dither);
 
+enum { NUMBER = 'i', TEXT = 's', MAYBE_TEXT = 'o', NAMES = 'n', MAYBE_NAMES = 'm', DATA = 'd', READ = 'r', WRITE = 'w' };
+static const char takes[W_RULER + 1][6] = {
+    [W_VALUE] = "i", [W_METER] = "iii", [W_SCALE] = "iii", [W_SPARK] = "d", [W_LAMP] = "i", [W_SWITCH] =
+    "i", [W_SELECT] = "in", [W_FADER] = "iii", [W_KNOB] = "iii", [W_STEPPER] = "iii", [W_XY] = "iiii",
+    [W_SCOPE] = "di", [W_TIMELINE] = "ndiii", [W_ICON] = "s", [W_STATUS] = "n", [W_STEPS] = "iii", [W_GAUGE]
+    = "iii", [W_BARS] = "dii", [W_TIME] = "i", [W_CHANGE] = "ii", [W_COUNT] = "ii", [W_TABLE] = "nn",
+    [W_LOG] = "n", [W_NOTICE] = "s", [W_KEYS] = "iii", [W_LIST] = "in", [W_PADS] = "ni", [W_RANGE] = "iiii",
+    [W_IMAGE] = "riiii", [W_HORIZON] = "ii", [W_TAPE] = "iii", [W_COMPASS] = "ii", [W_WATERFALL] = "riii",
+    [W_TRAIL] = "d", [W_CALLOUT] = "iinn", [W_INPUT] = "w", [W_PLATE] = "so", [W_LEVELS] = "dmiii",
+    [W_CURVE] = "dii", [W_VU] = "iii", [W_WAVE] = "dii", [W_HINTS] = "nd", [W_ART] = "riiii", [W_QR] = "s",
+    [W_BALANCE] = "iiioo", [W_RULER] = "iii"};
+
 static mp_obj_t widget(size_t n, const mp_obj_t *a) {
   bi_ui *ui = &screen_of(a[0])->ui;
-  int kind = mp_obj_get_int(a[1]), event = 0, count;
-  const char *label = a[2] == mp_const_none ? NULL : mp_obj_str_get_str(a[2]);
+  int kind = mp_obj_get_int(a[1]), event = 0;
+  const char *label = maybe(a[2]);
   bi_opt o;
   options(&o, a[3]);
-  int32_t v[4] = {0, 0, 0, 0};
-  const uint32_t mixed = 1u << W_SPARK | 1u << W_SELECT | 1u << W_SCOPE | 1u << W_TIMELINE | 1u << W_ICON |
-                         1u << W_STATUS | 1u << W_BARS | 1u << W_TABLE | 1u << W_LOG | 1u << W_NOTICE |
-                         1u << W_LIST | 1u << W_PADS;
-  bool numbers = kind > 31 ? (kind >= W_HORIZON && kind <= W_COMPASS) || kind == W_VU || kind == W_RULER : !(mixed >> (kind & 31) & 1u);
-  for (size_t i = 4; numbers && i < n && i < 8; i++) v[i - 4] = mp_obj_get_int(a[i]);
+  if (kind < 0 || kind > W_RULER) mp_raise_ValueError(MP_ERROR_TEXT("unknown widget"));
+
+  int32_t v[5] = {0, 0, 0, 0, 0}, *number = v;
+  const char *text[2] = {NULL, NULL}, **word = text;
+  const char *first[MAX_NAMES];
+  union {
+    const char *second[MAX_NAMES];
+    bi_blip blips[MAX_BLIPS];
+    bi_event events[MAX_EVENTS];
+    bi_picture picture;
+    bi_drawing art;
+  } u;
+  const char **names[2] = {first, u.second};
+  int name_n[2] = {0, 0}, lists = 0, count = 0;
+  const int32_t *data = NULL;
+  mp_buffer_info_t b = {0};
+  const mp_obj_t *next = a + 4, *stop = a + n;
+  for (const char *type = takes[kind]; *type; type++, next++) {
+    if (next == stop) mp_raise_ValueError(MP_ERROR_TEXT("too few values"));
+    switch (*type) {
+      case NUMBER: *number++ = mp_obj_get_int(*next); break;
+      case TEXT: *word++ = mp_obj_str_get_str(*next); break;
+      case MAYBE_TEXT: *word++ = maybe(*next); break;
+      case MAYBE_NAMES:
+        if (*next == mp_const_none) break;
+      /* fall through */
+      case NAMES:
+        name_n[lists] = names_of(*next, names[lists]);
+        lists++;
+        break;
+      case DATA: data = ints(*next, &count); break;
+      default: mp_get_buffer_raise(*next, &b, *type == WRITE ? MP_BUFFER_RW : MP_BUFFER_READ); break;
+    }
+  }
+  int pairs = name_n[0] < name_n[1] ? name_n[0] : name_n[1];
+
   switch (kind) {
     case W_GROUP: bi_group(ui, label); break;
     case W_LABEL: bi_label(ui, label, &o); break;
@@ -302,11 +352,7 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
     case W_VALUE: bi_value(ui, label, v[0], &o); break;
     case W_METER: bi_meter(ui, label, v[0], v[1], v[2], &o); break;
     case W_SCALE: bi_scale(ui, label, v[0], v[1], v[2], &o); break;
-    case W_SPARK: {
-      const int32_t *data = ints(a[4], &count);
-      bi_spark(ui, label, data, count, &o);
-      break;
-    }
+    case W_SPARK: bi_spark(ui, label, data, count, &o); break;
     case W_LAMP: bi_lamp(ui, label, v[0] != 0, &o); break;
     case W_PRESS: event = bi_press(ui, label, &o); break;
     case W_SWITCH: {
@@ -315,47 +361,17 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
       v[0] = on;
       break;
     }
-    case W_SELECT: {
-      const char *names[MAX_NAMES];
-      count = names_of(a[5], names);
-      v[0] = mp_obj_get_int(a[4]);
-      event = bi_select(ui, label, names, count, &v[0], &o);
-      break;
-    }
+    case W_SELECT: event = bi_select(ui, label, names[0], name_n[0], &v[0], &o); break;
     case W_FADER: event = bi_fader(ui, label, &v[0], v[1], v[2], &o); break;
     case W_KNOB: event = bi_knob(ui, label, &v[0], v[1], v[2], &o); break;
     case W_STEPPER: event = bi_stepper(ui, label, &v[0], v[1], v[2], &o); break;
     case W_XY: event = bi_xy(ui, label, &v[0], &v[1], v[2], v[3], &o); break;
-    case W_SCOPE: {
-      bi_blip blips[MAX_BLIPS];
-      count = blips_of(a[4], blips);
-      bi_scope(ui, label, blips, count, mp_obj_get_int(a[5]), &o);
+    case W_SCOPE: bi_scope(ui, label, blips_of(data, count / 4, u.blips), count / 4, v[0], &o); break;
+    case W_TIMELINE:
+      bi_timeline(ui, names[0], name_n[0], events_of(data, count / 4, u.events), count / 4, v[0], v[1], v[2], &o);
       break;
-    }
-    case W_TIMELINE: {
-      const char *lanes[MAX_NAMES];
-      int lane_n = names_of(a[4], lanes);
-      const int32_t *data = ints(a[5], &count);
-      bi_event events[32];
-      count /= 4;
-      if (count > 32) mp_raise_ValueError(MP_ERROR_TEXT("at most 32 events"));
-      for (int i = 0; i < count; i++) {
-        events[i].at = data[i * 4];
-        events[i].lane = (uint8_t)data[i * 4 + 1];
-        events[i].mark = (uint8_t)data[i * 4 + 2];
-        events[i].ink = (uint8_t)data[i * 4 + 3];
-      }
-      bi_timeline(ui, lanes, lane_n, events, count, mp_obj_get_int(a[6]), mp_obj_get_int(a[7]),
-                  mp_obj_get_int(a[8]), &o);
-      break;
-    }
-    case W_ICON: bi_icon(ui, mp_obj_str_get_str(a[4]), label, &o); break;
-    case W_STATUS: {
-      const char *badges[MAX_NAMES];
-      count = names_of(a[4], badges);
-      bi_status(ui, label, badges, count, &o);
-      break;
-    }
+    case W_ICON: bi_icon(ui, text[0], label, &o); break;
+    case W_STATUS: bi_status(ui, label, names[0], name_n[0], &o); break;
     case W_STEPS: {
       uint32_t bits = (uint32_t)v[0];
       event = bi_steps(ui, label, &bits, v[1], v[2], &o);
@@ -363,132 +379,62 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
       break;
     }
     case W_GAUGE: bi_gauge(ui, label, v[0], v[1], v[2], &o); break;
-    case W_BARS: {
-      const int32_t *data = ints(a[4], &count);
-      bi_bars(ui, label, data, count, mp_obj_get_int(a[5]), mp_obj_get_int(a[6]), &o);
-      break;
-    }
+    case W_BARS: bi_bars(ui, label, data, count, v[0], v[1], &o); break;
     case W_TIME: bi_time(ui, label, v[0], &o); break;
     case W_CHANGE: bi_change(ui, label, v[0], v[1], &o); break;
     case W_COUNT: bi_count(ui, label, v[0], v[1], &o); break;
-    case W_TABLE: {
-      const char *names[MAX_NAMES], *values[MAX_NAMES];
-      int value_n = names_of(a[5], values);
-      count = names_of(a[4], names);
-      bi_table(ui, names, values, count < value_n ? count : value_n, &o);
-      break;
-    }
-    case W_LOG: {
-      const char *lines[MAX_NAMES];
-      count = names_of(a[4], lines);
-      bi_log(ui, lines, count, &o);
-      break;
-    }
-    case W_NOTICE: bi_notice(ui, mp_obj_str_get_str(a[4]), label, &o); break;
+    case W_TABLE: bi_table(ui, names[0], names[1], pairs, &o); break;
+    case W_LOG: bi_log(ui, names[0], name_n[0], &o); break;
+    case W_NOTICE: bi_notice(ui, text[0], label, &o); break;
     case W_KEYS: bi_keys(ui, label, v[0], v[1], (uint32_t)v[2], &o); break;
-    case W_LIST: {
-      const char *names[MAX_NAMES];
-      count = names_of(a[5], names);
-      v[0] = mp_obj_get_int(a[4]);
-      event = bi_list(ui, label, names, count, &v[0], &o);
-      break;
-    }
-    case W_PADS: {
-      const char *names[MAX_NAMES];
-      count = names_of(a[4], names);
-      v[0] = bi_pads(ui, label, names, count, mp_obj_get_int(a[5]), &o);
+    case W_LIST: event = bi_list(ui, label, names[0], name_n[0], &v[0], &o); break;
+    case W_PADS:
+      v[0] = bi_pads(ui, label, names[0], name_n[0], v[0], &o);
       event = v[0] < 0 ? BI_NONE : BI_COMMITTED;
       break;
-    }
     case W_RANGE: event = bi_range(ui, label, &v[0], &v[1], v[2], v[3], &o); break;
-    case W_IMAGE: {
-      bi_picture p;
-      int format = mp_obj_get_int(a[7]);
-      picture_of(&p, a[4], a[5], a[6], MP_OBJ_NEW_SMALL_INT(format & 7));
-      p.fill = (format & 8) != 0;
-      p.stamp = (uint16_t)mp_obj_get_int(a[8]);
-      bi_image(ui, label, &p, &o);
+    case W_IMAGE:
+      picture_of(&u.picture, &b, v[0], v[1], v[2] & 7);
+      u.picture.fill = (v[2] & 8) != 0;
+      u.picture.stamp = (uint16_t)v[3];
+      bi_image(ui, label, &u.picture, &o);
       break;
-    }
     case W_HORIZON: bi_horizon(ui, label, v[0], v[1], &o); break;
     case W_TAPE: bi_tape(ui, label, v[0], v[1], v[2], &o); break;
     case W_COMPASS: bi_compass(ui, label, v[0], v[1], &o); break;
-    case W_WATERFALL: {
-      bi_picture p;
-      picture_of(&p, a[4], a[5], a[6], MP_OBJ_NEW_SMALL_INT(BI_PIC_GRAY));
-      bi_waterfall(ui, label, p.px, p.w, p.h, mp_obj_get_int(a[7]), &o);
+    case W_WATERFALL:
+      picture_of(&u.picture, &b, v[0], v[1], BI_PIC_GRAY);
+      bi_waterfall(ui, label, u.picture.px, u.picture.w, u.picture.h, v[2], &o);
       break;
-    }
-    case W_TRAIL: {
-      bi_blip path[MAX_BLIPS];
-      count = blips_of(a[4], path);
-      bi_trail(ui, label, path, count, &o);
-      break;
-    }
-    case W_CALLOUT: {
-      const char *names[MAX_NAMES], *values[MAX_NAMES];
-      int value_n = names_of(a[7], values);
-      count = names_of(a[6], names);
-      bi_callout(ui, mp_obj_get_int(a[4]), mp_obj_get_int(a[5]), names, values, count < value_n ? count : value_n, &o);
-      break;
-    }
-    case W_INPUT: {
-      mp_buffer_info_t b;
-      mp_get_buffer_raise(a[4], &b, MP_BUFFER_RW);
+    case W_TRAIL: bi_trail(ui, label, blips_of(data, count / 4, u.blips), count / 4, &o); break;
+    case W_CALLOUT: bi_callout(ui, v[0], v[1], names[0], names[1], pairs, &o); break;
+    case W_INPUT:
       if (!b.len) mp_raise_ValueError(MP_ERROR_TEXT("buffer too small"));
       ((char *)b.buf)[b.len - 1] = 0;
       event = bi_input(ui, label, b.buf, b.len, &o);
       break;
-    }
-    case W_PLATE: bi_plate(ui, label, mp_obj_str_get_str(a[4]), maybe(a[5]), &o); break;
-    case W_LEVELS: {
-      const char *names[MAX_NAMES];
-      int name_n = a[5] == mp_const_none ? 0 : names_of(a[5], names);
-      const int32_t *data = ints(a[4], &count);
-      bi_levels(ui, label, name_n ? names : NULL, data, name_n && name_n < count ? name_n : count,
-                mp_obj_get_int(a[6]), mp_obj_get_int(a[7]), mp_obj_get_int(a[8]), &o);
+    case W_PLATE: bi_plate(ui, label, text[0], text[1], &o); break;
+    case W_LEVELS:
+      if (name_n[0] && name_n[0] < count) count = name_n[0];
+      bi_levels(ui, label, name_n[0] ? names[0] : NULL, data, count, v[0], v[1], v[2], &o);
       break;
-    }
-    case W_CURVE: {
-      const int32_t *data = ints(a[4], &count);
-      bi_curve(ui, label, data, count, mp_obj_get_int(a[5]), mp_obj_get_int(a[6]), &o);
-      break;
-    }
+    case W_CURVE: bi_curve(ui, label, data, count, v[0], v[1], &o); break;
     case W_VU: bi_vu(ui, label, v[0], v[1], v[2], &o); break;
-    case W_WAVE: {
-      const int32_t *data = ints(a[4], &count);
-      bi_wave(ui, label, data, count, mp_obj_get_int(a[5]), mp_obj_get_int(a[6]), &o);
-      break;
-    }
-    case W_HINTS: {
-      const char *names[MAX_NAMES];
-      int name_n = names_of(a[4], names);
-      const int32_t *data = ints(a[5], &count);
-      bi_hints(ui, names, data, data && count < name_n ? count : name_n, &o);
-      break;
-    }
-    case W_ART: {
-      mp_buffer_info_t b;
-      mp_get_buffer_raise(a[4], &b, MP_BUFFER_READ);
-      int wide = mp_obj_get_int(a[5]), high = mp_obj_get_int(a[6]), frames = mp_obj_get_int(a[7]);
-      if (wide < 1 || high < 1 || frames < 1 || wide > 255 || high > 255 || frames > 255 ||
-          b.len < ((size_t)wide + 7) / 8 * (size_t)high * (size_t)frames)
+    case W_WAVE: bi_wave(ui, label, data, count, v[0], v[1], &o); break;
+    case W_HINTS: bi_hints(ui, names[0], data, data && count < name_n[0] ? count : name_n[0], &o); break;
+    case W_ART:
+      if (v[0] < 1 || v[1] < 1 || v[2] < 1 || v[0] > 255 || v[1] > 255 || v[2] > 255 ||
+          b.len < ((size_t)v[0] + 7) / 8 * (size_t)v[1] * (size_t)v[2])
         mp_raise_ValueError(MP_ERROR_TEXT("too few pixels for that size"));
-      bi_drawing art;
-      art.bits = b.buf;
-      art.w = (uint8_t)wide;
-      art.h = (uint8_t)high;
-      art.frames = (uint8_t)frames;
-      bi_art(ui, label, &art, mp_obj_get_int(a[8]), &o);
+      u.art.bits = b.buf;
+      u.art.w = (uint8_t)v[0];
+      u.art.h = (uint8_t)v[1];
+      u.art.frames = (uint8_t)v[2];
+      bi_art(ui, label, &u.art, v[3], &o);
       break;
-    }
-    case W_QR: v[0] = bi_qr(ui, label, mp_obj_str_get_str(a[4]), &o); break;
-    case W_BALANCE:
-      v[0] = mp_obj_get_int(a[4]);
-      event = bi_balance(ui, label, maybe(a[7]), maybe(a[8]), &v[0], mp_obj_get_int(a[5]), mp_obj_get_int(a[6]), &o);
-      break;
-    case W_RULER: event = bi_ruler(ui, label, &v[0], v[1], v[2], &o); break;
-    default: mp_raise_ValueError(MP_ERROR_TEXT("unknown widget"));
+    case W_QR: v[0] = bi_qr(ui, label, text[0], &o); break;
+    case W_BALANCE: event = bi_balance(ui, label, text[0], text[1], &v[0], v[1], v[2], &o); break;
+    default: event = bi_ruler(ui, label, &v[0], v[1], v[2], &o); break;
   }
   mp_obj_t out[3] = {MP_OBJ_NEW_SMALL_INT(event), mp_obj_new_int(v[0]), mp_obj_new_int(v[1])};
   return mp_obj_new_tuple(3, out);
