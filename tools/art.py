@@ -1,0 +1,359 @@
+"""Draws the pictures in src/bistable_art.c, dot by dot.
+
+uv run --with pillow tools/art.py [SHEET.png]
+"""
+
+import sys
+from math import cos, pi, sin
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+SRC = Path(__file__).resolve().parent.parent / "src"
+
+
+class Grid:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.image = Image.new("1", (w, h))
+        self.pen = ImageDraw.Draw(self.image)
+
+    def box(self, x0, y0, x1, y1, on=1):
+        self.pen.rectangle([x0, y0, x1, y1], fill=on)
+
+    def frame(self, x0, y0, x1, y1):
+        self.pen.rectangle([x0, y0, x1, y1], outline=1, fill=0)
+
+    def line(self, *points, on=1, width=1):
+        self.pen.line(points, fill=on, width=width)
+
+    def shape(self, *points, on=1, edge=None):
+        self.pen.polygon(points, fill=on, outline=edge)
+
+    def disc(self, x, y, r, on=1):
+        for py in range(self.h):
+            for px in range(self.w):
+                if (px - x) ** 2 + (py - y) ** 2 <= r * r + r * 0.6:
+                    self.image.putpixel((px, py), on)
+
+    def ring(self, x, y, r, thick=1):
+        self.disc(x, y, r)
+        self.disc(x, y, r - thick, 0)
+
+    def shade(self, x0, y0, x1, y1, every=2, only=None):
+        for y in range(max(y0, 0), min(y1 + 1, self.h)):
+            for x in range(max(x0, 0), min(x1 + 1, self.w)):
+                if only is None or self.image.getpixel((x, y)) == only:
+                    self.image.putpixel((x, y), int((x + y) % every == 0))
+
+    def rows(self, x, y, *rows):
+        for j, row in enumerate(rows):
+            for i, c in enumerate(row):
+                if c != " ":
+                    self.image.putpixel((x + i, y + j), int(c == "#"))
+
+
+def metronome(i):
+    g = Grid(25, 28)
+    g.shape((8, 3), (16, 3), (21, 27), (3, 27))
+    g.shape((10, 6), (14, 6), (16, 18), (8, 18), on=0)
+    g.box(5, 24, 19, 24, 0)
+    tip = [(2, 3), (12, 0), (22, 3)][i]
+    g.line(12, 19, *tip, on=0, width=3)
+    g.line(12, 19, *tip)
+    x, y = 12 + (tip[0] - 12) * 5 // 8, 19 + (tip[1] - 19) * 5 // 8
+    g.box(x - 2, y - 1, x + 2, y + 2)
+    return g
+
+
+def tape(i):
+    g = Grid(33, 22)
+    g.box(1, 0, 31, 21)
+    g.box(0, 1, 32, 20)
+    g.box(2, 2, 30, 14, 0)
+    g.box(4, 4, 28, 4)
+    g.shade(4, 6, 28, 6)
+    for x in (9, 23):
+        g.disc(x, 10, 4)
+        g.disc(x, 10, 2, 0)
+        for k in range(3):
+            a = pi * (2 * k / 3 + i / 6)
+            g.image.putpixel((round(x + 2 * cos(a)), round(10 + 2 * sin(a))), 1)
+    g.box(14, 9, 18, 12)
+    g.shape((8, 21), (10, 17), (22, 17), (24, 21), on=0)
+    g.shade(10, 18, 22, 20)
+    return g
+
+
+def plug(_):
+    g = Grid(13, 40)
+    g.box(5, 0, 7, 1)
+    g.box(4, 2, 8, 4)
+    g.box(5, 5, 7, 6)
+    for y in (7, 11, 15):
+        g.box(4, y, 8, y)
+    g.box(4, 8, 4, 18)
+    g.box(8, 8, 8, 18)
+    g.box(2, 19, 10, 20)
+    g.shade(2, 21, 10, 28)
+    g.box(2, 21, 2, 28)
+    g.box(10, 21, 10, 28)
+    g.box(3, 29, 9, 33)
+    for y in range(34, 40):
+        g.box(5, y, 7, y)
+        g.image.putpixel((5 + y % 3, y), 0)
+    return g
+
+
+def cup(i):
+    g = Grid(27, 26)
+    g.ring(20, 16, 5, 2)
+    g.box(3, 10, 20, 19)
+    g.box(4, 20, 19, 21)
+    g.box(6, 22, 17, 22)
+    g.box(5, 12, 5, 18, 0)
+    g.box(0, 24, 24, 25)
+    for k, x in enumerate((7, 12, 17)):
+        for y in range(7):
+            g.image.putpixel((x + (0, 1, 1, 0, 0, -1)[(y + i * 2 + k * 3) % 6], y + (k & 1)), 1)
+    return g
+
+
+def plant(i):
+    g = Grid(25, 30)
+    g.box(5, 20, 19, 22)
+    g.shape((6, 23), (18, 23), (16, 29), (8, 29))
+    g.box(9, 25, 9, 27, 0)
+    if i == 0:
+        g.line(12, 19, 12, 11, 15, 8, 18, 8, 20, 11)
+        g.rows(18, 10, "  ##", " ###", "### ", "##  ")
+        g.rows(5, 14, " ### ", "#####", "##   ", "#    ")
+        g.line(9, 15, 12, 17)
+    if i >= 1:
+        g.line(12, 19, 12, 8)
+        g.rows(13, 9, "  #####", " ######", "###### ", "####   ")
+        g.rows(4, 12, "#####   ", "######  ", " ###### ", "   #### ")
+    if i >= 2:
+        g.rows(13, 2, "   ####", "  #####", " ###### ", "####### ", " ####  ")
+        g.rows(3, 4, " ####  ", "###### ", "########", " #######", "   #### ")
+        g.rows(10, 0, " ## ", "####", "####", " ## ")
+    return g
+
+
+def hourglass(i):
+    g = Grid(19, 28)
+    g.box(0, 0, 18, 2)
+    g.box(0, 25, 18, 27)
+    for y in range(3, 25):
+        d = abs(y - 13.5)
+        half = max(1, min(7, round(d * 0.9)))
+        inside = y - 3 >= 2 + i * 3 if y < 14 else 24 - y < 1 + i * 3
+        g.box(9 - half, y, 9 + half, y, 0)
+        if inside:
+            g.shade(9 - half + 1, y, 9 + half - 1, y) if y < 14 else g.box(9 - half + 1, y, 9 + half - 1, y)
+        g.box(9 - half, y, 9 - half, y)
+        g.box(9 + half, y, 9 + half, y)
+    if i < 3:
+        for y in range(14, 25, 2):
+            g.image.putpixel((9, y), 1)
+    return g
+
+
+def bulb(i):
+    g = Grid(29, 30)
+    x = 14
+    if i:
+        g.disc(x, 12, 7)
+        g.box(x - 4, 17, x + 4, 21)
+        g.rows(x - 4, 9, "#.#.#.#.#".replace(".", "0"), "#0#0#0#0#")
+        g.line(x - 4, 9, x - 2, 13, x, 9, x + 2, 13, x + 4, 9, on=0)
+        for k in range(8):
+            a = pi * (0.75 + k * 1.5 / 7)
+            g.line(round(x + 10 * cos(a)), round(12 + 10 * sin(a)), round(x + 12 * cos(a)), round(12 + 12 * sin(a)))
+    else:
+        g.ring(x, 12, 7)
+        g.box(x - 4, 17, x + 4, 21)
+        g.box(x - 3, 17, x + 3, 20, 0)
+        g.line(x - 3, 10, x - 1, 14, x, 11, x + 1, 14, x + 3, 10)
+    for y in (22, 24, 26):
+        g.box(x - 4, y, x + 4, y)
+    g.box(x - 2, 28, x + 2, 28)
+    return g
+
+
+def fan(i):
+    g = Grid(27, 30)
+    g.ring(13, 13, 13)
+    for k in range(3):
+        a = pi * (2 * k / 3 + i * 2 / 9)
+        for far in range(3, 11):
+            turn = a + far * 0.05
+            g.disc(round(13 + far * cos(turn)), round(13 + far * sin(turn)), 1 + (far > 5))
+    g.disc(13, 13, 3, 0)
+    g.disc(13, 13, 2)
+    g.box(11, 27, 15, 27)
+    g.box(5, 28, 21, 29)
+    return g
+
+
+def dice(i):
+    g = Grid(25, 25)
+    g.box(1, 0, 23, 24)
+    g.box(0, 1, 24, 23)
+    g.box(2, 2, 22, 22, 0)
+    spots = {1: "c", 2: "ai", 3: "aci", 4: "agdi", 5: "agcdi", 6: "agdibh"}[i + 1]
+    where = dict(a=(7, 6), b=(7, 12), d=(7, 18), c=(12, 12), g=(17, 6), h=(17, 12), i=(17, 18))
+    for s in spots:
+        g.disc(*where[s], 2)
+    return g
+
+
+def speaker(i):
+    g = Grid(31, 30)
+    g.box(6, 0, 24, 27)
+    g.disc(15, 6, 3, 0)
+    g.disc(15, 6, 1)
+    g.disc(15, 18, 7, 0)
+    g.disc(15, 18, 5)
+    g.disc(15, 18, 2, 0)
+    g.box(8, 28, 10, 29)
+    g.box(20, 28, 22, 29)
+    for k in range(i):
+        for side in (-1, 1):
+            x = 15 + side * (11 + k * 3)
+            g.box(x, 15 - k * 2, x, 21 + k * 2)
+    return g
+
+
+def moon(i):
+    g = Grid(25, 25)
+    r = 12
+    for y in range(-r, r + 1):
+        half = (r * r + r * 0.6 - y * y) ** 0.5
+        for x in range(-r, r + 1):
+            if abs(x) > half:
+                continue
+            edge = half * cos(2 * pi * i / 8)
+            lit = x > edge if i < 4 else x < -edge if i > 4 else True
+            if lit and i:
+                g.image.putpixel((12 + x, 12 + y), 1)
+            elif (x + y) % 4 == 0 and (x - y) % 4 == 0 or abs(x) + 1 > half:
+                g.image.putpixel((12 + x, 12 + y), 1)
+    for x, y, s in ((9, 8, 2), (15, 14, 2), (11, 17, 1), (16, 7, 1)):
+        for py in range(y, y + s):
+            for px in range(x, x + s):
+                g.image.putpixel((px, py), 0)
+    return g
+
+
+def cat(i):
+    g = Grid(29, 26)
+    g.shape((3, 1), (3, 12), (11, 5))
+    g.shape((25, 1), (25, 12), (17, 5))
+    g.shape((5, 5), (5, 9), (8, 6), on=0)
+    g.shape((23, 5), (23, 9), (20, 6), on=0)
+    g.disc(14, 14, 11)
+    for x in (9, 19):
+        if i:
+            g.box(x - 2, 13, x + 2, 13, 0)
+        else:
+            g.disc(x, 13, 2, 0)
+            g.box(x, 12, x, 14)
+    g.rows(12, 17, "00000", " 000 ", "  0  ", "00 00".replace("0", "0"))
+    for y in (16, 19):
+        g.box(0, y, 4, y)
+        g.box(24, y, 28, y)
+        g.box(4, y, 6, y, 0)
+        g.box(22, y, 24, y, 0)
+    return g
+
+
+def printer(i):
+    g = Grid(29, 28)
+    g.frame(0, 0, 28, 27)
+    g.frame(1, 1, 27, 26)
+    g.box(2, 22, 26, 25)
+    g.box(4, 23, 8, 24, 0)
+    g.box(24, 23, 24, 24, 0)
+    top = (18, 14, 10)[i]
+    g.box(4, 20, 24, 20)
+    for y in range(top, 20):
+        half = 6 if y > 13 else 4
+        g.box(14 - half, y, 14 + half, y, 0 if y % 2 else 1)
+        g.image.putpixel((14 - half, y), 1)
+        g.image.putpixel((14 + half, y), 1)
+    x = (10, 17, 13)[i]
+    g.box(2, top - 7, 26, top - 7)
+    g.box(x - 2, top - 9, x + 2, top - 4)
+    g.box(x - 1, top - 3, x + 1, top - 3)
+    g.box(x, top - 2, x, top - 1)
+    return g
+
+
+def camera(i):
+    g = Grid(31, 24)
+    g.box(9, 0, 21, 5)
+    g.box(1, 4, 29, 23)
+    g.box(0, 5, 30, 22)
+    g.box(2, 9, 28, 9, 0)
+    g.disc(15, 14, 7, 0)
+    g.disc(15, 14, 6)
+    g.disc(15, 14, (4, 1)[i], 0)
+    g.disc(15, 14, (2, 0)[i])
+    g.box(24, 6, 26, 7, 0)
+    g.box(3, 2, 6, 3)
+    return g
+
+
+ART = [("metronome", metronome, 3), ("tape", tape, 4), ("plug", plug, 1), ("cup", cup, 3), ("plant", plant, 3),
+       ("hourglass", hourglass, 4), ("bulb", bulb, 2), ("fan", fan, 3), ("dice", dice, 6), ("speaker", speaker, 3),
+       ("moon", moon, 8), ("cat", cat, 2), ("printer", printer, 3), ("camera", camera, 2)]
+
+HEADER = """#ifndef BISTABLE_ART_H
+#define BISTABLE_ART_H
+
+#include "bistable.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+@NAMES@
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+"""
+
+
+def main():
+    code, names, sheet, total = "", "", [], 0
+    for name, draw, frames in ART:
+        shots = [draw(i).image for i in range(frames)]
+        w, h = shots[0].size
+        data = b"".join(s.tobytes() for s in shots)
+        rows = "\n".join("    " + " ".join(f"0x{b:02X}," for b in data[i : i + 16]) for i in range(0, len(data), 16))
+        code += f"\nstatic const uint8_t {name}_dots[] = {{\n{rows}\n}};\nconst bi_drawing bi_art_{name} = {{{name}_dots, {w}, {h}, {frames}}};\n"
+        names += f"/** {name.capitalize()}, {frames} frame{'s' * (frames > 1)}. */\nextern const bi_drawing bi_art_{name};\n"
+        sheet.append(shots)
+        total += len(data)
+    (SRC / "bistable_art.c").write_text('#include "bistable_art.h"\n' + code)
+    (SRC / "bistable_art.h").write_text(HEADER.replace("@NAMES@", names.rstrip()))
+    print(f"{len(ART)} drawings, {total:,} bytes")
+    if len(sys.argv) > 1:
+        k = 4
+        out = Image.new("L", (8 * 36 * k, 7 * 44 * k), 235)
+        x = y = 0
+        for shots in sheet:
+            if x + len(shots) > 8:
+                x, y = 0, y + 1
+            for s in shots:
+                big = s.convert("L").point(lambda v: 235 - v * 215 // 255).resize((s.width * k, s.height * k), Image.NEAREST)
+                out.paste(big, (x * 36 * k + 8, y * 44 * k + 8))
+                x += 1
+        out.save(sys.argv[1])
+
+
+main()

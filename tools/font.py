@@ -6,8 +6,9 @@
 
   font.py smooth JetBrainsMono-Medium.ttf
       Build src/bistable_smooth.h and .c, the soft-edged letters and icons for
-      color screens. Needs Pillow, NumPy and SciPy:
-      uv run --with pillow --with numpy --with scipy tools/font.py smooth FONT
+      color screens. Without a font, the letters stay and only the icons are
+      drawn again. Needs Pillow, NumPy and SciPy:
+      uv run --with pillow --with numpy --with scipy tools/font.py smooth [FONT]
 
   font.py cjk --lang zh_hans --name my_font --out my_font.h main.c
       Collect the Chinese, Japanese or Korean characters used in your files and
@@ -21,6 +22,7 @@ Glyphs come from Fusion Pixel Font by TakWolf, under the SIL Open Font License.
 import argparse
 import hashlib
 import io
+import re
 import struct
 import sys
 import urllib.request
@@ -253,21 +255,15 @@ extern const uint8_t bi_smooth[BI_SMOOTH_SIZE];
 """
 
 
-def make_smooth(path):
+def built_letters():
+    text = (ROOT / "src" / "bistable_smooth.c").read_text()
+    data = bytes(int(x, 16) for x in re.findall(r"0x([0-9A-F]{2}),", text))
+    return data[6 : 6 + 97 * 140]
+
+
+def letters(path, fine, field):
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
-    from scipy.ndimage import distance_transform_edt
-    from signs import SIGNS, draw
-
-    fine = 32
-
-    def field(shape, w, h):
-        far = distance_transform_edt(shape) - distance_transform_edt(~shape)
-        edge = fine // 2 - 1
-        rows = [[far[y * fine + edge : y * fine + edge + 2, x * fine + edge : x * fine + edge + 2].mean() / fine
-                 for x in range(w)] for y in range(h)]
-        level = np.clip(np.round(7.5 + 4 * np.array(rows)), 0, 15).astype(int).ravel()
-        return bytes(int(a) << 4 | int(b) for a, b in zip(level[::2], level[1::2]))
 
     font = ImageFont.truetype(path, 1000)
     cap = -font.getbbox("H", anchor="ls")[1]
@@ -283,6 +279,25 @@ def make_smooth(path):
         cell.paste(small, (round(pad + 6 * fine - (200 + advance / 2) * wide), round(pad + 14.85 * fine - 1100 * high)))
         shape = np.array(cell)[pad:-pad, pad:-pad] > 127
         out += field(shape, 14, 20)
+    return out
+
+
+def make_smooth(path):
+    import numpy as np
+    from scipy.ndimage import distance_transform_edt
+    from signs import SIGNS, draw
+
+    fine = 32
+
+    def field(shape, w, h):
+        far = distance_transform_edt(shape) - distance_transform_edt(~shape)
+        edge = fine // 2 - 1
+        rows = [[far[y * fine + edge : y * fine + edge + 2, x * fine + edge : x * fine + edge + 2].mean() / fine
+                 for x in range(w)] for y in range(h)]
+        level = np.clip(np.round(7.5 + 4 * np.array(rows)), 0, 15).astype(int).ravel()
+        return bytes(int(a) << 4 | int(b) for a, b in zip(level[::2], level[1::2]))
+
+    out = letters(path, fine, field) if path else built_letters()
     signs = read_icons()
     if len(signs) != len(SIGNS):
         sys.exit("tools/signs.py and fonts/icons.txt list different icons")
@@ -312,7 +327,7 @@ def main():
     cjk.add_argument("--common", action="store_true")
     cjk.add_argument("--small", action="store_true")
     smooth = sub.add_parser("smooth")
-    smooth.add_argument("font")
+    smooth.add_argument("font", nargs="?")
     args = parser.parse_args()
     if args.command == "icons":
         make_icons()

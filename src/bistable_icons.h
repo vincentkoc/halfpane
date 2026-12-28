@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define BI_ICONS_SIZE 1782
+#define BI_ICONS_SIZE 2374
 
 extern const uint8_t bi_icons[BI_ICONS_SIZE];
 
@@ -59,6 +59,22 @@ extern const uint8_t bi_icons[BI_ICONS_SIZE];
 #define BI_ICON_LEFT "\xEE\x80\xAD"
 #define BI_ICON_RIGHT "\xEE\x80\xAE"
 #define BI_ICON_PERSON "\xEE\x80\xAF"
+#define BI_ICON_RECORD "\xEE\x80\xB0"
+#define BI_ICON_LOOP "\xEE\x80\xB1"
+#define BI_ICON_HEADPHONES "\xEE\x80\xB2"
+#define BI_ICON_JACK "\xEE\x80\xB3"
+#define BI_ICON_USB "\xEE\x80\xB4"
+#define BI_ICON_METRONOME "\xEE\x80\xB5"
+#define BI_ICON_MONO "\xEE\x80\xB6"
+#define BI_ICON_STEREO "\xEE\x80\xB7"
+#define BI_ICON_SINE "\xEE\x80\xB8"
+#define BI_ICON_TRIANGLE "\xEE\x80\xB9"
+#define BI_ICON_SAW "\xEE\x80\xBA"
+#define BI_ICON_SQUARE "\xEE\x80\xBB"
+#define BI_ICON_CAMERA "\xEE\x80\xBC"
+#define BI_ICON_LEAF "\xEE\x80\xBD"
+#define BI_ICON_CUP "\xEE\x80\xBE"
+#define BI_ICON_TIMER "\xEE\x80\xBF"
 
 static inline const char *bi_icon_wifi(int level) {
   static const char *const names[4] = {BI_ICON_WIFI_OFF, BI_ICON_WIFI_1, BI_ICON_WIFI_2, BI_ICON_WIFI_3};

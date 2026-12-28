@@ -106,3 +106,35 @@ pub const LEFT: &CStr = c"\u{E02D}";
 pub const RIGHT: &CStr = c"\u{E02E}";
 /// Person.
 pub const PERSON: &CStr = c"\u{E02F}";
+/// Record.
+pub const RECORD: &CStr = c"\u{E030}";
+/// Loop.
+pub const LOOP: &CStr = c"\u{E031}";
+/// Headphones.
+pub const HEADPHONES: &CStr = c"\u{E032}";
+/// Jack.
+pub const JACK: &CStr = c"\u{E033}";
+/// Usb.
+pub const USB: &CStr = c"\u{E034}";
+/// Metronome.
+pub const METRONOME: &CStr = c"\u{E035}";
+/// Mono.
+pub const MONO: &CStr = c"\u{E036}";
+/// Stereo.
+pub const STEREO: &CStr = c"\u{E037}";
+/// Sine.
+pub const SINE: &CStr = c"\u{E038}";
+/// Triangle.
+pub const TRIANGLE: &CStr = c"\u{E039}";
+/// Saw.
+pub const SAW: &CStr = c"\u{E03A}";
+/// Square.
+pub const SQUARE: &CStr = c"\u{E03B}";
+/// Camera.
+pub const CAMERA: &CStr = c"\u{E03C}";
+/// Leaf.
+pub const LEAF: &CStr = c"\u{E03D}";
+/// Cup.
+pub const CUP: &CStr = c"\u{E03E}";
+/// Timer.
+pub const TIMER: &CStr = c"\u{E03F}";

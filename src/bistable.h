@@ -15,7 +15,7 @@ extern "C" {
 #define BI_MAX_WEIGHTS 8
 #define BI_MAX_PAGERS 4
 #define BI_MAX_FONTS 4
-#define BI_DRAWS 13
+#define BI_DRAWS 19
 #define BI_MAX_TYPED 8
 #define BI_DITHER 0x8000u
 #define BI_RGB(r, g, b) ((uint16_t)(((r) >> 3 << 11) | ((g) >> 2 << 5) | ((b) >> 3)))
@@ -125,6 +125,12 @@ typedef struct {
   /** Change this when the pixels change. */
   uint16_t stamp;
 } bi_picture;
+
+/** A drawing in one ink, one bit per pixel. Frames follow each other in `bits`. */
+typedef struct {
+  const uint8_t *bits;
+  uint8_t w, h, frames;
+} bi_drawing;
 
 typedef struct {
   bi_rect r;
@@ -291,6 +297,27 @@ void bi_tape(bi_ui *ui, const char *label, int32_t value, int32_t lo, int32_t hi
 /** A compass card. `bug` marks a bearing, or is -1. */
 void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt *opt);
 
+/** What is being edited: `big` in a solid block, such as a track number, with a name and a note beside it. */
+void bi_plate(bi_ui *ui, const char *label, const char *big, const char *note, const bi_opt *opt);
+/** Up to 32 upright meters side by side. `names` is optional, and `at` marks one of them, or is -1. */
+void bi_levels(bi_ui *ui, const char *label, const char *const *names, const int32_t *values, int n, int32_t lo,
+               int32_t hi, int at, const bi_opt *opt);
+/** A curve on a dotted grid with a fixed range, such as a filter or a heating plan. */
+void bi_curve(bi_ui *ui, const char *label, const int32_t *data, int n, int32_t lo, int32_t hi, const bi_opt *opt);
+/** A needle meter. */
+void bi_vu(bi_ui *ui, const char *label, int32_t value, int32_t lo, int32_t hi, const bi_opt *opt);
+/** A recording as a waveform. The part from `from` up to `to` is solid, and the rest is faint. */
+void bi_wave(bi_ui *ui, const char *label, const int32_t *data, int n, int from, int to, const bi_opt *opt);
+/** What the real knobs beside the screen do now, from top to bottom. `values` is optional, from 0 to 100. */
+void bi_hints(bi_ui *ui, const char *const *names, const int32_t *values, int n, const bi_opt *opt);
+/** A drawing at the largest whole size that fits, such as one from bistable_art.h. */
+void bi_art(bi_ui *ui, const char *label, const bi_drawing *art, int frame, const bi_opt *opt);
+/**
+ * A QR code for up to 134 bytes of text, such as "WIFI:T:WPA;S:name;P:password;;". It is always dark on
+ * light. Returns false if the text is too long or the cell too small.
+ */
+bool bi_qr(bi_ui *ui, const char *label, const char *text, const bi_opt *opt);
+
 /** Bytes for `px` and numbers for `work` in bi_dither. */
 #define BI_DITHER_BYTES(w, h) (((size_t)(w) + 1) / 2 * (size_t)(h))
 #define BI_DITHER_WORK(w) (((size_t)(w) + 2) * 6)
@@ -318,6 +345,11 @@ int bi_fader(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t h
              const bi_opt *opt);
 int bi_knob(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t hi,
             const bi_opt *opt);
+/** A value with a middle, such as pan. `low` and `high` name the ends. */
+int bi_balance(bi_ui *ui, const char *label, const char *low, const char *high, int32_t *value, int32_t lo,
+               int32_t hi, const bi_opt *opt);
+/** A tall ruler with a tag that carries the number. */
+int bi_ruler(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t hi, const bi_opt *opt);
 int bi_stepper(bi_ui *ui, const char *label, int32_t *value, int32_t lo, int32_t hi,
                const bi_opt *opt);
 int bi_xy(bi_ui *ui, const char *label, int32_t *x, int32_t *y, int32_t lo, int32_t hi,

@@ -1,6 +1,7 @@
 #include "../src/bistable.c"
 #include "../src/bistable_icons.c"
 #include "../src/bistable_smooth.c"
+#include "../src/bistable_art.c"
 #include "cjk.h"
 
 #include <stdio.h>
@@ -117,7 +118,7 @@ static const char *const names3[] = {"A", "B", "C"};
 static const char *const modes[] = {"AUTO", "HEAT", "COOL", "OFF"};
 static const char *const lanes[] = {"KCK", "SNR", "HAT"};
 
-enum { WIDGETS = 40, CONTROLS_FROM = 9, CONTROLS_TO = 17, CJK = 128 };
+enum { WIDGETS = 50, CONTROLS_FROM = 9, CONTROLS_TO = 17, CJK = 128 };
 
 static const char *const cjk_names[] = {"客厅温度", "风扇", BI_ICON_FAN "湿度"};
 static const char *const badges[] = {"09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_2 "52"};
@@ -205,6 +206,24 @@ static int widget_at(bi_ui *ui, int kind, model *m, int flavor) {
     case 37: bi_trail(ui, "TRACK", m->path, 12, &o); return 0;
     case 38: bi_scope(ui, "RADAR", m->blips, 4, -1, NULL); bi_callout(ui, m->blips[0].x, m->blips[0].y, names3, modes, 3, &o); return 0;
     case 39: return bi_input(ui, "NAME", m->name, sizeof m->name, &o);
+    case 40: bi_plate(ui, "TR", names3[m->v[3]], BI_ICON_STEREO, &o); return 0;
+    case 41: {
+      int32_t levels[3] = {m->v[1], m->v[2], m->v[5]};
+      bi_levels(ui, "OUT", names3, levels, 3, 0, 1000, m->v[3], &o);
+      return 0;
+    }
+    case 42: return bi_balance(ui, "PAN", "L", "R", &m->v[6], -500, 500, &o);
+    case 43: return bi_ruler(ui, "SEND", &m->v[5], 0, 1000, &o);
+    case 44: bi_curve(ui, "EQ", m->hist, 40, -300, 300, &o); return 0;
+    case 45: bi_vu(ui, "COMP", m->v[1], 0, 1000, &o); return 0;
+    case 46: bi_wave(ui, "TRIM", m->hist, 40, 8, 30, &o); return 0;
+    case 47: {
+      int32_t knobs[3] = {m->v[1] / 10, m->v[2] / 10, m->v[5] / 10};
+      bi_hints(ui, modes, flavor & 1 ? NULL : knobs, 3, &o);
+      return 0;
+    }
+    case 48: bi_art(ui, "BEAT", &bi_art_metronome, (int)m->v[2], &o); return 0;
+    case 49: bi_qr(ui, "WI-FI", modes[m->v[4]], &o); return 0;
     case 31: return bi_range(ui, "LOOP", &m->v[5], &m->v[7], 0, 1000, &o);
     default: return bi_xy(ui, "PAD", &m->v[5], &m->v[7], 0, 1000, &o);
   }
@@ -450,7 +469,7 @@ static int tap_button(rig *r, int kind, model *m, uint32_t *now, uint32_t hold) 
 }
 
 static void test_one_button(void) {
-  for (int kind = CONTROLS_FROM; kind <= 31; kind = kind == CONTROLS_TO ? 29 : kind + 1) {
+  for (int kind = CONTROLS_FROM; kind <= 43; kind = kind == CONTROLS_TO ? 29 : kind == 31 ? 42 : kind + 1) {
     rig *r = make(bi_panel_epd_250x122(), 0);
     r->dev.panel.busy = NULL;
     model m;
@@ -583,7 +602,7 @@ static void test_fonts(void) {
   bi_ui *ui = &r->ui;
   const char *s = "A" BI_ICON_WIFI_OFF "温\xC2\xB0" "\xF0\x9F\x98\x80" "龘";
   int first = next_glyph(ui, &s), icon = next_glyph(ui, &s), cjk = next_glyph(ui, &s);
-  CHECK(first == 'A' - 32 && icon == GLYPHS && cjk >= GLYPHS + 48, "glyphs %d %d %d", first, icon, cjk);
+  CHECK(first == 'A' - 32 && icon == GLYPHS && cjk >= GLYPHS + 64, "glyphs %d %d %d", first, icon, cjk);
   CHECK(next_glyph(ui, &s) == 95 && next_glyph(ui, &s) == '?' - 32 && next_glyph(ui, &s) == '?' - 32, "fallback");
   CHECK(next_glyph(ui, &s) == -1, "end");
   static const char *const broken[] = {"\xE6", "\xE6\xB8", "\xFF\xFF", "\x80", "A\xC2"};
@@ -609,6 +628,36 @@ static void test_fonts(void) {
     CHECK(((code[0] & 0x7F) << 8 | code[1]) != mark, "a line starts with a comma");
   }
   CHECK(lines == 2, "%d lines", lines);
+  static const struct {
+    const char *text;
+    int lengths[2];
+  } broken_lines[] = {{"BY 64\nDOTS", {5, 4}}, {"A B 今天多云转晴温度今天多云转晴温度今天多云", {4 + 2 * 16, 2 * 4}}};
+  for (int i = 0; i < 2; i++) {
+    bi_begin(ui, 1);
+    bi_label(ui, broken_lines[i].text, NULL);
+    CHECK(bi_end(ui) == BI_DREW && ui->cmd_n == 2, "two lines, not %d", ui->cmd_n);
+    for (int k = 0; k < 2; k++)
+      CHECK(c[k].len == broken_lines[i].lengths[k], "text %d line %d has %d bytes", i, k, c[k].len);
+  }
+  free(r);
+}
+
+static void test_qr(void) {
+  rig *r = make(bi_panel_web(60, 60, 1), 0);
+  bi_ui *ui = &r->ui;
+  char s[136] = {0};
+  for (int n = 0; n <= 135; n++) {
+    if (n) s[n - 1] = (char)('A' + n % 26);
+    bi_begin(ui, 0);
+    bool drawn = bi_qr(ui, NULL, s, NULL);
+    CHECK(bi_end(ui) < BI_ERR_MEMORY, "draw %d", n);
+    CHECK(drawn == (n > 0 && n <= 134), "%d bytes: %d", n, drawn);
+  }
+  free(r);
+  r = make(bi_panel_web(24, 24, 1), 0);
+  bi_begin(&r->ui, 0);
+  CHECK(!bi_qr(&r->ui, NULL, "HI", NULL), "too small for a code");
+  bi_end(&r->ui);
   free(r);
 }
 
@@ -1041,7 +1090,7 @@ int main(int argc, char **argv) {
   } tests[] = {{"strips", test_strips},       {"detail", test_detail},   {"button", test_one_button},
                {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
                {"limits", test_limits},       {"paging", test_paging},
-               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures}, {"input", test_input}, {"callout", test_callout},
+               {"fonts", test_fonts},         {"colors", test_colors}, {"qr", test_qr}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures}, {"input", test_input}, {"callout", test_callout},
                {"golden", test_golden},       {"parity", test_parity}};
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
     if (*only && strcmp(only, tests[i].name)) continue;
