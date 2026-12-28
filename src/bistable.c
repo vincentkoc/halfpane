@@ -126,7 +126,6 @@ static const uint8_t quarter_sine[65] = {
     189, 193, 197, 201, 205, 208, 212, 215, 219, 222, 225, 228, 231, 233, 236, 238, 240,
     242, 244, 246, 247, 249, 250, 251, 252, 253, 254, 254, 255, 255, 255};
 
-
 static int imin(int a, int b) { return a < b ? a : b; }
 static int imax(int a, int b) { return a > b ? a : b; }
 
@@ -388,10 +387,21 @@ static bi_rect within(const raster *r, int x, int y, int w, int h) {
   return rect(x0, y0, imin(x + w, r->x1) - x0, imin(y + h, r->y1) - y0);
 }
 
+static void run(const raster *r, int X, int Y, int n, int ink, int cover, bool fill) {
+  if (r->format == BI_FMT_565 && cover >= FULL) {
+    uint8_t *p = r->px + (Y - r->by) * r->stride + (X - r->bx) * 2;
+    uint8_t high = (uint8_t)(r->palette[ink] >> 8), low = (uint8_t)r->palette[ink];
+    for (; n > 0; n--) {
+      *p++ = high;
+      *p++ = low;
+    }
+  }
+  for (; n > 0; n--) pixel(r, X++, Y, ink, cover, fill);
+}
+
 static void block(const raster *r, int x, int y, int w, int h, int ink, int cover, bool fill) {
   bi_rect b = within(r, x, y, w, h);
-  for (int Y = b.y; Y < b.y + b.h; Y++)
-    for (int X = b.x; X < b.x + b.w; X++) pixel(r, X, Y, ink, cover, fill);
+  for (int Y = b.y; Y < b.y + b.h; Y++) run(r, b.x, Y, b.w, ink, cover, fill);
 }
 
 static int corner(int at, int len, int round) {
@@ -406,7 +416,14 @@ static void draw_box(const raster *r, int x, int y, int w, int h, int round, int
   round = imin(round, imin(w, h));
   for (int Y = b.y; Y < b.y + b.h; Y++) {
     int i = Y - y, dy = corner(i, h, round), side = imin(i, h - 1 - i);
+    int rim = dy ? round / 2 + 1 : thick, flat = imin(x + w - rim, b.x + b.w);
     for (int X = b.x; X < b.x + b.w; X++) {
+      if (X >= x + rim && X < flat) {
+        if (ink != NO_INK) run(r, X, Y, flat - X, ink, FULL, dither);
+        if (side < thick) run(r, X, Y, flat - X, edge, soft, false);
+        X = flat - 1;
+        continue;
+      }
       int j = X - x, dx = dy ? corner(j, w, round) : 0, out = FULL, in = FULL;
       if (dx) {
         int depth = round * 8 - (int)root((uint32_t)(dx * dx + dy * dy) * 64u);
@@ -499,11 +516,19 @@ static void draw_field(const raster *r, const uint8_t *field, int w, int h, int 
   bi_rect b = within(r, x, y, W, H);
   int slope = imax(H * 16 / h, 8);
   for (int Y = b.y; Y < b.y + b.h; Y++) {
-    int v = (2 * (Y - y) + 1) * h * 8 / H - 8, fv = v & 15;
+    int v = (2 * (Y - y) + 1) * h * 8 / H - 8, fv = v & 15, last = -1;
+    int nw = 0, ne = 0, sw = 0, se = 0;
     for (int X = b.x; X < b.x + b.w; X++) {
       int u = (2 * (X - x) + 1) * w * 8 / W - 8, fu = u & 15;
-      int above = texel(field, w, h, u >> 4, v >> 4) * (16 - fu) + texel(field, w, h, (u >> 4) + 1, v >> 4) * fu;
-      int below = texel(field, w, h, u >> 4, (v >> 4) + 1) * (16 - fu) + texel(field, w, h, (u >> 4) + 1, (v >> 4) + 1) * fu;
+      if (u >> 4 != last || X == b.x) {
+        last = u >> 4;
+        nw = texel(field, w, h, last, v >> 4);
+        ne = texel(field, w, h, last + 1, v >> 4);
+        sw = texel(field, w, h, last, (v >> 4) + 1);
+        se = texel(field, w, h, last + 1, (v >> 4) + 1);
+      }
+      if (!(nw | ne | sw | se)) continue;
+      int above = nw * (16 - fu) + ne * fu, below = sw * (16 - fu) + se * fu;
       int level = above * (16 - fv) + below * fv - 1920;
       int cover = (int)clamp32(FULL / 2 + level * slope / 512, 0, FULL);
       if (cover) pixel(r, X, Y, ink, cover, false);
@@ -548,7 +573,8 @@ static void draw_wide(const raster *r, const bi_cmd *c, int x, int y, int g) {
 }
 
 static void draw_text(const raster *r, const bi_cmd *c, const uint8_t *codes) {
-  int z = r->zoom, x = c->x * z, y = c->y * z;
+  int z = r->zoom, x = c->x * z, y = c->y * z, size = imax(c->a, 1) * z;
+  if (y - size >= r->y1 || y + 10 * size <= r->y0) return;
   for (int i = 0; i < c->len; i++) {
     int g = codes[i];
     if (g & 0x80) g = (g & 0x7F) << 8 | codes[++i];
