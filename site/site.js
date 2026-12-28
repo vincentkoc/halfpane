@@ -30,8 +30,12 @@ const KINDS = {
     colors: [[34, 34, 36], PAPER, [218, 186, 52], [172, 46, 44], PAPER, [48, 84, 160], [52, 122, 84]],
   },
 };
-const RGB = new Uint32Array(65536);
-for (let c = 0; c < 65536; c++) RGB[c] = rgba([(c >> 11) * 8.226, ((c >> 5) & 63) * 4.048, (c & 31) * 8.226].map(Math.round));
+const owner = (then) => (entries) => entries.forEach((e) => then(e.target.screen, e.isIntersecting));
+const near = new IntersectionObserver(owner((s, here) => {
+  s.near = here;
+  if (here) s.build();
+}), { rootMargin: "100% 0px" });
+const seeing = new IntersectionObserver(owner((s, here) => (s.visible = here)), { rootMargin: "60px" });
 
 class Screen {
   constructor(canvas, kind, scene, size, { follow = true, zoom = 0 } = {}) {
@@ -45,13 +49,14 @@ class Screen {
     this.home = kind;
     this.partials = this.fulls = 0;
     this.sent = 1;
-    this.visible = false;
-    this.setup(kind, false);
-    new IntersectionObserver(([e]) => (this.visible = e.isIntersecting), { rootMargin: "60px" }).observe(canvas);
+    this.near = this.visible = this.opened = false;
+    this.kind = kind;
+    canvas.screen = this;
+    near.observe(canvas);
+    seeing.observe(canvas);
   }
 
-  setup(kind = this.kind, keep = true) {
-    const [w, h, css] = this.size();
+  place(kind, [w, h, css]) {
     const look = KINDS[kind];
     const ratio = devicePixelRatio;
     const zoom = look.fine ? this.zoomed || Math.max(2, Math.min(4, Math.round(css * ratio))) : 1;
@@ -65,13 +70,22 @@ class Screen {
     this.canvas.style.height = `${tall * dot}px`;
     if (key === this.key) return;
     this.key = key;
+    this.zoom = zoom;
+    this.waiting = true;
+    this.canvas.classList.toggle("fine", !!look.fine);
+    const back = look.colors[look.format > 5 ? 1 : 0];
+    this.canvas.parentElement.style.setProperty("--screen", `rgb(${back.join(" ")})`);
+    if (this.near) this.build();
+  }
+
+  build() {
+    if (!this.waiting) return;
+    const { look, zoom } = this, [w, h] = this.dots, tall = look.format === 1 ? h & ~7 : h;
+    this.waiting = false;
     this.w = this.canvas.width = w * zoom;
     this.h = this.canvas.height = tall * zoom;
     this.drive = null;
     this.stale = false;
-    this.canvas.classList.toggle("fine", !!look.fine);
-    const back = look.colors[look.format > 5 ? 1 : 0];
-    this.canvas.parentElement.style.setProperty("--screen", `rgb(${back.join(" ")})`);
     if (!look.fine) {
       this.next = new Uint8Array(w * tall);
       this.shown = new Uint8Array(w * tall);
@@ -81,7 +95,8 @@ class Screen {
       this.solid = Uint32Array.from(look.colors, rgba);
       if (look.format > 5) this.shown.fill(1);
     }
-    ui.open(this.id, this.w, this.h, look.fine ? 4 : look.format, look.flags || 0, zoom, look.live || 0, keep ? 1 : 0, look.look || 0);
+    ui.open(this.id, this.w, this.h, look.fine ? 4 : look.format, look.flags || 0, zoom, look.live || 0, this.opened ? 1 : 0, look.look || 0);
+    this.opened = true;
     this.fresh = true;
     this.due = this.stepped = 0;
     if (look.fine) this.draw(performance.now());
@@ -90,14 +105,12 @@ class Screen {
 
   flush(x, y, w, h, at, len, plane) {
     if (plane) return;
-    const px = new Uint8Array(ui.memory.buffer, at, len);
     if (this.look.fine) {
-      const band = this.pen.createImageData(w, h);
-      const out = new Uint32Array(band.data.buffer);
-      for (let i = 0, j = 0; i < out.length; i++, j += 2) out[i] = RGB[(px[j] << 8) | px[j + 1]];
-      this.pen.putImageData(band, x, y);
+      const colors = new Uint8ClampedArray(ui.memory.buffer, ui.expand(at, w * h), w * h * 4);
+      this.pen.putImageData(new ImageData(colors, w, h), x, y);
       return;
     }
+    const px = new Uint8Array(ui.memory.buffer, at, len);
     const { bits, format, flags } = this.look;
     const row = format === 1 ? w : Math.ceil((w * bits) / 8);
     const flip = flags & 1;
@@ -193,7 +206,7 @@ class Screen {
   }
 
   tick(now) {
-    if (!this.visible) return;
+    if (!this.visible || this.waiting) return;
     if (this.drive) this.animate(now);
     if (!calm.matches && now - this.stepped > (this.look.flags & 2 ? 1000 : 125)) {
       this.stepped = now;
@@ -202,6 +215,11 @@ class Screen {
     }
     if (now >= this.due) this.draw(now);
   }
+}
+
+function arrange(list, mode) {
+  const sizes = list.map((s) => s.size());
+  list.forEach((s, i) => s.place(mode === undefined ? s.kind : mode || s.home, sizes[i]));
 }
 
 function touchable(screen) {
@@ -263,7 +281,7 @@ const hero = touchable(new Screen(document.querySelector("#hero"), "color", 8, (
 }));
 const resize = (w, h) => {
   sized = [Math.max(64, Math.round(w / 8) * 8), Math.max(32, Math.min(400, Math.round(h / 8) * 8))];
-  hero.setup();
+  arrange([hero]);
 };
 const grip = document.querySelector("#grip");
 let grab;
@@ -493,25 +511,13 @@ for (const [value, name, chips] of [["", "Mixed", ["#82a4ff", "#ffa028", "#e2e4e
   view.append(make(`<label><input type="radio" name="view" value="${value}"><i>${chips.map((c) => `<b style="background:${c}"></b>`).join("")}</i>${name}</label>`));
   menu.append(new Option(name, value));
 }
-let turn = 0;
 function show(mode, save) {
   if (!KINDS[mode]?.name) mode = "";
   menu.value = mode;
   view.querySelector(`[value="${mode}"]`).checked = true;
   document.documentElement.dataset.view = mode;
   document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.documentElement).backgroundColor;
-  const mine = ++turn;
-  const near = screens.filter((s) => s.follow).sort((a, b) => b.visible - a.visible);
-  const next = () => {
-    if (mine !== turn) return;
-    const until = performance.now() + 8;
-    while (near.length && performance.now() < until) {
-      const s = near.shift();
-      s.setup(mode || s.home);
-    }
-    if (near.length) requestAnimationFrame(next);
-  };
-  next();
+  arrange(screens.filter((s) => s.follow), mode);
   if (!save) return;
   const url = new URL(location);
   if (mode) url.searchParams.set("view", mode);
@@ -520,6 +526,7 @@ function show(mode, save) {
 }
 view.addEventListener("change", (e) => show(e.target.value, true));
 menu.addEventListener("change", () => show(menu.value, true));
+arrange(screens);
 show(new URL(location).searchParams.get("view") || "");
 
 const samples = {
@@ -591,25 +598,27 @@ tabs.addEventListener("keydown", (e) => {
 });
 choose("C and Arduino");
 
+const said = {};
 const set = (id, text) => {
-  const el = document.querySelector(id);
-  if (el.textContent !== text) el.textContent = text;
+  if (said[id] === text) return;
+  said[id] = text;
+  document.getElementById(id).textContent = text;
 };
 const state = (s) => (s.drive ? (s.drive.full ? "Cleaning" : "Refreshing") : s.result === 2 ? "Waiting" : "Holding");
 
 let resizing = 0;
 addEventListener("resize", () => {
   cancelAnimationFrame(resizing);
-  resizing = requestAnimationFrame(() => screens.forEach((s) => s.setup()));
+  resizing = requestAnimationFrame(() => arrange(screens));
 });
 
 function loop(now) {
   for (const s of screens) s.tick(now);
-  set("#hero-size", `${hero.dots[0]}×${hero.dots[1]} dots`);
-  set("#now", state(paper));
-  set("#partial", String(paper.partials));
-  set("#full", String(paper.fulls));
-  set("#area", `${Math.round(paper.sent * 100)}%`);
+  set("hero-size", `${hero.dots[0]}×${hero.dots[1]} dots`);
+  set("now", state(paper));
+  set("partial", String(paper.partials));
+  set("full", String(paper.fulls));
+  set("area", `${Math.round(paper.sent * 100)}%`);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

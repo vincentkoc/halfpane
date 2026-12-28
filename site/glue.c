@@ -17,6 +17,7 @@ typedef struct {
 
 static screen screens[SCREENS];
 static uint8_t strip[STRIP];
+static uint32_t colors[STRIP / 2];
 
 enum { PHOTO_W = 240, PHOTO_H = 180, PREPARED = 6 };
 static uint8_t photo_px[PHOTO_W * PHOTO_H * 2];
@@ -67,6 +68,14 @@ EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zo
   return bi_init(&s->ui, &s->panel, s->memory, sizeof s->memory, strip, sizeof strip) &&
          bi_font(&s->ui, bi_icons, BI_ICONS_SIZE) && bi_font(&s->ui, bi_smooth, BI_SMOOTH_SIZE) && bi_font(&s->ui, demo_zh, sizeof demo_zh) &&
          bi_font(&s->ui, demo_ja, sizeof demo_ja) && bi_font(&s->ui, demo_ko, sizeof demo_ko);
+}
+
+EXPORT(expand) const uint32_t *expand(const uint8_t *px, int n) {
+  for (int i = 0; i < n; i++) {
+    uint32_t c = (uint32_t)px[2 * i] << 8 | px[2 * i + 1], r = c >> 11, g = c >> 5 & 63, b = c & 31;
+    colors[i] = 0xFF000000u | (b * 527 + 23) >> 6 << 16 | (g * 259 + 33) >> 6 << 8 | (r * 527 + 23) >> 6;
+  }
+  return colors;
 }
 
 EXPORT(step) void step(int id) {

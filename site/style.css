@@ -134,9 +134,9 @@ footer { margin-top: 120px; padding: 28px var(--edge) 44px; color: var(--quiet);
   .menu span { display: none; }
   header, header nav { gap: 18px; }
 }
+@media (max-width: 820px) { header nav { display: none; } }
 @media (max-width: 760px) {
   :root { --head: 60px; }
-  header nav { display: none; }
   .intro { margin-top: 36px; }
   #cards { gap: 36px 24px; }
 }

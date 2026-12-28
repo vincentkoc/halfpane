@@ -9,6 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%2307070a' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23f0efe6' d='M1 1h3v6H1z'/%3E%3Cpath fill='%236cddaa' d='M5 4h2v3H5z'/%3E%3C/svg%3E">
 <link rel="preload" href="mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="preload" href="bistable.wasm" as="fetch" type="application/wasm" crossorigin>
 <script type="module" src="site.js"></script>
 </head>
 <body>
@@ -100,14 +101,14 @@
     <div class="split even">
       <div class="prose">
         <p>Give Bistable a block of memory, a buffer for a few rows of pixels, and a function that sends those pixels to your screen. Then describe the whole screen each time round your loop. It returns straight away when nothing changed.</p>
-        <p>Your program only carries the parts it uses. On a Cortex-M0+ that is 10 kB for text alone and 21 kB for eight widgets, before fonts.</p>
+        <p>Your program only carries the parts it uses. On a Cortex-M0+ that is 10 kB for text alone and 20 kB for eight widgets, before fonts.</p>
         <p>Smooth letters, icons and Chinese, Japanese and Korean text are optional fonts. A script builds a font holding only the characters you use.</p>
         <h3>On real hardware</h3>
         <p>Measured on an ESP32-S3 with a 1.54-inch 240×240 color screen, with smooth letters.</p>
         <dl class="facts">
-          <div><dt>Whole screen</dt><dd>21 to 46 ms</dd></div>
-          <div><dt>Full-screen photo</dt><dd>107 ms</dd></div>
-          <div><dt>One value</dt><dd>4 ms</dd></div>
+          <div><dt>Whole screen</dt><dd>14 to 21 ms</dd></div>
+          <div><dt>Full-screen photo</dt><dd>58 ms</dd></div>
+          <div><dt>One value</dt><dd>3 ms</dd></div>
           <div><dt>Weather screen</dt><dd>584 bytes</dd></div>
         </dl>
       </div>
