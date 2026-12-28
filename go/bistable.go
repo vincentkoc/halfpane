@@ -412,6 +412,9 @@ func (u *UI) Button(down bool, now uint32) { C.bi_button(u.ui, C.bool(down), C.u
 // Touch reports a touch.
 func (u *UI) Touch(x, y int, down bool) { C.bi_touch(u.ui, C.int(x), C.int(y), C.bool(down)) }
 
+// Type sends a key from a real keyboard to the Input in use: printable ASCII, 8 to delete or 13 to finish.
+func (u *UI) Type(character byte) { C.bi_type(u.ui, C.int(character)) }
+
 func weights(w []int16) *C.int16_t {
 	if len(w) == 0 {
 		return nil
@@ -532,6 +535,13 @@ func (p *Picture) Update(pixels []byte) {
 	p.c.stamp++
 }
 
+// SetRow replaces one row of pixels, such as the newest row of a Waterfall.
+func (p *Picture) SetRow(row int, pixels []byte) {
+	size := p.n / int(p.c.h)
+	copy(unsafe.Slice((*byte)(unsafe.Add(p.px, row*size)), p.n-row*size)[:size], pixels)
+	p.c.stamp++
+}
+
 // Free releases the pixels. Close every screen that shows the picture first.
 func (p *Picture) Free() {
 	C.free(p.px)
@@ -593,6 +603,59 @@ func (u *UI) Tape(label string, v, lo, hi int32, o *Opt) {
 func (u *UI) Compass(label string, heading, bug int, o *Opt) {
 	var t text
 	o.with(func(c *C.bi_opt) { C.bi_compass(u.ui, t.set(label), C.int(heading), C.int(bug), c) })
+}
+
+// Waterfall shows rows of readings from 0 to 255 as shades, newest at the top. data is a PictureGray with
+// one row for each moment, and newest is the row written last. Going down the screen, it reads backwards
+// from there and wraps.
+func (u *UI) Waterfall(label string, data *Picture, newest int, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) {
+		C.bi_waterfall(u.ui, t.optional(label), data.c.px, C.int(data.n/int(data.c.h)), C.int(data.c.h), C.int(newest), c)
+	})
+}
+
+func marks(blips []Blip) []C.bi_blip {
+	list := make([]C.bi_blip, len(blips)+1)
+	for i, b := range blips {
+		list[i].x, list[i].y = C.int8_t(b.X), C.int8_t(b.Y)
+		list[i].mark, list[i].ink = C.uint8_t(b.Mark), C.uint8_t(b.Ink)
+	}
+	return list
+}
+
+// Trail is where something has been, from oldest to newest. Older parts fade.
+func (u *UI) Trail(label string, path []Blip, o *Opt) {
+	var t text
+	list := marks(path)
+	o.with(func(c *C.bi_opt) { C.bi_trail(u.ui, t.optional(label), &list[0], C.int(len(path)), c) })
+}
+
+// Callout is names and values in a small box that points at a spot on the widget drawn just before.
+// It takes no cell. x and y go from -100 to 100.
+func (u *UI) Callout(x, y int, names, values []string, o *Opt) {
+	n := C.int(min(len(names), len(values)))
+	withNames(names, func(left **C.char) {
+		withNames(values, func(right **C.char) {
+			o.with(func(c *C.bi_opt) { C.bi_callout(u.ui, C.int(x), C.int(y), left, right, n, c) })
+		})
+	})
+}
+
+// Input is text the user can edit in place, up to limit bytes long. OK or a touch opens a keyboard, and
+// Committed means the user has finished.
+func (u *UI) Input(label string, s *string, limit int, o *Opt) (e Event) {
+	var t text
+	size := max(limit, len(*s)) + 1
+	block := C.malloc(C.size_t(size))
+	b := unsafe.Slice((*byte)(block), size)
+	b[copy(b, *s)] = 0
+	o.with(func(c *C.bi_opt) { e = Event(C.bi_input(u.ui, t.set(label), (*C.char)(block), C.size_t(limit+1), c)) })
+	if e != None {
+		*s = C.GoString((*C.char)(block))
+	}
+	C.free(block)
+	return e
 }
 
 // Value is a number.
@@ -702,11 +765,7 @@ func (u *UI) Lamp(label string, on bool, o *Opt) {
 // Scope is a round plot. sweep is 0 to 255 around the circle, or -1 for none.
 func (u *UI) Scope(label string, blips []Blip, sweep int, o *Opt) {
 	var t text
-	list := make([]C.bi_blip, len(blips)+1)
-	for i, b := range blips {
-		list[i].x, list[i].y = C.int8_t(b.X), C.int8_t(b.Y)
-		list[i].mark, list[i].ink = C.uint8_t(b.Mark), C.uint8_t(b.Ink)
-	}
+	list := marks(blips)
 	o.with(func(c *C.bi_opt) { C.bi_scope(u.ui, t.set(label), &list[0], C.int(len(blips)), C.int(sweep), c) })
 }
 

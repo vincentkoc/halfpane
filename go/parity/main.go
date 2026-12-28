@@ -44,6 +44,7 @@ func main() {
 	ui.Close()
 	others()
 	pictures()
+	waterfall()
 	fmt.Printf("%08x\n", uint32(h))
 }
 
@@ -76,6 +77,46 @@ func others() {
 		panic("the other widgets did not draw")
 	}
 	ui.Close()
+}
+
+func waterfall() {
+	var h hash
+	ui, err := bistable.NewUI(bistable.Panel{Width: 320, Height: 240}, &h, 4096, 40*16)
+	if err != nil {
+		panic(err)
+	}
+	band := bistable.NewPicture(make([]byte, 32*8), 32, 8, bistable.PictureGray)
+	path := []bistable.Blip{{X: -50, Y: -50}, {Y: 20}, {X: 60, Y: 40, Mark: bistable.Diamond, Ink: bistable.AccentD}}
+	name, last := "ab", bistable.None
+	for i, want := range []bistable.Outcome{bistable.Drew, bistable.Drew, bistable.Waiting} {
+		if i == 1 {
+			band.SetRow(7, []byte{9, 99, 255})
+			ui.Touch(20, 180, true)
+			ui.Touch(20, 180, false)
+		}
+		if i == 2 {
+			for _, c := range []byte("cd\bd\r") {
+				ui.Type(c)
+			}
+		}
+		ui.Begin(uint32(i))
+		ui.Rows(2)
+		ui.Cols(2)
+		ui.Waterfall("BAND", band, 3, nil)
+		ui.Callout(0, 0, []string{"HZ"}, []string{"440"}, nil)
+		ui.Trail("", path, nil)
+		ui.Done()
+		last = ui.Input("NAME", &name, 3, nil)
+		ui.Done()
+		if out, err := ui.End(); err != nil || out != want {
+			panic("the waterfall did not draw")
+		}
+	}
+	if name != "abd" || last != bistable.Committed {
+		panic("typing gave " + name)
+	}
+	ui.Close()
+	band.Free()
 }
 
 func pictures() {

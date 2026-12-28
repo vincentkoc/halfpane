@@ -5,6 +5,7 @@
 #![warn(missing_docs)]
 #![warn(clippy::undocumented_unsafe_blocks)]
 
+use core::cell::Cell;
 use core::ffi::{c_char, c_int, c_void, CStr};
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
@@ -726,6 +727,13 @@ impl<'a, D: Device> Ui<'a, D> {
         unsafe { sys::bi_touch(self.raw, x, y, down) }
     }
 
+    /// Sends a key from a real keyboard to the [`Frame::input`] in use: printable ASCII, 8 to delete or 13
+    /// to finish.
+    pub fn type_key(&mut self, character: u8) {
+        // SAFETY: as above.
+        unsafe { sys::bi_type(self.raw, character.into()) }
+    }
+
     /// The device.
     pub fn device(&mut self) -> &mut D {
         // SAFETY: the device is borrowed for 'a and the core only uses it inside `frame`.
@@ -898,6 +906,90 @@ impl<'f> Frame<'f> {
         let bug = bug.map_or(-1, c_int::from);
         // SAFETY: as for `label`.
         unsafe { sys::bi_compass(self.raw, label.as_ptr(), heading, bug, &opt.to_c()) }
+    }
+
+    /// Rows of readings from 0 to 255 as shades, newest at the top. `data` holds rows of `across` bytes,
+    /// and `newest` is the row written last. Going down the screen, it reads backwards from there and
+    /// wraps.
+    ///
+    /// The cells stay borrowed for as long as the screen exists, and you can write to them between
+    /// frames. On e-paper, wait until the refresh has finished.
+    pub fn waterfall(
+        &mut self,
+        label: Option<&CStr>,
+        data: &'f [Cell<u8>],
+        across: u16,
+        newest: u16,
+        opt: Opt<'_>,
+    ) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let rows = data.len().checked_div(across.into()).unwrap_or(0);
+        // SAFETY: `Cell<u8>` has the layout of `u8`, `data` holds at least `across * rows` of them for as
+        // long as the `Ui` that reads them, and cells cannot be written from another thread meanwhile.
+        unsafe {
+            sys::bi_waterfall(
+                self.raw,
+                label,
+                data.as_ptr().cast(),
+                across.into(),
+                rows.min(c_int::MAX as usize) as c_int,
+                newest.into(),
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// Where something has been, from oldest to newest. Older parts fade.
+    pub fn trail(&mut self, label: Option<&CStr>, path: &[Blip], opt: Opt<'_>) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        // SAFETY: as for `label`.
+        unsafe {
+            sys::bi_trail(
+                self.raw,
+                label,
+                path.as_ptr(),
+                path.len() as c_int,
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// Names and values in a small box that points at a spot on the widget drawn just before. It takes no
+    /// cell. `x` and `y` go from -100 to 100.
+    pub fn callout(&mut self, x: i8, y: i8, names: &[&CStr], values: &[&CStr], opt: Opt<'_>) {
+        let ((left, n), (right, m)) = (pointers(names), pointers(values));
+        // SAFETY: as for `table`.
+        unsafe {
+            sys::bi_callout(
+                self.raw,
+                x.into(),
+                y.into(),
+                left.as_ptr(),
+                right.as_ptr(),
+                n.min(m),
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// Text the user can edit in place. It ends at the first 0, and the last byte becomes 0 if there is
+    /// none. OK or a touch opens a keyboard, and [`Event::Committed`] means the user has finished.
+    pub fn input(&mut self, label: &CStr, text: &mut [u8], opt: Opt<'_>) -> Event {
+        if !text.contains(&0) {
+            if let Some(last) = text.last_mut() {
+                *last = 0;
+            }
+        }
+        // SAFETY: `text` ends with a 0 inside its length, and the core keeps it that way.
+        Event::from_c(unsafe {
+            sys::bi_input(
+                self.raw,
+                label.as_ptr(),
+                text.as_mut_ptr().cast(),
+                text.len(),
+                &opt.to_c(),
+            )
+        })
     }
 
     /// A number.

@@ -188,6 +188,39 @@ extern "C" {
     pub fn bi_horizon(ui: *mut Ui, s: *const c_char, pitch: c_int, roll: c_int, o: *const Opt);
     pub fn bi_tape(ui: *mut Ui, s: *const c_char, v: i32, lo: i32, hi: i32, o: *const Opt);
     pub fn bi_compass(ui: *mut Ui, s: *const c_char, heading: c_int, bug: c_int, o: *const Opt);
+    pub fn bi_waterfall(
+        ui: *mut Ui,
+        s: *const c_char,
+        data: *const u8,
+        across: c_int,
+        rows: c_int,
+        newest: c_int,
+        o: *const Opt,
+    );
+    pub fn bi_trail(
+        ui: *mut Ui,
+        s: *const c_char,
+        path: *const crate::Blip,
+        n: c_int,
+        o: *const Opt,
+    );
+    pub fn bi_callout(
+        ui: *mut Ui,
+        x: c_int,
+        y: c_int,
+        names: *const *const c_char,
+        values: *const *const c_char,
+        n: c_int,
+        o: *const Opt,
+    );
+    pub fn bi_input(
+        ui: *mut Ui,
+        s: *const c_char,
+        text: *mut c_char,
+        size: usize,
+        o: *const Opt,
+    ) -> c_int;
+    pub fn bi_type(ui: *mut Ui, character: c_int);
     pub fn bi_dither(
         panel: *const Panel,
         from: *const Picture,

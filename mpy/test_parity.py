@@ -112,3 +112,26 @@ except ValueError:
 color = bistable.UI(Hash(), 320, 240, format=bistable.RGB565)
 assert color.dither(photo, 100, 60) is photo
 print("ok micropython pictures")
+
+ui = bistable.UI(Hash(), 320, 240, memory=4096)
+band = bistable.Picture(bytearray(32 * 8), 32, 8, bistable.PIC_GRAY)
+name = "ab"
+for now, want in enumerate((bistable.DREW, bistable.DREW, bistable.WAITING)):
+    if now == 1:
+        band.pixels[33] = 255
+        ui.touch(20, 180, True)
+        ui.touch(20, 180, False)
+    if now == 2:
+        for c in b"cd\x08d\r":
+            ui.type(c)
+    ui.begin(now)
+    with ui.rows(2):
+        with ui.cols(2):
+            ui.waterfall("BAND", band, 3)
+            ui.callout(0, 0, (("HZ", "440"),))
+            ui.trail(None, ((-50, -50, 0, 0), (0, 20, 0, 0), (60, 40, bistable.DIAMOND, bistable.D)))
+        name = ui.input("NAME", name, 3)
+        event = ui.event
+    assert ui.end() == want
+assert name == "abd" and event == bistable.COMMITTED, name
+print("ok micropython text")

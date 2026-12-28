@@ -3421,7 +3421,7 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
     ui->again = true;
   }
   if (level) {
-    const char *tail = s ? s : "";
+    const char *tail = s && size ? s : "";
     int pad = level == 3 || (live && field == 13) ? 3 : 0, space = r.w - 2 * pad - (live ? 4 : 0);
     bool inline_key = live && !grid && !strip;
     if (inline_key) space -= 7;

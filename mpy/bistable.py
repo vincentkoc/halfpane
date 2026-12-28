@@ -131,6 +131,10 @@ class UI:
     def touch(self, x, y, down):
         _b.act(self._s, 3, x, y, int(down))
 
+    def type(self, character):
+        """A key from a real keyboard for the ``input`` in use: ASCII, 8 to delete or 13 to finish."""
+        _b.act(self._s, 8, character)
+
     def invalidate(self):
         _b.act(self._s, 4)
 
@@ -220,6 +224,38 @@ class UI:
         """A compass card. ``bug`` marks a bearing."""
         self._w(35, label, opt, heading, bug)
 
+    def waterfall(self, label, data, newest, **opt):
+        """Rows of readings from 0 to 255 as shades, newest at the top.
+
+        ``data`` is a ``PIC_GRAY`` picture with one row for each moment, and ``newest`` is the row
+        written last. Going down the screen, it reads backwards from there and wraps.
+        """
+        self._drawing.append(data.pixels)
+        self._w(36, label, opt, data.pixels, data.width, data.height, newest)
+
+    def trail(self, label, path, **opt):
+        """Where something has been: the last 64 of (x, y, mark, ink), from oldest to newest."""
+        self._w(37, label, opt, _marks(path[-64:]))
+
+    def callout(self, x, y, rows, **opt):
+        """A small box of (name, value) rows that points at a spot on the widget drawn just before.
+
+        It takes no cell. ``x`` and ``y`` go from -100 to 100.
+        """
+        self._w(38, None, opt, x, y, [r[0] for r in rows], [r[1] for r in rows])
+
+    def input(self, label, text, limit=32, **opt):
+        """Text the user can edit, up to ``limit`` bytes long. Returns the text.
+
+        OK or a touch opens a keyboard. ``event`` is COMMITTED when the user has finished.
+        """
+        old = text.encode()[:limit]
+        buffer = bytearray(limit + 1)
+        buffer[:len(old)] = old
+        if not self._w(39, label, opt, buffer)[0]:
+            return text
+        return bytes(buffer).split(b"\0", 1)[0].decode()
+
     def value(self, label, value, **opt):
         self._w(3, label, opt, value)
 
@@ -298,7 +334,7 @@ class UI:
         return self._w(14, label, opt, x, y, lo, hi)[1:]
 
     def scope(self, label, blips, sweep=-1, **opt):
-        """``blips`` is a list of (x, y, mark, ink), at most 16."""
+        """``blips`` is a list of (x, y, mark, ink), at most 64."""
         self._w(15, label, opt, _marks(blips), sweep)
 
     def timeline(self, lanes, events, start, end, now, **opt):

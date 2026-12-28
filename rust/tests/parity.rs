@@ -129,6 +129,66 @@ fn draws_every_other_widget() {
 }
 
 #[test]
+fn draws_a_waterfall_and_edits_text() {
+    use bistable::{Blip, Ink, Mark};
+    use std::cell::Cell;
+    let band: Vec<Cell<u8>> = (0..=255).map(Cell::new).collect();
+    let path = [(-50, -50), (0, 20), (60, 40)].map(|(x, y)| Blip {
+        x,
+        y,
+        mark: Mark::Diamond,
+        ink: Ink::D,
+    });
+    let (mut memory, mut strip, mut hash) = (Memory::<1024>::new(), [0; 40 * 16], Hash(0));
+    let mut name = *b"ab\0\0";
+    let mut ui = Ui::new(
+        Panel::live(320, 240, Format::Mono),
+        &mut memory,
+        &mut strip,
+        &mut hash,
+    )
+    .unwrap();
+    let o = Opt::default();
+    let mut events = vec![];
+    for (step, want) in [Outcome::Drew, Outcome::Drew, Outcome::Waiting]
+        .into_iter()
+        .enumerate()
+    {
+        if step == 1 {
+            band[20].set(255);
+            ui.touch(20, 180, true);
+            ui.touch(20, 180, false);
+        }
+        if step == 2 {
+            b"cd\x08d\r".iter().for_each(|&c| ui.type_key(c));
+        }
+        let outcome = ui.frame(0, |f| {
+            f.rows(2, |f| {
+                f.cols(2, |f| {
+                    f.waterfall(Some(c"BAND"), &band, 32, 3, o);
+                    f.callout(0, 0, &[c"HZ"], &[c"440"], o);
+                    f.trail(None, &path, o);
+                });
+                events.push(f.input(c"NAME", &mut name, o));
+            });
+        });
+        assert_eq!(outcome, Ok(want), "step {step}");
+    }
+    assert_eq!(events, [Event::None, Event::None, Event::Committed]);
+    assert_eq!(&name, b"abd\0");
+    let mut full = *b"abcd";
+    ui.frame(0, |f| {
+        f.input(c"NAME", &mut full, o);
+    })
+    .unwrap();
+    assert_eq!(&full, b"abc\0");
+    ui.frame(0, |f| {
+        f.input(c"NAME", &mut [], o);
+    })
+    .unwrap();
+}
+
+#[test]
 fn draws_pictures_and_instruments() {
     use bistable::{dither, dither_bytes, dither_work, Picture, PictureFormat};
     let gray = [90u8; 40 * 30];

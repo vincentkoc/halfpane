@@ -22,6 +22,7 @@ void *memcpy(void *d, const void *s, size_t n) {
 #endif
 
 #define MAX_NAMES 32
+#define MAX_BLIPS 64
 
 typedef struct {
   bi_ui ui;
@@ -131,7 +132,7 @@ static mp_obj_t wake(mp_obj_t o) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(wake_obj, wake);
 
-enum { DO_KEY, DO_TURN, DO_BUTTON, DO_TOUCH, DO_INVALIDATE, DO_AUTO, DO_DONE, DO_SKIP };
+enum { DO_KEY, DO_TURN, DO_BUTTON, DO_TOUCH, DO_INVALIDATE, DO_AUTO, DO_DONE, DO_SKIP, DO_TYPE };
 
 static mp_obj_t act(size_t n, const mp_obj_t *a) {
   bi_ui *ui = &screen_of(a[0])->ui;
@@ -145,6 +146,7 @@ static mp_obj_t act(size_t n, const mp_obj_t *a) {
     case DO_INVALIDATE: bi_invalidate(ui); break;
     case DO_AUTO: bi_auto(ui, v[0], v[1], v[2]); break;
     case DO_DONE: bi_done(ui); break;
+    case DO_TYPE: bi_type(ui, v[0]); break;
     default: bi_skip(ui); break;
   }
   return mp_const_none;
@@ -179,7 +181,7 @@ enum {
   W_GROUP, W_LABEL, W_TITLE, W_VALUE, W_METER, W_SCALE, W_SPARK, W_LAMP, W_PRESS,
   W_SWITCH, W_SELECT, W_FADER, W_KNOB, W_STEPPER, W_XY, W_SCOPE, W_TIMELINE, W_ICON, W_STATUS, W_STEPS,
   W_GAUGE, W_BARS, W_TIME, W_CHANGE, W_COUNT, W_TABLE, W_LOG, W_NOTICE, W_KEYS, W_LIST, W_PADS, W_RANGE,
-  W_IMAGE, W_HORIZON, W_TAPE, W_COMPASS
+  W_IMAGE, W_HORIZON, W_TAPE, W_COMPASS, W_WATERFALL, W_TRAIL, W_CALLOUT, W_INPUT
 };
 
 static const int32_t *ints(mp_obj_t o, int *n) {
@@ -218,6 +220,20 @@ static void options(bi_opt *o, mp_obj_t list) {
   o->peak = o->has_peak ? mp_obj_get_int(v[6]) : 0;
   o->history = ints(v[7], &history);
   o->history_len = (uint16_t)(history > 65535 ? 65535 : history);
+}
+
+static int blips_of(mp_obj_t o, bi_blip *out) {
+  int n;
+  const int32_t *data = ints(o, &n);
+  n /= 4;
+  if (n > MAX_BLIPS) mp_raise_ValueError(MP_ERROR_TEXT("at most 64 marks"));
+  for (int i = 0; i < n; i++, data += 4) {
+    out[i].x = (int8_t)data[0];
+    out[i].y = (int8_t)data[1];
+    out[i].mark = (uint8_t)data[2];
+    out[i].ink = (uint8_t)data[3];
+  }
+  return n;
 }
 
 static void picture_of(bi_picture *p, mp_obj_t px, mp_obj_t w, mp_obj_t h, mp_obj_t format) {
@@ -268,7 +284,7 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
   const uint32_t mixed = 1u << W_SPARK | 1u << W_SELECT | 1u << W_SCOPE | 1u << W_TIMELINE | 1u << W_ICON |
                          1u << W_STATUS | 1u << W_BARS | 1u << W_TABLE | 1u << W_LOG | 1u << W_NOTICE |
                          1u << W_LIST | 1u << W_PADS;
-  bool numbers = kind > 31 ? kind != W_IMAGE : !(mixed >> (kind & 31) & 1u);
+  bool numbers = kind > 31 ? kind >= W_HORIZON && kind <= W_COMPASS : !(mixed >> (kind & 31) & 1u);
   for (size_t i = 4; numbers && i < n && i < 8; i++) v[i - 4] = mp_obj_get_int(a[i]);
   switch (kind) {
     case W_GROUP: bi_group(ui, label); break;
@@ -302,16 +318,8 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
     case W_STEPPER: event = bi_stepper(ui, label, &v[0], v[1], v[2], &o); break;
     case W_XY: event = bi_xy(ui, label, &v[0], &v[1], v[2], v[3], &o); break;
     case W_SCOPE: {
-      const int32_t *data = ints(a[4], &count);
-      bi_blip blips[16];
-      count /= 4;
-      if (count > 16) count = 16;
-      for (int i = 0; i < count; i++) {
-        blips[i].x = (int8_t)data[i * 4];
-        blips[i].y = (int8_t)data[i * 4 + 1];
-        blips[i].mark = (uint8_t)data[i * 4 + 2];
-        blips[i].ink = (uint8_t)data[i * 4 + 3];
-      }
+      bi_blip blips[MAX_BLIPS];
+      count = blips_of(a[4], blips);
       bi_scope(ui, label, blips, count, mp_obj_get_int(a[5]), &o);
       break;
     }
@@ -396,6 +404,33 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
     case W_HORIZON: bi_horizon(ui, label, v[0], v[1], &o); break;
     case W_TAPE: bi_tape(ui, label, v[0], v[1], v[2], &o); break;
     case W_COMPASS: bi_compass(ui, label, v[0], v[1], &o); break;
+    case W_WATERFALL: {
+      bi_picture p;
+      picture_of(&p, a[4], a[5], a[6], MP_OBJ_NEW_SMALL_INT(BI_PIC_GRAY));
+      bi_waterfall(ui, label, p.px, p.w, p.h, mp_obj_get_int(a[7]), &o);
+      break;
+    }
+    case W_TRAIL: {
+      bi_blip path[MAX_BLIPS];
+      count = blips_of(a[4], path);
+      bi_trail(ui, label, path, count, &o);
+      break;
+    }
+    case W_CALLOUT: {
+      const char *names[MAX_NAMES], *values[MAX_NAMES];
+      int value_n = names_of(a[7], values);
+      count = names_of(a[6], names);
+      bi_callout(ui, mp_obj_get_int(a[4]), mp_obj_get_int(a[5]), names, values, count < value_n ? count : value_n, &o);
+      break;
+    }
+    case W_INPUT: {
+      mp_buffer_info_t b;
+      mp_get_buffer_raise(a[4], &b, MP_BUFFER_RW);
+      if (!b.len) mp_raise_ValueError(MP_ERROR_TEXT("buffer too small"));
+      ((char *)b.buf)[b.len - 1] = 0;
+      event = bi_input(ui, label, b.buf, b.len, &o);
+      break;
+    }
     default: mp_raise_ValueError(MP_ERROR_TEXT("unknown widget"));
   }
   mp_obj_t out[3] = {MP_OBJ_NEW_SMALL_INT(event), mp_obj_new_int(v[0]), mp_obj_new_int(v[1])};
