@@ -187,7 +187,8 @@ enum {
   W_GROUP, W_LABEL, W_TITLE, W_VALUE, W_METER, W_SCALE, W_SPARK, W_LAMP, W_PRESS,
   W_SWITCH, W_SELECT, W_FADER, W_KNOB, W_STEPPER, W_XY, W_SCOPE, W_TIMELINE, W_ICON, W_STATUS, W_STEPS,
   W_GAUGE, W_BARS, W_TIME, W_CHANGE, W_COUNT, W_TABLE, W_LOG, W_NOTICE, W_KEYS, W_LIST, W_PADS, W_RANGE,
-  W_IMAGE, W_HORIZON, W_TAPE, W_COMPASS, W_WATERFALL, W_TRAIL, W_CALLOUT, W_INPUT
+  W_IMAGE, W_HORIZON, W_TAPE, W_COMPASS, W_WATERFALL, W_TRAIL, W_CALLOUT, W_INPUT,
+  W_PLATE, W_LEVELS, W_CURVE, W_VU, W_WAVE, W_HINTS, W_ART, W_QR, W_BALANCE, W_RULER
 };
 
 static const int32_t *ints(mp_obj_t o, int *n) {
@@ -209,6 +210,8 @@ static int names_of(mp_obj_t o, const char **out) {
   for (size_t i = 0; i < n; i++) out[i] = mp_obj_str_get_str(v[i]);
   return (int)n;
 }
+
+static const char *maybe(mp_obj_t o) { return o == mp_const_none ? NULL : mp_obj_str_get_str(o); }
 
 static void options(bi_opt *o, mp_obj_t list) {
   mp_obj_t *v;
@@ -290,7 +293,7 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
   const uint32_t mixed = 1u << W_SPARK | 1u << W_SELECT | 1u << W_SCOPE | 1u << W_TIMELINE | 1u << W_ICON |
                          1u << W_STATUS | 1u << W_BARS | 1u << W_TABLE | 1u << W_LOG | 1u << W_NOTICE |
                          1u << W_LIST | 1u << W_PADS;
-  bool numbers = kind > 31 ? kind >= W_HORIZON && kind <= W_COMPASS : !(mixed >> (kind & 31) & 1u);
+  bool numbers = kind > 31 ? (kind >= W_HORIZON && kind <= W_COMPASS) || kind == W_VU || kind == W_RULER : !(mixed >> (kind & 31) & 1u);
   for (size_t i = 4; numbers && i < n && i < 8; i++) v[i - 4] = mp_obj_get_int(a[i]);
   switch (kind) {
     case W_GROUP: bi_group(ui, label); break;
@@ -437,6 +440,54 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
       event = bi_input(ui, label, b.buf, b.len, &o);
       break;
     }
+    case W_PLATE: bi_plate(ui, label, mp_obj_str_get_str(a[4]), maybe(a[5]), &o); break;
+    case W_LEVELS: {
+      const char *names[MAX_NAMES];
+      int name_n = a[5] == mp_const_none ? 0 : names_of(a[5], names);
+      const int32_t *data = ints(a[4], &count);
+      bi_levels(ui, label, name_n ? names : NULL, data, name_n && name_n < count ? name_n : count,
+                mp_obj_get_int(a[6]), mp_obj_get_int(a[7]), mp_obj_get_int(a[8]), &o);
+      break;
+    }
+    case W_CURVE: {
+      const int32_t *data = ints(a[4], &count);
+      bi_curve(ui, label, data, count, mp_obj_get_int(a[5]), mp_obj_get_int(a[6]), &o);
+      break;
+    }
+    case W_VU: bi_vu(ui, label, v[0], v[1], v[2], &o); break;
+    case W_WAVE: {
+      const int32_t *data = ints(a[4], &count);
+      bi_wave(ui, label, data, count, mp_obj_get_int(a[5]), mp_obj_get_int(a[6]), &o);
+      break;
+    }
+    case W_HINTS: {
+      const char *names[MAX_NAMES];
+      int name_n = names_of(a[4], names);
+      const int32_t *data = ints(a[5], &count);
+      bi_hints(ui, names, data, data && count < name_n ? count : name_n, &o);
+      break;
+    }
+    case W_ART: {
+      mp_buffer_info_t b;
+      mp_get_buffer_raise(a[4], &b, MP_BUFFER_READ);
+      int wide = mp_obj_get_int(a[5]), high = mp_obj_get_int(a[6]), frames = mp_obj_get_int(a[7]);
+      if (wide < 1 || high < 1 || frames < 1 || wide > 255 || high > 255 || frames > 255 ||
+          b.len < ((size_t)wide + 7) / 8 * (size_t)high * (size_t)frames)
+        mp_raise_ValueError(MP_ERROR_TEXT("too few pixels for that size"));
+      bi_drawing art;
+      art.bits = b.buf;
+      art.w = (uint8_t)wide;
+      art.h = (uint8_t)high;
+      art.frames = (uint8_t)frames;
+      bi_art(ui, label, &art, mp_obj_get_int(a[8]), &o);
+      break;
+    }
+    case W_QR: v[0] = bi_qr(ui, label, mp_obj_str_get_str(a[4]), &o); break;
+    case W_BALANCE:
+      v[0] = mp_obj_get_int(a[4]);
+      event = bi_balance(ui, label, maybe(a[7]), maybe(a[8]), &v[0], mp_obj_get_int(a[5]), mp_obj_get_int(a[6]), &o);
+      break;
+    case W_RULER: event = bi_ruler(ui, label, &v[0], v[1], v[2], &o); break;
     default: mp_raise_ValueError(MP_ERROR_TEXT("unknown widget"));
   }
   mp_obj_t out[3] = {MP_OBJ_NEW_SMALL_INT(event), mp_obj_new_int(v[0]), mp_obj_new_int(v[1])};

@@ -45,6 +45,7 @@ func main() {
 	others()
 	pictures()
 	waterfall()
+	studio()
 	fmt.Printf("%08x\n", uint32(h))
 }
 
@@ -80,6 +81,49 @@ func others() {
 		panic("the other widgets did not draw")
 	}
 	ui.Close()
+}
+
+func studio() {
+	var h hash
+	ui, err := bistable.NewUI(bistable.Panel{Width: 320, Height: 240}, &h, 8192, 40*16)
+	if err != nil {
+		panic(err)
+	}
+	bits := []byte{0xF0, 0x90, 0x90, 0xF0, 0x00, 0x60, 0x60, 0x00}
+	box := bistable.NewDrawing(bits, 4, 4, 2)
+	if box == nil || bistable.NewDrawing(bits, 4, 4, 3) != nil {
+		panic("drawings were not checked")
+	}
+	pan, send := int32(-14), int32(60)
+	for i, want := range []bistable.Outcome{bistable.Drew, bistable.Idle, bistable.Drew} {
+		ui.Begin(uint32(i))
+		ui.Auto(12, 70, 50)
+		ui.Plate("TR", "4", "ST", nil)
+		ui.Levels("OUT", []string{"L", "R"}, []int32{40, 70, 90}, 0, 100, 1, nil)
+		ui.Levels("", nil, []int32{40, 70, 90}, 0, 100, -1, nil)
+		ui.Curve("EQ", []int32{0, 5, 9, 9}, 0, 10, nil)
+		ui.VU("COMP", 40, 0, 100, nil)
+		ui.Wave("TRIM", []int32{1, 9, 4, 7, 2}, 1, 3, nil)
+		ui.Hints([]string{"HIGH", "MID"}, nil, nil)
+		ui.Hints([]string{"HIGH", "MID"}, []int32{80, 20}, nil)
+		ui.Art("BEAT", bistable.ArtMetronome(), i/2, nil)
+		ui.Art("", box, i/2, nil)
+		ui.Balance("PAN", "L", "R", &pan, -50, 50, nil)
+		ui.Ruler("SEND", &send, 0, 100, nil)
+		ui.Done()
+		if out, err := ui.End(); err != nil || out != want || pan != -14 || send != 60 {
+			panic("the studio widgets did not draw")
+		}
+	}
+	ui.Begin(9)
+	if !ui.QR("", "WIFI:T:WPA;S:Bench;P:tea;;", nil) {
+		panic("the QR code did not fit")
+	}
+	if _, err := ui.End(); err != nil {
+		panic(err)
+	}
+	ui.Close()
+	box.Free()
 }
 
 func waterfall() {

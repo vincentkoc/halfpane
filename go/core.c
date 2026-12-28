@@ -1,4 +1,5 @@
 #include "../src/bistable.c"
+#include "../src/bistable_art.c"
 #include "../src/bistable_icons.c"
 #include "../src/bistable_smooth.c"
 

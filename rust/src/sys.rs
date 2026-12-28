@@ -53,13 +53,22 @@ pub struct Picture {
     pub stamp: u16,
 }
 
-pub const UI_WORDS: usize = 88;
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Drawing {
+    pub bits: *const u8,
+    pub w: u8,
+    pub h: u8,
+    pub frames: u8,
+}
+
+pub const UI_WORDS: usize = 96;
 
 #[repr(C, align(8))]
 pub struct Ui(pub [u64; UI_WORDS]);
 
-pub const ICONS_SIZE: usize = 1782;
-pub const SMOOTH_SIZE: usize = 18962;
+pub const ICONS_SIZE: usize = 2374;
+pub const SMOOTH_SIZE: usize = 20754;
 
 extern "C" {
     pub static bi_icons: [u8; ICONS_SIZE];
@@ -269,6 +278,70 @@ extern "C" {
         s: *const c_char,
         x: *mut i32,
         y: *mut i32,
+        lo: i32,
+        hi: i32,
+        o: *const Opt,
+    ) -> c_int;
+    pub fn bi_plate(
+        ui: *mut Ui,
+        s: *const c_char,
+        big: *const c_char,
+        note: *const c_char,
+        o: *const Opt,
+    );
+    pub fn bi_levels(
+        ui: *mut Ui,
+        s: *const c_char,
+        names: *const *const c_char,
+        values: *const i32,
+        n: c_int,
+        lo: i32,
+        hi: i32,
+        at: c_int,
+        o: *const Opt,
+    );
+    pub fn bi_curve(
+        ui: *mut Ui,
+        s: *const c_char,
+        data: *const i32,
+        n: c_int,
+        lo: i32,
+        hi: i32,
+        o: *const Opt,
+    );
+    pub fn bi_vu(ui: *mut Ui, s: *const c_char, v: i32, lo: i32, hi: i32, o: *const Opt);
+    pub fn bi_wave(
+        ui: *mut Ui,
+        s: *const c_char,
+        data: *const i32,
+        n: c_int,
+        from: c_int,
+        to: c_int,
+        o: *const Opt,
+    );
+    pub fn bi_hints(
+        ui: *mut Ui,
+        names: *const *const c_char,
+        values: *const i32,
+        n: c_int,
+        o: *const Opt,
+    );
+    pub fn bi_art(ui: *mut Ui, s: *const c_char, art: *const Drawing, frame: c_int, o: *const Opt);
+    pub fn bi_qr(ui: *mut Ui, s: *const c_char, text: *const c_char, o: *const Opt) -> bool;
+    pub fn bi_balance(
+        ui: *mut Ui,
+        s: *const c_char,
+        low: *const c_char,
+        high: *const c_char,
+        v: *mut i32,
+        lo: i32,
+        hi: i32,
+        o: *const Opt,
+    ) -> c_int;
+    pub fn bi_ruler(
+        ui: *mut Ui,
+        s: *const c_char,
+        v: *mut i32,
         lo: i32,
         hi: i32,
         o: *const Opt,

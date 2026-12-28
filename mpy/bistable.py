@@ -256,6 +256,47 @@ class UI:
             return text
         return bytes(buffer).split(b"\0", 1)[0].decode()
 
+    def art(self, label, art, frame=0, **opt):
+        """A drawing from bistable_art, or your own (bits, width, height, frames), one bit per pixel."""
+        self._drawing.append(art[0])
+        self._w(46, label, opt, art[0], art[1], art[2], art[3], frame)
+
+    def qr(self, label, text, **opt):
+        """A QR code for up to 134 bytes. False if the text is too long or the cell too small."""
+        return bool(self._w(47, label, opt, text)[1])
+
+    def plate(self, label, big, note=None, **opt):
+        """What is being edited: ``big`` in a solid block, with a name and a note beside it."""
+        self._w(40, label, opt, big, note)
+
+    def levels(self, label, values, lo, hi, names=None, at=-1, **opt):
+        """Up to 32 upright meters side by side. ``at`` marks one of them."""
+        self._w(41, label, opt, _ints(values), names, lo, hi, at)
+
+    def curve(self, label, data, lo, hi, **opt):
+        """A curve on a dotted grid with a fixed range, such as a filter or a heating plan."""
+        self._w(42, label, opt, _ints(data), lo, hi)
+
+    def vu(self, label, value, lo, hi, **opt):
+        """A needle meter."""
+        self._w(43, label, opt, value, lo, hi)
+
+    def wave(self, label, data, start, end, **opt):
+        """A recording as a waveform. The part from ``start`` up to ``end`` is solid, the rest is faint."""
+        self._w(44, label, opt, _ints(data), start, end)
+
+    def hints(self, names, values=None, **opt):
+        """What the real knobs beside the screen do now. ``values`` go from 0 to 100."""
+        self._w(45, None, opt, names, _ints(values))
+
+    def balance(self, label, value, lo, hi, low="L", high="R", **opt):
+        """A value with a middle, such as pan."""
+        return self._w(48, label, opt, value, lo, hi, low, high)[1]
+
+    def ruler(self, label, value, lo, hi, **opt):
+        """A tall ruler with a tag that carries the number."""
+        return self._w(49, label, opt, value, lo, hi)[1]
+
     def value(self, label, value, **opt):
         self._w(3, label, opt, value)
 

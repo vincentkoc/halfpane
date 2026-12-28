@@ -135,3 +135,38 @@ for now, want in enumerate((bistable.DREW, bistable.DREW, bistable.WAITING)):
     assert ui.end() == want
 assert name == "abd" and event == bistable.COMMITTED, name
 print("ok micropython text")
+
+import bistable_art as art
+
+ui = bistable.UI(Hash(), 320, 240, memory=8192)
+square = (b"\xf0\x90\x90\xf0\x00\x60\x60\x00", 4, 4, 2)
+for now, want in enumerate((bistable.DREW, bistable.IDLE, bistable.DREW)):
+    ui.begin(now)
+    with ui.auto(12, 70, 50):
+        ui.plate("TR", "4", "ST")
+        ui.levels("OUT", (40, 70, 90), 0, 100, names=("L", "R"), at=1)
+        ui.levels(None, (40, 70, 90), 0, 100)
+        ui.curve("EQ", (0, 5, 9, 9), 0, 10)
+        ui.vu("COMP", 40, 0, 100)
+        ui.wave("TRIM", (1, 9, 4, 7, 2), 1, 3)
+        ui.hints(("HIGH", "MID"))
+        ui.hints(("HIGH", "MID"), (80, 20))
+        ui.art("BEAT", art.METRONOME, now // 2)
+        ui.art(None, square, now // 2)
+        assert ui.balance("PAN", -14, -50, 50) == -14
+        assert ui.ruler("SEND", 60, 0, 100) == 60
+    gc.collect()
+    assert ui.end() == want
+ui.begin(9)
+assert ui.qr(None, "WIFI:T:WPA;S:Bench;P:tea;;")
+ui.end()
+ui.begin(10)
+assert not ui.qr(None, "x" * 135)
+ui.end()
+try:
+    ui.begin(11)
+    ui.art(None, (b"abc", 4, 4, 1))
+    raise SystemExit("a short drawing was accepted")
+except ValueError:
+    pass
+print("ok micropython studio")

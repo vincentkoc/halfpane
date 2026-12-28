@@ -214,3 +214,54 @@ fn draws_pictures_and_instruments() {
     });
     assert_eq!(outcome, Ok(Outcome::Drew));
 }
+
+#[test]
+fn draws_the_studio_widgets() {
+    use bistable::{art, Drawing};
+    let bits = [0xF0, 0x90, 0x90, 0xF0, 0x00, 0x60, 0x60, 0x00];
+    assert!(Drawing::new(&bits, 4, 4, 3).is_none());
+    assert!(Drawing::new(&bits, 0, 4, 1).is_none());
+    let square = Drawing::new(&bits, 4, 4, 2).unwrap();
+    let (mut memory, mut strip, mut hash) = (Memory::<2048>::new(), [0; 40 * 16], Hash(0));
+    let mut ui = Ui::new(
+        Panel::live(320, 240, Format::Mono),
+        &mut memory,
+        &mut strip,
+        &mut hash,
+    )
+    .unwrap();
+    let (o, mut pan, mut send) = (Opt::default(), -14, 60);
+    for (step, want) in [Outcome::Drew, Outcome::Idle, Outcome::Drew]
+        .into_iter()
+        .enumerate()
+    {
+        let frame = step as i32 / 2;
+        let outcome = ui.frame(0, |f| {
+            f.auto(12, 70, 50, |f| {
+                f.plate(Some(c"TR"), c"4", Some(c"ST"), o);
+                f.levels(
+                    Some(c"OUT"),
+                    &[c"L", c"R"],
+                    &[40, 70, 90],
+                    (0, 100),
+                    Some(1),
+                    o,
+                );
+                f.levels(None, &[], &[40, 70, 90], (0, 100), None, o);
+                f.curve(Some(c"EQ"), &[0, 5, 9, 9], 0, 10, o);
+                f.vu(Some(c"COMP"), 40, 0, 100, o);
+                f.wave(Some(c"TRIM"), &[1, 9, 4, 7, 2], 1..3, o);
+                f.hints(&[c"HIGH", c"MID"], None, o);
+                f.hints(&[c"HIGH", c"MID"], Some(&[80, 20]), o);
+                f.art(Some(c"BEAT"), art::metronome(), frame, o);
+                f.art(None, square, frame, o);
+                f.balance(c"PAN", (c"L", c"R"), &mut pan, -50, 50, o);
+                f.ruler(c"SEND", &mut send, 0, 100, o);
+            });
+        });
+        assert_eq!(outcome, Ok(want), "step {step}");
+    }
+    assert_eq!((pan, send), (-14, 60));
+    ui.frame(0, |f| assert!(f.qr(None, c"WIFI:T:WPA;S:Bench;P:tea;;", o)))
+        .unwrap();
+}

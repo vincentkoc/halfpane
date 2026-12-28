@@ -11,6 +11,7 @@ use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use core::ptr;
 
+pub mod art;
 pub mod icons;
 
 /// Smooth letters and icons for colour screens. Add it with [`Ui::font`].
@@ -466,6 +467,38 @@ impl<'a> Picture<'a> {
     /// Height in pixels.
     pub const fn height(&self) -> u16 {
         self.raw.h
+    }
+}
+
+/// A drawing in one ink for [`Frame::art`]. The [`art`] module holds the built-in ones.
+#[derive(Clone, Copy, Debug)]
+pub struct Drawing<'a> {
+    raw: sys::Drawing,
+    borrow: PhantomData<&'a [u8]>,
+}
+
+impl<'a> Drawing<'a> {
+    /// Wraps one bit per pixel, with the leftmost pixel in the high bit of each byte. Frames follow each
+    /// other. Returns `None` if there are too few bits for the size, or the size is 0.
+    pub const fn new(bits: &'a [u8], width: u8, height: u8, frames: u8) -> Option<Self> {
+        let size = (width as usize).div_ceil(8) * height as usize * frames as usize;
+        if size == 0 || bits.len() < size {
+            return None;
+        }
+        Some(Drawing {
+            raw: sys::Drawing {
+                bits: bits.as_ptr(),
+                w: width,
+                h: height,
+                frames,
+            },
+            borrow: PhantomData,
+        })
+    }
+
+    /// How many frames it has.
+    pub const fn frames(&self) -> u8 {
+        self.raw.frames
     }
 }
 
@@ -992,6 +1025,136 @@ impl<'f> Frame<'f> {
         })
     }
 
+    /// A drawing at the largest whole size that fits. Frames wrap.
+    pub fn art(&mut self, label: Option<&CStr>, art: Drawing<'f>, frame: i32, opt: Opt<'_>) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        // SAFETY: the core copies the description, and the bits are borrowed for as long as the `Ui` that
+        // will read them.
+        unsafe { sys::bi_art(self.raw, label, &art.raw, frame, &opt.to_c()) }
+    }
+
+    /// A QR code for up to 134 bytes of text. It is always dark on light. Returns false if the text is too
+    /// long or the cell too small.
+    pub fn qr(&mut self, label: Option<&CStr>, text: &CStr, opt: Opt<'_>) -> bool {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_qr(self.raw, label, text.as_ptr(), &opt.to_c()) }
+    }
+
+    /// What is being edited: `big` in a solid block, with a name and a note beside it.
+    pub fn plate(&mut self, label: Option<&CStr>, big: &CStr, note: Option<&CStr>, opt: Opt<'_>) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let note = note.map_or(ptr::null(), CStr::as_ptr);
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_plate(self.raw, label, big.as_ptr(), note, &opt.to_c()) }
+    }
+
+    /// Up to 32 upright meters side by side. `names` may be empty, and `at` marks one of them.
+    pub fn levels(
+        &mut self,
+        label: Option<&CStr>,
+        names: &[&CStr],
+        values: &[i32],
+        range: (i32, i32),
+        at: Option<u8>,
+        opt: Opt<'_>,
+    ) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let (list, named) = pointers(names);
+        let (list, n) = match named {
+            0 => (ptr::null(), values.len().min(MAX_NAMES) as c_int),
+            _ => (list.as_ptr(), named.min(values.len() as c_int)),
+        };
+        // SAFETY: as for `label`, and both lists hold at least `n` items.
+        unsafe {
+            sys::bi_levels(
+                self.raw,
+                label,
+                list,
+                values.as_ptr(),
+                n,
+                range.0,
+                range.1,
+                at.map_or(-1, c_int::from),
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// A curve on a dotted grid with a fixed range, such as a filter or a heating plan.
+    pub fn curve(&mut self, label: Option<&CStr>, data: &[i32], lo: i32, hi: i32, opt: Opt<'_>) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        let n = data.len() as c_int;
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_curve(self.raw, label, data.as_ptr(), n, lo, hi, &opt.to_c()) }
+    }
+
+    /// A needle meter.
+    pub fn vu(&mut self, label: Option<&CStr>, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_vu(self.raw, label, value, lo, hi, &opt.to_c()) }
+    }
+
+    /// A recording as a waveform. The part inside `solid` is solid, and the rest is faint.
+    pub fn wave(
+        &mut self,
+        label: Option<&CStr>,
+        data: &[i32],
+        solid: core::ops::Range<u16>,
+        opt: Opt<'_>,
+    ) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        // SAFETY: as for `label`.
+        unsafe {
+            sys::bi_wave(
+                self.raw,
+                label,
+                data.as_ptr(),
+                data.len() as c_int,
+                solid.start.into(),
+                solid.end.into(),
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// What the real knobs beside the screen do now, from top to bottom. `values` go from 0 to 100.
+    pub fn hints(&mut self, names: &[&CStr], values: Option<&[i32]>, opt: Opt<'_>) {
+        let (list, n) = pointers(names);
+        let (values, n) = match values {
+            Some(v) => (v.as_ptr(), n.min(v.len() as c_int)),
+            None => (ptr::null(), n),
+        };
+        // SAFETY: as for `label`, and both lists hold at least `n` items.
+        unsafe { sys::bi_hints(self.raw, list.as_ptr(), values, n, &opt.to_c()) }
+    }
+
+    /// A value with a middle, such as pan. `ends` names the low and the high end.
+    pub fn balance(
+        &mut self,
+        label: &CStr,
+        ends: (&CStr, &CStr),
+        value: &mut i32,
+        lo: i32,
+        hi: i32,
+        opt: Opt<'_>,
+    ) -> Event {
+        // SAFETY: as for `label`.
+        Event::from_c(unsafe {
+            sys::bi_balance(
+                self.raw,
+                label.as_ptr(),
+                ends.0.as_ptr(),
+                ends.1.as_ptr(),
+                value,
+                lo,
+                hi,
+                &opt.to_c(),
+            )
+        })
+    }
+
     /// A number.
     pub fn value(&mut self, label: &CStr, value: i32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
@@ -1248,6 +1411,10 @@ impl<'f> Frame<'f> {
     control!(
         /// A slider.
         fader, bi_fader
+    );
+    control!(
+        /// A tall ruler with a tag that carries the number.
+        ruler, bi_ruler
     );
     control!(
         /// A dial.

@@ -126,7 +126,7 @@ typedef struct {
   uint16_t stamp;
 } bi_picture;
 
-/** A drawing in one ink, one bit per pixel. Frames follow each other in `bits`. */
+/** A drawing in one ink, one bit per pixel. Frames follow each other in `bits`, which must stay in memory. */
 typedef struct {
   const uint8_t *bits;
   uint8_t w, h, frames;
@@ -362,6 +362,9 @@ extern const uint16_t bi_colors_bwry[BI_INKS];
 extern const uint16_t bi_colors_e6[BI_INKS];
 
 bi_panel bi_panel_oled_128x64(void);
+bi_panel bi_panel_oled_128x32(void);
+bi_panel bi_panel_oled_72x40(void);
+bi_panel bi_panel_oled_64x48(void);
 bi_panel bi_panel_epd_212x104(void);
 bi_panel bi_panel_epd_250x122(void);
 bi_panel bi_panel_epd_296x128(void);

@@ -659,6 +659,102 @@ func (u *UI) Input(label string, s *string, limit int, o *Opt) (e Event) {
 	return e
 }
 
+// Drawing is a picture in one ink for UI.Art. The built-in ones are named Art... in this package.
+type Drawing struct {
+	c   C.bi_drawing
+	own unsafe.Pointer
+}
+
+// NewDrawing copies one bit per pixel, with the leftmost pixel in the high bit of each byte. Frames follow
+// each other. It returns nil if there are too few bits for the size.
+func NewDrawing(bits []byte, w, h, frames int) *Drawing {
+	if w < 1 || h < 1 || frames < 1 || w > 255 || h > 255 || frames > 255 || len(bits) < (w+7)/8*h*frames {
+		return nil
+	}
+	size := (w + 7) / 8 * h * frames
+	d := &Drawing{own: C.malloc(C.size_t(size))}
+	copy(unsafe.Slice((*byte)(d.own), size), bits)
+	d.c.bits = (*C.uint8_t)(d.own)
+	d.c.w, d.c.h, d.c.frames = C.uint8_t(w), C.uint8_t(h), C.uint8_t(frames)
+	return d
+}
+
+// Free releases a drawing made by NewDrawing. Close every screen that shows it first.
+func (d *Drawing) Free() {
+	C.free(d.own)
+	d.own, d.c.bits = nil, nil
+}
+
+// Art is a drawing at the largest whole size that fits.
+func (u *UI) Art(label string, d *Drawing, frame int, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_art(u.ui, t.optional(label), &d.c, C.int(frame), c) })
+}
+
+// QR is a QR code for up to 134 bytes of text. It is always dark on light. It returns false if the text is
+// too long or the cell too small.
+func (u *UI) QR(label, s string, o *Opt) (drawn bool) {
+	var t, code text
+	o.with(func(c *C.bi_opt) { drawn = bool(C.bi_qr(u.ui, t.optional(label), code.set(s), c)) })
+	return drawn
+}
+
+// Plate is what is being edited: big in a solid block, with a name and a note beside it.
+func (u *UI) Plate(label, big, note string, o *Opt) {
+	var t, b, n text
+	o.with(func(c *C.bi_opt) { C.bi_plate(u.ui, t.optional(label), b.set(big), n.optional(note), c) })
+}
+
+// Levels is up to 32 upright meters side by side. names may be nil, and at marks one of them, or is -1.
+func (u *UI) Levels(label string, names []string, values []int32, lo, hi int32, at int, o *Opt) {
+	var t text
+	if len(names) != 0 {
+		values = values[:min(len(names), len(values))]
+	}
+	p, n := numbers(values)
+	withNames(names, func(list **C.char) {
+		if len(names) == 0 {
+			list = nil
+		}
+		o.with(func(c *C.bi_opt) {
+			C.bi_levels(u.ui, t.optional(label), list, p, n, C.int32_t(lo), C.int32_t(hi), C.int(at), c)
+		})
+	})
+}
+
+// Curve is a curve on a dotted grid with a fixed range, such as a filter or a heating plan.
+func (u *UI) Curve(label string, data []int32, lo, hi int32, o *Opt) {
+	var t text
+	p, n := numbers(data)
+	o.with(func(c *C.bi_opt) { C.bi_curve(u.ui, t.optional(label), p, n, C.int32_t(lo), C.int32_t(hi), c) })
+}
+
+// VU is a needle meter.
+func (u *UI) VU(label string, v, lo, hi int32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_vu(u.ui, t.optional(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c) })
+}
+
+// Wave is a recording as a waveform. The part from from up to to is solid, and the rest is faint.
+func (u *UI) Wave(label string, data []int32, from, to int, o *Opt) {
+	var t text
+	p, n := numbers(data)
+	o.with(func(c *C.bi_opt) { C.bi_wave(u.ui, t.optional(label), p, n, C.int(from), C.int(to), c) })
+}
+
+// Hints is what the real knobs beside the screen do now, from top to bottom. values may be nil, or go from
+// 0 to 100.
+func (u *UI) Hints(names []string, values []int32, o *Opt) {
+	n := len(names)
+	if len(values) != 0 {
+		n = min(n, len(values))
+	}
+	p, _ := numbers(values)
+	withNames(names, func(list **C.char) {
+		o.with(func(c *C.bi_opt) { C.bi_hints(u.ui, list, p, C.int(n), c) })
+	})
+}
+
 // Value is a number.
 func (u *UI) Value(label string, v int32, o *Opt) {
 	var t text
@@ -889,5 +985,27 @@ func (u *UI) XY(label string, x, y *int32, lo, hi int32, o *Opt) (e Event) {
 		e = Event(C.bi_xy(u.ui, t.set(label), &cx, &cy, C.int32_t(lo), C.int32_t(hi), c))
 	})
 	*x, *y = int32(cx), int32(cy)
+	return e
+}
+
+// Balance is a value with a middle, such as pan. low and high name the ends.
+func (u *UI) Balance(label, low, high string, value *int32, lo, hi int32, o *Opt) (e Event) {
+	var t, a, b text
+	v := C.int32_t(*value)
+	o.with(func(c *C.bi_opt) {
+		e = Event(C.bi_balance(u.ui, t.set(label), a.optional(low), b.optional(high), &v, C.int32_t(lo), C.int32_t(hi), c))
+	})
+	*value = int32(v)
+	return e
+}
+
+// Ruler is a tall ruler with a tag that carries the number.
+func (u *UI) Ruler(label string, value *int32, lo, hi int32, o *Opt) (e Event) {
+	var t text
+	v := C.int32_t(*value)
+	o.with(func(c *C.bi_opt) {
+		e = Event(C.bi_ruler(u.ui, t.set(label), &v, C.int32_t(lo), C.int32_t(hi), c))
+	})
+	*value = int32(v)
 	return e
 }

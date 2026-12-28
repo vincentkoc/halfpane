@@ -3942,6 +3942,9 @@ static bi_panel make_epd(int w, int h, int zoom) {
 }
 
 bi_panel bi_panel_oled_128x64(void) { return make_panel(128, 64, BI_FMT_1V, 0); }
+bi_panel bi_panel_oled_128x32(void) { return make_panel(128, 32, BI_FMT_1V, 0); }
+bi_panel bi_panel_oled_72x40(void) { return make_panel(72, 40, BI_FMT_1V, 0); }
+bi_panel bi_panel_oled_64x48(void) { return make_panel(64, 48, BI_FMT_1V, 0); }
 bi_panel bi_panel_epd_212x104(void) { return make_epd(212, 104, 1); }
 bi_panel bi_panel_epd_250x122(void) { return make_epd(250, 122, 1); }
 bi_panel bi_panel_epd_296x128(void) { return make_epd(296, 128, 1); }
