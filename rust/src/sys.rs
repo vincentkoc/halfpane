@@ -1,0 +1,145 @@
+use core::ffi::{c_char, c_int, c_void};
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Rect {
+    pub x: i16,
+    pub y: i16,
+    pub w: i16,
+    pub h: i16,
+}
+
+#[repr(C)]
+pub struct Panel {
+    pub w: i16,
+    pub h: i16,
+    pub format: u8,
+    pub flags: u8,
+    pub zoom: u8,
+    pub align: u8,
+    pub partial_limit: u16,
+    pub settle_ms: u16,
+    pub full_every_ms: u32,
+    pub live_every_ms: u32,
+    pub palette: *const u16,
+    pub flush: Option<unsafe extern "C" fn(*mut c_void, *const Rect, *const u8, usize, c_int)>,
+    pub refresh: Option<unsafe extern "C" fn(*mut c_void, *const Rect, c_int)>,
+    pub busy: Option<unsafe extern "C" fn(*mut c_void) -> bool>,
+    pub user: *mut c_void,
+}
+
+#[repr(C)]
+pub struct Opt {
+    pub unit: *const c_char,
+    pub decimals: u8,
+    pub ink: u8,
+    pub motion: u8,
+    pub max_parts: u8,
+    pub step: i32,
+    pub has_peak: bool,
+    pub peak: i32,
+    pub history: *const i32,
+    pub history_len: u16,
+}
+
+pub const UI_WORDS: usize = 72;
+
+#[repr(C, align(8))]
+pub struct Ui(pub [u64; UI_WORDS]);
+
+extern "C" {
+    pub fn bi_ui_size() -> usize;
+    pub fn bi_init(
+        ui: *mut Ui,
+        p: *const Panel,
+        mem: *mut c_void,
+        mem_len: usize,
+        strip: *mut u8,
+        strip_len: usize,
+    ) -> bool;
+    pub fn bi_begin(ui: *mut Ui, now: u32);
+    pub fn bi_end(ui: *mut Ui) -> c_int;
+    pub fn bi_wake_ms(ui: *const Ui) -> u32;
+    pub fn bi_invalidate(ui: *mut Ui);
+    pub fn bi_parts(ui: *const Ui) -> c_int;
+    pub fn bi_key(ui: *mut Ui, key: c_int);
+    pub fn bi_turn(ui: *mut Ui, steps: c_int);
+    pub fn bi_button(ui: *mut Ui, down: bool, now: u32);
+    pub fn bi_touch(ui: *mut Ui, x: c_int, y: c_int, down: bool);
+    pub fn bi_rows(ui: *mut Ui, n: c_int, weights: *const i16);
+    pub fn bi_cols(ui: *mut Ui, n: c_int, weights: *const i16);
+    pub fn bi_auto(ui: *mut Ui, n: c_int, w: c_int, h: c_int);
+    pub fn bi_group(ui: *mut Ui, title: *const c_char);
+    pub fn bi_done(ui: *mut Ui);
+    pub fn bi_skip(ui: *mut Ui);
+    pub fn bi_peek(ui: *const Ui) -> Rect;
+    pub fn bi_label(ui: *mut Ui, s: *const c_char, o: *const Opt);
+    pub fn bi_title(ui: *mut Ui, s: *const c_char, o: *const Opt);
+    pub fn bi_value(ui: *mut Ui, s: *const c_char, v: i32, o: *const Opt);
+    pub fn bi_meter(ui: *mut Ui, s: *const c_char, v: i32, lo: i32, hi: i32, o: *const Opt);
+    pub fn bi_scale(ui: *mut Ui, s: *const c_char, v: i32, lo: i32, hi: i32, o: *const Opt);
+    pub fn bi_spark(ui: *mut Ui, s: *const c_char, data: *const i32, n: c_int, o: *const Opt);
+    pub fn bi_lamp(ui: *mut Ui, s: *const c_char, on: bool, o: *const Opt);
+    pub fn bi_scope(
+        ui: *mut Ui,
+        s: *const c_char,
+        blips: *const crate::Blip,
+        n: c_int,
+        sweep: c_int,
+        o: *const Opt,
+    );
+    pub fn bi_timeline(
+        ui: *mut Ui,
+        lanes: *const *const c_char,
+        lane_n: c_int,
+        events: *const crate::Moment,
+        event_n: c_int,
+        from: i32,
+        to: i32,
+        now: i32,
+        o: *const Opt,
+    );
+    pub fn bi_press(ui: *mut Ui, s: *const c_char, o: *const Opt) -> c_int;
+    pub fn bi_switch(ui: *mut Ui, s: *const c_char, on: *mut bool, o: *const Opt) -> c_int;
+    pub fn bi_select(
+        ui: *mut Ui,
+        s: *const c_char,
+        names: *const *const c_char,
+        n: c_int,
+        index: *mut i32,
+        o: *const Opt,
+    ) -> c_int;
+    pub fn bi_fader(
+        ui: *mut Ui,
+        s: *const c_char,
+        v: *mut i32,
+        lo: i32,
+        hi: i32,
+        o: *const Opt,
+    ) -> c_int;
+    pub fn bi_knob(
+        ui: *mut Ui,
+        s: *const c_char,
+        v: *mut i32,
+        lo: i32,
+        hi: i32,
+        o: *const Opt,
+    ) -> c_int;
+    pub fn bi_stepper(
+        ui: *mut Ui,
+        s: *const c_char,
+        v: *mut i32,
+        lo: i32,
+        hi: i32,
+        o: *const Opt,
+    ) -> c_int;
+    pub fn bi_xy(
+        ui: *mut Ui,
+        s: *const c_char,
+        x: *mut i32,
+        y: *mut i32,
+        lo: i32,
+        hi: i32,
+        o: *const Opt,
+    ) -> c_int;
+}

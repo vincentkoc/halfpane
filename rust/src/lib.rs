@@ -1,0 +1,772 @@
+//! UI that holds still: an adaptive UI kit for e-ink, small screens and DIY hardware.
+//!
+//! Text is passed as C string literals, such as `c"GAIN"`, so no allocation is needed.
+#![no_std]
+#![warn(missing_docs)]
+#![warn(clippy::undocumented_unsafe_blocks)]
+
+use core::ffi::{c_char, c_int, c_void, CStr};
+use core::marker::PhantomData;
+use core::mem::MaybeUninit;
+use core::ptr;
+
+mod sys;
+
+#[cfg(feature = "embedded-graphics")]
+pub mod graphics;
+
+const MAX_NAMES: usize = 16;
+
+/// An area of the panel in pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    /// Left edge.
+    pub x: i16,
+    /// Top edge.
+    pub y: i16,
+    /// Width.
+    pub w: i16,
+    /// Height.
+    pub h: i16,
+}
+
+/// How pixels are packed for the panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Format {
+    /// 1 bit, rows, leftmost pixel in the high bit. Most e-paper.
+    Mono = 0,
+    /// 1 bit, eight-pixel pages, top pixel in the low bit. SSD1306.
+    MonoPages = 1,
+    /// 2 bits, rows. Four grays.
+    Gray2 = 2,
+    /// Black and red planes, 1 bit each.
+    BlackRed = 3,
+    /// 16-bit colour, high byte first.
+    Rgb565 = 4,
+    /// One byte per pixel holding an ink number.
+    Ink = 5,
+}
+
+/// Which image a flush belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plane {
+    /// The image to show next.
+    New,
+    /// The image already shown, for controllers that compare the two.
+    Old,
+    /// The red plane of a black and red panel.
+    Red,
+}
+
+/// A colour role. Each panel shows it as best it can.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Ink {
+    /// The widget's own choice.
+    #[default]
+    Default = 0,
+    /// Main ink.
+    Ink = 1,
+    /// Quieter ink.
+    Muted = 2,
+    /// First accent.
+    A = 4,
+    /// Second accent.
+    B = 5,
+    /// Third accent, red on black and red panels.
+    C = 6,
+    /// Fourth accent.
+    D = 7,
+}
+
+/// When a change is worth a refresh on e-paper.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Motion {
+    /// The widget's own choice.
+    #[default]
+    Default = 0,
+    /// Show at once.
+    Static = 1,
+    /// Show once it stops changing.
+    Settle = 2,
+    /// Show at the panel's live interval.
+    Live = 3,
+}
+
+/// What a control did this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// Nothing.
+    None,
+    /// The value moved but the user has not finished.
+    Changed,
+    /// The user finished. Save it now.
+    Committed,
+}
+
+impl Event {
+    fn from_c(v: c_int) -> Self {
+        match v {
+            1 => Event::Changed,
+            2 => Event::Committed,
+            _ => Event::None,
+        }
+    }
+
+    /// True when the user finished an edit.
+    pub fn committed(self) -> bool {
+        self == Event::Committed
+    }
+}
+
+/// What `frame` did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Nothing changed.
+    Idle,
+    /// Pixels were sent.
+    Drew,
+    /// A change is waiting until it is worth a refresh.
+    Waiting,
+    /// The panel is still refreshing.
+    Refreshing,
+}
+
+/// Why something could not be drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// The memory block is too small for this screen.
+    Memory,
+    /// More widgets than cells, or a container left open.
+    Layout,
+    /// The strip is shorter than one row of the panel.
+    Strip,
+}
+
+/// A navigation key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Key {
+    /// Next control, or up while editing.
+    Next = 0,
+    /// Previous control, or down while editing.
+    Previous = 1,
+    /// Start or finish an edit.
+    Ok = 2,
+    /// Undo an edit.
+    Back = 3,
+}
+
+/// The shape of a mark on a scope or timeline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Mark {
+    /// Filled square.
+    Square = 0,
+    /// Diamond.
+    Diamond = 1,
+    /// Plus.
+    Plus = 2,
+    /// Cross.
+    Cross = 3,
+    /// Vertical tick.
+    Tick = 4,
+}
+
+/// A mark on a scope. Positions run from -100 to 100.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Blip {
+    /// Right is positive.
+    pub x: i8,
+    /// Up is positive.
+    pub y: i8,
+    /// Shape.
+    pub mark: Mark,
+    /// Colour role.
+    pub ink: Ink,
+}
+
+/// A mark on a timeline.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Moment {
+    /// Position on the axis.
+    pub at: i32,
+    /// Lane number, from 0.
+    pub lane: u8,
+    /// Shape.
+    pub mark: Mark,
+    /// Colour role.
+    pub ink: Ink,
+}
+
+/// Panel settings.
+#[derive(Clone, Copy, Debug)]
+pub struct Panel {
+    /// Width in pixels.
+    pub width: i16,
+    /// Height in pixels.
+    pub height: i16,
+    /// Pixel packing.
+    pub format: Format,
+    /// True when a 1 bit means paper, as on most e-paper.
+    pub paper_is_one: bool,
+    /// True when the panel needs an explicit refresh and holds its image.
+    pub bistable: bool,
+    /// True when the controller needs the shown image as well as the next one.
+    pub old_plane: bool,
+    /// Pixels per dot, from 1.
+    pub zoom: u8,
+    /// Partial refreshes before a full one. 0 means no limit.
+    pub partial_limit: u16,
+    /// How long a control must rest before it is shown.
+    pub settle_ms: u16,
+    /// Longest time between full refreshes. 0 means no limit.
+    pub full_every_ms: u32,
+    /// Shortest time between refreshes for live values.
+    pub live_every_ms: u32,
+}
+
+impl Panel {
+    /// A panel that redraws freely.
+    pub const fn live(width: i16, height: i16, format: Format) -> Self {
+        Panel {
+            width,
+            height,
+            format,
+            paper_is_one: false,
+            bistable: false,
+            old_plane: false,
+            zoom: 1,
+            partial_limit: 0,
+            settle_ms: 0,
+            full_every_ms: 0,
+            live_every_ms: 0,
+        }
+    }
+
+    /// A black and white e-paper panel. The timings are starting points for your panel.
+    pub const fn epaper(width: i16, height: i16) -> Self {
+        Panel {
+            paper_is_one: true,
+            bistable: true,
+            old_plane: true,
+            partial_limit: 20,
+            settle_ms: 400,
+            full_every_ms: 3_600_000,
+            live_every_ms: 30_000,
+            ..Panel::live(width, height, Format::Mono)
+        }
+    }
+}
+
+/// Your display.
+pub trait Device {
+    /// Writes packed pixels to an area.
+    fn flush(&mut self, area: Area, pixels: &[u8], plane: Plane);
+    /// Starts showing what was written. Only used by panels that hold their image.
+    fn refresh(&mut self, _area: Area, _full: bool) {}
+    /// True while a refresh is running.
+    fn busy(&mut self) -> bool {
+        false
+    }
+}
+
+/// Memory for one screen. `WORDS` counts 32-bit words; 512 suits about ten widgets.
+pub struct Memory<const WORDS: usize> {
+    ui: MaybeUninit<sys::Ui>,
+    panel: MaybeUninit<sys::Panel>,
+    words: [u32; WORDS],
+}
+
+impl<const WORDS: usize> Memory<WORDS> {
+    /// Empty memory, usable in a `static`.
+    pub const fn new() -> Self {
+        Memory {
+            ui: MaybeUninit::uninit(),
+            panel: MaybeUninit::uninit(),
+            words: [0; WORDS],
+        }
+    }
+}
+
+impl<const WORDS: usize> Default for Memory<WORDS> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Optional extras for a widget.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Opt<'a> {
+    /// Shown after the number.
+    pub unit: Option<&'a CStr>,
+    /// Digits after the point: 215 with 1 shows as 21.5.
+    pub decimals: u8,
+    /// Colour role.
+    pub ink: Ink,
+    /// Refresh behaviour on e-paper.
+    pub motion: Motion,
+    /// Most parts to show. 0 means as many as fit.
+    pub max_parts: u8,
+    /// Smallest change. 0 means 1.
+    pub step: i32,
+    /// Marks a peak on a meter.
+    pub peak: Option<i32>,
+    /// Past values, oldest first.
+    pub history: &'a [i32],
+}
+
+impl Opt<'_> {
+    fn to_c(self) -> sys::Opt {
+        sys::Opt {
+            unit: self.unit.map_or(ptr::null(), CStr::as_ptr),
+            decimals: self.decimals,
+            ink: self.ink as u8,
+            motion: self.motion as u8,
+            max_parts: self.max_parts,
+            step: self.step,
+            has_peak: self.peak.is_some(),
+            peak: self.peak.unwrap_or(0),
+            history: self.history.as_ptr(),
+            history_len: self.history.len().min(u16::MAX as usize) as u16,
+        }
+    }
+}
+
+unsafe extern "C" fn flush<D: Device>(
+    user: *mut c_void,
+    r: *const sys::Rect,
+    px: *const u8,
+    len: usize,
+    plane: c_int,
+) {
+    // SAFETY: `user` is the exclusive device borrow held by `Ui`, and the core passes a valid
+    // rectangle and `len` initialised bytes for the duration of this call.
+    let (device, r, pixels) = unsafe {
+        (
+            &mut *user.cast::<D>(),
+            *r,
+            core::slice::from_raw_parts(px, len),
+        )
+    };
+    let plane = match plane {
+        1 => Plane::Old,
+        2 => Plane::Red,
+        _ => Plane::New,
+    };
+    device.flush(
+        Area {
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+        },
+        pixels,
+        plane,
+    );
+}
+
+unsafe extern "C" fn refresh<D: Device>(user: *mut c_void, r: *const sys::Rect, mode: c_int) {
+    // SAFETY: as for `flush`.
+    let (device, r) = unsafe { (&mut *user.cast::<D>(), *r) };
+    device.refresh(
+        Area {
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+        },
+        mode == 1,
+    );
+}
+
+unsafe extern "C" fn busy<D: Device>(user: *mut c_void) -> bool {
+    // SAFETY: as for `flush`.
+    unsafe { (*user.cast::<D>()).busy() }
+}
+
+/// A screen bound to a device.
+pub struct Ui<'a, D: Device> {
+    raw: *mut sys::Ui,
+    device: *mut D,
+    borrow: PhantomData<&'a mut D>,
+}
+
+impl<'a, D: Device> Ui<'a, D> {
+    /// Binds memory, a strip and a device. The strip must hold at least one row.
+    pub fn new<const WORDS: usize>(
+        panel: Panel,
+        memory: &'a mut Memory<WORDS>,
+        strip: &'a mut [u8],
+        device: &'a mut D,
+    ) -> Result<Self, Error> {
+        // SAFETY: takes no arguments and reads no state.
+        assert!(unsafe { sys::bi_ui_size() } <= core::mem::size_of::<sys::Ui>());
+        let device: *mut D = device;
+        let flags = u8::from(panel.paper_is_one)
+            | u8::from(panel.bistable) << 1
+            | u8::from(panel.old_plane) << 2;
+        let c_panel = memory.panel.write(sys::Panel {
+            w: panel.width,
+            h: panel.height,
+            format: panel.format as u8,
+            flags,
+            zoom: panel.zoom,
+            align: if panel.bistable { 8 } else { 1 },
+            partial_limit: panel.partial_limit,
+            settle_ms: panel.settle_ms,
+            full_every_ms: panel.full_every_ms,
+            live_every_ms: panel.live_every_ms,
+            palette: ptr::null(),
+            flush: Some(flush::<D>),
+            refresh: Some(refresh::<D>),
+            busy: Some(busy::<D>),
+            user: device.cast(),
+        });
+        let raw = memory.ui.as_mut_ptr();
+        // SAFETY: every pointer comes from a borrow that lives for 'a, and `raw` is large enough
+        // for `bi_ui` as asserted above. `bi_init` writes all of it before returning true.
+        let ok = unsafe {
+            sys::bi_init(
+                raw,
+                c_panel,
+                memory.words.as_mut_ptr().cast(),
+                WORDS * 4,
+                strip.as_mut_ptr(),
+                strip.len(),
+            )
+        };
+        if ok {
+            Ok(Ui {
+                raw,
+                device,
+                borrow: PhantomData,
+            })
+        } else if WORDS * 4 < 260 {
+            Err(Error::Memory)
+        } else {
+            Err(Error::Strip)
+        }
+    }
+
+    /// Draws one frame. `now_ms` may wrap.
+    pub fn frame(
+        &mut self,
+        now_ms: u32,
+        draw: impl FnOnce(&mut Frame<'_>),
+    ) -> Result<Outcome, Error> {
+        // SAFETY: `raw` was initialised by `new` and is exclusively borrowed.
+        unsafe { sys::bi_begin(self.raw, now_ms) };
+        draw(&mut Frame {
+            raw: self.raw,
+            borrow: PhantomData,
+        });
+        // SAFETY: as above.
+        match unsafe { sys::bi_end(self.raw) } {
+            0 => Ok(Outcome::Idle),
+            1 => Ok(Outcome::Drew),
+            2 => Ok(Outcome::Waiting),
+            3 => Ok(Outcome::Refreshing),
+            4 => Err(Error::Memory),
+            _ => Err(Error::Layout),
+        }
+    }
+
+    /// Milliseconds until the next frame is needed, or `None` if only input can change the screen.
+    pub fn wake_ms(&self) -> Option<u32> {
+        // SAFETY: `raw` is initialised.
+        let ms = unsafe { sys::bi_wake_ms(self.raw) };
+        (ms != u32::MAX).then_some(ms)
+    }
+
+    /// Redraws everything on the next frame.
+    pub fn invalidate(&mut self) {
+        // SAFETY: `raw` is initialised and exclusively borrowed.
+        unsafe { sys::bi_invalidate(self.raw) }
+    }
+
+    /// Sends a key.
+    pub fn key(&mut self, key: Key) {
+        // SAFETY: as above.
+        unsafe { sys::bi_key(self.raw, key as c_int) }
+    }
+
+    /// Sends encoder steps.
+    pub fn turn(&mut self, steps: i32) {
+        // SAFETY: as above.
+        unsafe { sys::bi_turn(self.raw, steps) }
+    }
+
+    /// Reports the only button: a short press moves, a long press is OK.
+    pub fn button(&mut self, down: bool, now_ms: u32) {
+        // SAFETY: as above.
+        unsafe { sys::bi_button(self.raw, down, now_ms) }
+    }
+
+    /// Reports a touch.
+    pub fn touch(&mut self, x: i32, y: i32, down: bool) {
+        // SAFETY: as above.
+        unsafe { sys::bi_touch(self.raw, x, y, down) }
+    }
+
+    /// The device.
+    pub fn device(&mut self) -> &mut D {
+        // SAFETY: the device is borrowed for 'a and the core only uses it inside `frame`.
+        unsafe { &mut *self.device }
+    }
+}
+
+/// One frame in progress.
+pub struct Frame<'f> {
+    raw: *mut sys::Ui,
+    borrow: PhantomData<&'f mut ()>,
+}
+
+macro_rules! control {
+    ($(#[$doc:meta])* $name:ident, $c:ident) => {
+        $(#[$doc])*
+        pub fn $name(&mut self, label: &CStr, value: &mut i32, lo: i32, hi: i32, opt: Opt<'_>) -> Event {
+            // SAFETY: the pointers are valid for the call and the core keeps none of them.
+            Event::from_c(unsafe { sys::$c(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) })
+        }
+    };
+}
+
+fn pointers(names: &[&CStr]) -> ([*const c_char; MAX_NAMES], c_int) {
+    let mut out = [ptr::null(); MAX_NAMES];
+    for (slot, name) in out.iter_mut().zip(names) {
+        *slot = name.as_ptr();
+    }
+    (out, names.len().min(MAX_NAMES) as c_int)
+}
+
+impl Frame<'_> {
+    /// Splits the cell into equal rows.
+    pub fn rows(&mut self, n: u8, draw: impl FnOnce(&mut Self)) {
+        // SAFETY: a null weight list means equal shares.
+        unsafe { sys::bi_rows(self.raw, n.into(), ptr::null()) };
+        self.inside(draw);
+    }
+
+    /// Splits the cell into rows. Positive shares space, negative is a size in pixels.
+    pub fn rows_by(&mut self, weights: &[i16], draw: impl FnOnce(&mut Self)) {
+        // SAFETY: the core copies the weights during the call.
+        unsafe { sys::bi_rows(self.raw, weights.len() as c_int, weights.as_ptr()) };
+        self.inside(draw);
+    }
+
+    /// Splits the cell into equal columns.
+    pub fn cols(&mut self, n: u8, draw: impl FnOnce(&mut Self)) {
+        // SAFETY: a null weight list means equal shares.
+        unsafe { sys::bi_cols(self.raw, n.into(), ptr::null()) };
+        self.inside(draw);
+    }
+
+    /// Splits the cell into columns. Positive shares space, negative is a size in pixels.
+    pub fn cols_by(&mut self, weights: &[i16], draw: impl FnOnce(&mut Self)) {
+        // SAFETY: the core copies the weights during the call.
+        unsafe { sys::bi_cols(self.raw, weights.len() as c_int, weights.as_ptr()) };
+        self.inside(draw);
+    }
+
+    /// Picks a grid for `n` cells of at least this size, and pages if they do not fit.
+    pub fn auto(&mut self, n: u8, min_w: i16, min_h: i16, draw: impl FnOnce(&mut Self)) {
+        // SAFETY: `raw` is valid during a frame.
+        unsafe { sys::bi_auto(self.raw, n.into(), min_w.into(), min_h.into()) };
+        self.inside(draw);
+    }
+
+    /// Frames one cell with a title when there is room.
+    pub fn group(&mut self, title: &CStr, draw: impl FnOnce(&mut Self)) {
+        // SAFETY: the title is only read during the call.
+        unsafe { sys::bi_group(self.raw, title.as_ptr()) };
+        self.inside(draw);
+    }
+
+    fn inside(&mut self, draw: impl FnOnce(&mut Self)) {
+        draw(self);
+        // SAFETY: `raw` is valid during a frame.
+        unsafe { sys::bi_done(self.raw) }
+    }
+
+    /// Leaves a cell empty.
+    pub fn skip(&mut self) {
+        // SAFETY: `raw` is valid during a frame.
+        unsafe { sys::bi_skip(self.raw) }
+    }
+
+    /// The next cell's area.
+    pub fn peek(&self) -> Area {
+        // SAFETY: `raw` is valid during a frame.
+        let r = unsafe { sys::bi_peek(self.raw) };
+        Area {
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+        }
+    }
+
+    /// Bits for the parts the last widget showed.
+    pub fn parts(&self) -> i32 {
+        // SAFETY: `raw` is valid during a frame.
+        unsafe { sys::bi_parts(self.raw) }
+    }
+
+    /// Wrapped text.
+    pub fn label(&mut self, text: &CStr, opt: Opt<'_>) {
+        // SAFETY: the core copies what it needs during the call.
+        unsafe { sys::bi_label(self.raw, text.as_ptr(), &opt.to_c()) }
+    }
+
+    /// One line, as large as fits.
+    pub fn title(&mut self, text: &CStr, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_title(self.raw, text.as_ptr(), &opt.to_c()) }
+    }
+
+    /// A number.
+    pub fn value(&mut self, label: &CStr, value: i32, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_value(self.raw, label.as_ptr(), value, &opt.to_c()) }
+    }
+
+    /// A number with a bar.
+    pub fn meter(&mut self, label: &CStr, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_meter(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
+    }
+
+    /// A number on a ruler.
+    pub fn scale(&mut self, label: &CStr, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_scale(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
+    }
+
+    /// Past values as a graph.
+    pub fn spark(&mut self, label: &CStr, data: &[i32], opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe {
+            sys::bi_spark(
+                self.raw,
+                label.as_ptr(),
+                data.as_ptr(),
+                data.len() as c_int,
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// An indicator.
+    pub fn lamp(&mut self, label: &CStr, on: bool, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_lamp(self.raw, label.as_ptr(), on, &opt.to_c()) }
+    }
+
+    /// A round plot. `sweep` is 0 to 255 around the circle.
+    pub fn scope(&mut self, label: &CStr, blips: &[Blip], sweep: Option<u8>, opt: Opt<'_>) {
+        let sweep = sweep.map_or(-1, c_int::from);
+        // SAFETY: as for `label`.
+        unsafe {
+            sys::bi_scope(
+                self.raw,
+                label.as_ptr(),
+                blips.as_ptr(),
+                blips.len() as c_int,
+                sweep,
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// Events on up to 16 lanes.
+    pub fn timeline(
+        &mut self,
+        lanes: &[&CStr],
+        events: &[Moment],
+        range: (i32, i32),
+        now: i32,
+        opt: Opt<'_>,
+    ) {
+        let (names, n) = pointers(lanes);
+        // SAFETY: as for `label`.
+        unsafe {
+            sys::bi_timeline(
+                self.raw,
+                names.as_ptr(),
+                n,
+                events.as_ptr(),
+                events.len() as c_int,
+                range.0,
+                range.1,
+                now,
+                &opt.to_c(),
+            )
+        }
+    }
+
+    /// A button.
+    pub fn press(&mut self, label: &CStr, opt: Opt<'_>) -> bool {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_press(self.raw, label.as_ptr(), &opt.to_c()) == 2 }
+    }
+
+    /// An on/off switch.
+    pub fn switch(&mut self, label: &CStr, on: &mut bool, opt: Opt<'_>) -> Event {
+        // SAFETY: as for `label`.
+        Event::from_c(unsafe { sys::bi_switch(self.raw, label.as_ptr(), on, &opt.to_c()) })
+    }
+
+    /// One of up to 16 names.
+    pub fn select(
+        &mut self,
+        label: &CStr,
+        names: &[&CStr],
+        index: &mut i32,
+        opt: Opt<'_>,
+    ) -> Event {
+        let (list, n) = pointers(names);
+        // SAFETY: as for `label`.
+        Event::from_c(unsafe {
+            sys::bi_select(
+                self.raw,
+                label.as_ptr(),
+                list.as_ptr(),
+                n,
+                index,
+                &opt.to_c(),
+            )
+        })
+    }
+
+    control!(
+        /// A slider.
+        fader, bi_fader
+    );
+    control!(
+        /// A dial.
+        knob, bi_knob
+    );
+    control!(
+        /// A number with minus and plus.
+        stepper, bi_stepper
+    );
+
+    /// Two values on a pad.
+    pub fn xy(
+        &mut self,
+        label: &CStr,
+        x: &mut i32,
+        y: &mut i32,
+        lo: i32,
+        hi: i32,
+        opt: Opt<'_>,
+    ) -> Event {
+        // SAFETY: as for `label`.
+        Event::from_c(unsafe { sys::bi_xy(self.raw, label.as_ptr(), x, y, lo, hi, &opt.to_c()) })
+    }
+}

@@ -1,0 +1,25 @@
+[package]
+name = "bistable"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+description = "UI that holds still. An adaptive UI kit for e-ink, small screens and DIY hardware."
+repository = "https://github.com/vincentkoc/bistable"
+categories = ["embedded", "gui", "no-std"]
+keywords = ["eink", "epaper", "embedded", "ui", "oled"]
+include = ["src/**", "csrc/**", "build.rs", "Cargo.toml"]
+publish = false
+
+[features]
+default = []
+embedded-graphics = ["dep:embedded-graphics-core"]
+
+[dependencies]
+embedded-graphics-core = { version = "0.4", optional = true }
+
+[build-dependencies]
+cc = "1"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
