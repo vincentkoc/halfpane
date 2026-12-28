@@ -19,6 +19,12 @@ void *memcpy(void *d, const void *s, size_t n) {
   while (n--) *p++ = *q++;
   return d;
 }
+size_t strlen(const char *s) {
+  const volatile char *p = s;
+  size_t n = 0;
+  while (p[n]) n++;
+  return n;
+}
 #endif
 
 #define MAX_NAMES 32
