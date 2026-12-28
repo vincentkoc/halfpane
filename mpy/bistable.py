@@ -1,0 +1,186 @@
+"""UI that holds still: an adaptive UI kit for e-ink and small screens."""
+
+from array import array
+
+import _bistable as _b
+
+MONO, MONO_PAGES, GRAY2, BLACK_RED, RGB565, INK_BYTES = range(6)
+NEW, OLD, RED = range(3)
+INK, MUTED, A, B, C, D = 1, 2, 4, 5, 6, 7
+STATIC, SETTLE, LIVE = 1, 2, 3
+NONE, CHANGED, COMMITTED = range(3)
+IDLE, DREW, WAITING, REFRESHING = range(4)
+NEXT, PREV, OK, BACK = range(4)
+SQUARE, DIAMOND, PLUS, CROSS, TICK = range(5)
+_PLAIN = (None, 0, 0, 0, 0, 0, None, None)
+
+
+class _Box:
+    def __init__(self, ui):
+        self.ui = ui
+
+    def __enter__(self):
+        return self.ui
+
+    def __exit__(self, *_):
+        _b.act(self.ui._s, 6)
+
+
+def _ints(data):
+    if data is None or isinstance(data, array):
+        return data
+    return array("i", data)
+
+
+def _marks(rows):
+    out = array("i")
+    for row in rows:
+        out.extend(array("i", row))
+    return out
+
+
+class UI:
+    """One screen.
+
+    ``device`` needs ``flush(x, y, w, h, pixels, plane)``. E-paper also needs
+    ``refresh(x, y, w, h, full)`` and may have ``busy()``.
+    """
+
+    def __init__(self, device, width, height, format=MONO, paper_is_one=False, bistable=False,
+                 old_plane=False, zoom=1, partial_limit=20, settle_ms=400, full_every_ms=3600000,
+                 live_every_ms=30000, memory=2048, rows=16):
+        per_row = {MONO: (width + 7) // 8, BLACK_RED: (width + 7) // 8, GRAY2: (width + 3) // 4,
+                   RGB565: width * 2}.get(format, width)
+        self.event = NONE
+        self._device = device
+        self._s = bytearray(_b.size())
+        self._mem = bytearray(memory)
+        self._strip = bytearray(per_row * rows)
+        self._view = memoryview(self._strip)
+        self._flush = lambda x, y, w, h, n, plane: device.flush(x, y, w, h, self._view[:n], plane)
+        self._refresh = None
+        if hasattr(device, "refresh"):
+            self._refresh = lambda x, y, w, h, mode: device.refresh(x, y, w, h, bool(mode))
+        self._busy = getattr(device, "busy", None)
+        flags = int(paper_is_one) | int(bistable) << 1 | int(old_plane) << 2
+        panel = (width, height, format, flags, zoom, partial_limit, settle_ms, full_every_ms, live_every_ms)
+        _b.init(self._s, panel, self._mem, self._strip, self._flush, self._refresh, self._busy)
+
+    def begin(self, now_ms):
+        _b.begin(self._s, now_ms & 0x3FFFFFFF)
+
+    def end(self):
+        result = _b.end(self._s)
+        if result == 4:
+            raise MemoryError("not enough memory for this screen")
+        if result == 5:
+            raise ValueError("widgets do not match cells")
+        return result
+
+    def wake_ms(self):
+        """Milliseconds until the next frame is needed, or -1 if only input matters."""
+        return _b.wake(self._s)
+
+    def key(self, key):
+        _b.act(self._s, 0, key)
+
+    def turn(self, steps):
+        _b.act(self._s, 1, steps)
+
+    def button(self, down, now_ms):
+        _b.act(self._s, 2, int(down), now_ms & 0x3FFFFFFF)
+
+    def touch(self, x, y, down):
+        _b.act(self._s, 3, x, y, int(down))
+
+    def invalidate(self):
+        _b.act(self._s, 4)
+
+    def rows(self, sizes):
+        """A count, or a list: positive shares space, negative is pixels."""
+        _b.split(self._s, False, (1,) * sizes if isinstance(sizes, int) else sizes)
+        return _Box(self)
+
+    def cols(self, sizes):
+        """A count, or a list: positive shares space, negative is pixels."""
+        _b.split(self._s, True, (1,) * sizes if isinstance(sizes, int) else sizes)
+        return _Box(self)
+
+    def auto(self, n, min_w, min_h):
+        _b.act(self._s, 5, n, min_w, min_h)
+        return _Box(self)
+
+    def group(self, title):
+        _b.widget(self._s, 0, title, _PLAIN)
+        return _Box(self)
+
+    def skip(self):
+        _b.act(self._s, 7)
+
+    def peek(self):
+        return _b.peek(self._s)
+
+    def _w(self, kind, label, opt, *args):
+        if opt:
+            known = ("unit", "decimals", "ink", "motion", "max_parts", "step", "peak", "history")
+            for name in opt:
+                if name not in known:
+                    raise TypeError("unknown option " + name)
+            get = opt.get
+            packed = (get("unit"), get("decimals", 0), get("ink", 0), get("motion", 0),
+                      get("max_parts", 0), get("step", 0), get("peak"), _ints(get("history")))
+        else:
+            packed = _PLAIN
+        out = _b.widget(self._s, kind, label, packed, *args)
+        self.event = out[0]
+        return out
+
+    def label(self, text, **opt):
+        self._w(1, text, opt)
+
+    def title(self, text, **opt):
+        self._w(2, text, opt)
+
+    def value(self, label, value, **opt):
+        self._w(3, label, opt, value)
+
+    def meter(self, label, value, lo, hi, **opt):
+        self._w(4, label, opt, value, lo, hi)
+
+    def scale(self, label, value, lo, hi, **opt):
+        self._w(5, label, opt, value, lo, hi)
+
+    def spark(self, label, data, **opt):
+        self._w(6, label, opt, _ints(data))
+
+    def lamp(self, label, on, **opt):
+        self._w(7, label, opt, int(on))
+
+    def press(self, label, **opt):
+        return self._w(8, label, opt)[0] == COMMITTED
+
+    def switch(self, label, on, **opt):
+        return bool(self._w(9, label, opt, int(on))[1])
+
+    def select(self, label, index, names, **opt):
+        return self._w(10, label, opt, index, names)[1]
+
+    def fader(self, label, value, lo, hi, **opt):
+        return self._w(11, label, opt, value, lo, hi)[1]
+
+    def knob(self, label, value, lo, hi, **opt):
+        return self._w(12, label, opt, value, lo, hi)[1]
+
+    def stepper(self, label, value, lo, hi, **opt):
+        return self._w(13, label, opt, value, lo, hi)[1]
+
+    def xy(self, label, x, y, lo, hi, **opt):
+        return self._w(14, label, opt, x, y, lo, hi)[1:]
+
+    def scope(self, label, blips, sweep=-1, **opt):
+        """``blips`` is a list of (x, y, mark, ink), at most 16."""
+        self._w(15, label, opt, _marks(blips), sweep)
+
+    def timeline(self, lanes, events, start, end, now, **opt):
+        """``events`` is a list of (at, lane, mark, ink), at most 32."""
+        self._w(16, None, opt, lanes, _marks(events), start, end, now)

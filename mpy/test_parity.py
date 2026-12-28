@@ -1,0 +1,58 @@
+import sys
+
+sys.path.insert(0, "mpy")
+import bistable
+
+
+class Hash:
+    def __init__(self):
+        self.value = 2166136261
+
+    def flush(self, x, y, w, h, pixels, plane):
+        for b in pixels:
+            self.value = (self.value ^ b) * 16777619 & 0xFFFFFFFF
+
+
+device = Hash()
+ui = bistable.UI(device, 296, 128)
+ui.begin(0)
+with ui.rows(2):
+    with ui.cols(3):
+        ui.meter("GAIN", 70, 0, 100)
+        assert ui.knob("PAN", 25, 0, 100) == 25
+        ui.value("TEMP", 215, decimals=1, unit="\u00b0C")
+    with ui.auto(4, 60, 20):
+        assert ui.switch("FAN", True) is True
+        assert ui.select("MODE", 1, ("A", "B", "C")) == 1
+        assert ui.fader("MIX", 40, 0, 100) == 40
+        ui.lamp("LINK", True)
+assert ui.end() == bistable.DREW
+want = open("test/parity.txt").read().strip()
+got = "%08x" % device.value
+assert got == want, (got, want)
+
+level = 40
+for key in (None, bistable.NEXT, bistable.OK, bistable.NEXT, bistable.OK):
+    if key is not None:
+        ui.key(key)
+    ui.begin(0)
+    with ui.rows((2, 1)):
+        level = ui.fader("MIX", level, 0, 100)
+        event = ui.event
+        with ui.cols(4):
+            ui.spark("S", (1, 5, 2, 9), history=None)
+            ui.scope("R", ((10, 20, bistable.PLUS, bistable.INK),), 30)
+            ui.timeline(("X", "Y"), ((3, 1, bistable.TICK, bistable.A),), 0, 9, 4)
+            assert ui.xy("P", 1, 2, 0, 9) == (1, 2)
+    ui.end()
+assert level == 41 and event == bistable.COMMITTED
+
+try:
+    ui.begin(0)
+    ui.value("A", 1)
+    ui.value("B", 2)
+    ui.end()
+    raise SystemExit("a layout mistake was hidden")
+except ValueError:
+    pass
+print("ok micropython", got)

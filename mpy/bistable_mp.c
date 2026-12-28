@@ -1,0 +1,310 @@
+#ifdef BISTABLE_NATMOD
+#include "py/dynruntime.h"
+#else
+#include "py/runtime.h"
+#endif
+
+#include "../src/bistable.h"
+
+#ifdef BISTABLE_NATMOD
+void *memset(void *s, int c, size_t n) {
+  volatile unsigned char *p = s;
+  while (n--) *p++ = (unsigned char)c;
+  return s;
+}
+void *memcpy(void *d, const void *s, size_t n) {
+  volatile unsigned char *p = d;
+  const unsigned char *q = s;
+  while (n--) *p++ = *q++;
+  return d;
+}
+#endif
+
+#define MAX_NAMES 16
+
+typedef struct {
+  bi_ui ui;
+  bi_panel panel;
+  mp_obj_t flush, refresh, busy;
+} screen;
+
+static screen *screen_of(mp_obj_t o) {
+  mp_buffer_info_t b;
+  mp_get_buffer_raise(o, &b, MP_BUFFER_RW);
+  if (b.len < sizeof(screen) + 8) mp_raise_ValueError(MP_ERROR_TEXT("not a screen"));
+  return (screen *)(((uintptr_t)b.buf + 7) & ~(uintptr_t)7);
+}
+
+static void call_flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+  screen *s = user;
+  (void)px;
+  mp_obj_t a[6] = {MP_OBJ_NEW_SMALL_INT(r->x),   MP_OBJ_NEW_SMALL_INT(r->y),
+                   MP_OBJ_NEW_SMALL_INT(r->w),   MP_OBJ_NEW_SMALL_INT(r->h),
+                   MP_OBJ_NEW_SMALL_INT((mp_int_t)len), MP_OBJ_NEW_SMALL_INT(plane)};
+  mp_call_function_n_kw(s->flush, 6, 0, a);
+}
+
+static void call_refresh(void *user, const bi_rect *r, int mode) {
+  screen *s = user;
+  mp_obj_t a[5] = {MP_OBJ_NEW_SMALL_INT(r->x), MP_OBJ_NEW_SMALL_INT(r->y), MP_OBJ_NEW_SMALL_INT(r->w),
+                   MP_OBJ_NEW_SMALL_INT(r->h), MP_OBJ_NEW_SMALL_INT(mode)};
+  mp_call_function_n_kw(s->refresh, 5, 0, a);
+}
+
+static bool call_busy(void *user) {
+  screen *s = user;
+  return mp_obj_is_true(mp_call_function_n_kw(s->busy, 0, 0, NULL));
+}
+
+static mp_obj_t size(void) { return MP_OBJ_NEW_SMALL_INT(sizeof(screen) + 8); }
+static MP_DEFINE_CONST_FUN_OBJ_0(size_obj, size);
+
+static mp_obj_t init(size_t n, const mp_obj_t *a) {
+  (void)n;
+  screen *s = screen_of(a[0]);
+  mp_obj_t *v;
+  size_t count;
+  mp_obj_get_array(a[1], &count, &v);
+  if (count != 9) mp_raise_ValueError(MP_ERROR_TEXT("panel needs 9 numbers"));
+  mp_buffer_info_t mem, strip;
+  mp_get_buffer_raise(a[2], &mem, MP_BUFFER_RW);
+  mp_get_buffer_raise(a[3], &strip, MP_BUFFER_RW);
+  s->panel.w = (int16_t)mp_obj_get_int(v[0]);
+  s->panel.h = (int16_t)mp_obj_get_int(v[1]);
+  s->panel.format = (uint8_t)mp_obj_get_int(v[2]);
+  s->panel.flags = (uint8_t)mp_obj_get_int(v[3]);
+  s->panel.zoom = (uint8_t)mp_obj_get_int(v[4]);
+  s->panel.align = s->panel.flags & BI_BISTABLE ? 8 : 1;
+  s->panel.partial_limit = (uint16_t)mp_obj_get_int(v[5]);
+  s->panel.settle_ms = (uint16_t)mp_obj_get_int(v[6]);
+  s->panel.full_every_ms = (uint32_t)mp_obj_get_int(v[7]);
+  s->panel.live_every_ms = (uint32_t)mp_obj_get_int(v[8]);
+  s->panel.palette = NULL;
+  s->flush = a[4];
+  s->refresh = a[5];
+  s->busy = a[6];
+  s->panel.flush = call_flush;
+  s->panel.refresh = s->refresh == mp_const_none ? NULL : call_refresh;
+  s->panel.busy = s->busy == mp_const_none ? NULL : call_busy;
+  s->panel.user = s;
+  if (!bi_init(&s->ui, &s->panel, mem.buf, mem.len, strip.buf, strip.len))
+    mp_raise_ValueError(MP_ERROR_TEXT("memory or strip too small"));
+  return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(init_obj, 7, 7, init);
+
+static mp_obj_t begin(mp_obj_t o, mp_obj_t now) {
+  bi_begin(&screen_of(o)->ui, (uint32_t)mp_obj_get_int(now));
+  return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(begin_obj, begin);
+
+static mp_obj_t end(mp_obj_t o) { return MP_OBJ_NEW_SMALL_INT(bi_end(&screen_of(o)->ui)); }
+static MP_DEFINE_CONST_FUN_OBJ_1(end_obj, end);
+
+static mp_obj_t wake(mp_obj_t o) {
+  uint32_t ms = bi_wake_ms(&screen_of(o)->ui);
+  return MP_OBJ_NEW_SMALL_INT(ms == BI_NEVER ? -1 : (mp_int_t)(ms > 0x3FFFFFFF ? 0x3FFFFFFF : ms));
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(wake_obj, wake);
+
+enum { DO_KEY, DO_TURN, DO_BUTTON, DO_TOUCH, DO_INVALIDATE, DO_AUTO, DO_DONE, DO_SKIP };
+
+static mp_obj_t act(size_t n, const mp_obj_t *a) {
+  bi_ui *ui = &screen_of(a[0])->ui;
+  int v[3] = {0, 0, 0};
+  for (size_t i = 2; i < n; i++) v[i - 2] = mp_obj_get_int(a[i]);
+  switch (mp_obj_get_int(a[1])) {
+    case DO_KEY: bi_key(ui, v[0]); break;
+    case DO_TURN: bi_turn(ui, v[0]); break;
+    case DO_BUTTON: bi_button(ui, v[0] != 0, (uint32_t)v[1]); break;
+    case DO_TOUCH: bi_touch(ui, v[0], v[1], v[2] != 0); break;
+    case DO_INVALIDATE: bi_invalidate(ui); break;
+    case DO_AUTO: bi_auto(ui, v[0], v[1], v[2]); break;
+    case DO_DONE: bi_done(ui); break;
+    default: bi_skip(ui); break;
+  }
+  return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(act_obj, 2, 5, act);
+
+static mp_obj_t split(mp_obj_t o, mp_obj_t across, mp_obj_t list) {
+  bi_ui *ui = &screen_of(o)->ui;
+  mp_obj_t *v;
+  size_t n;
+  int16_t w[BI_MAX_WEIGHTS];
+  mp_obj_get_array(list, &n, &v);
+  bool plain = n > BI_MAX_WEIGHTS;
+  for (size_t i = 0; i < n && !plain; i++) w[i] = (int16_t)mp_obj_get_int(v[i]);
+  if (mp_obj_is_true(across))
+    bi_cols(ui, (int)n, plain ? NULL : w);
+  else
+    bi_rows(ui, (int)n, plain ? NULL : w);
+  return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_3(split_obj, split);
+
+static mp_obj_t peek(mp_obj_t o) {
+  bi_rect r = bi_peek(&screen_of(o)->ui);
+  mp_obj_t v[4] = {MP_OBJ_NEW_SMALL_INT(r.x), MP_OBJ_NEW_SMALL_INT(r.y), MP_OBJ_NEW_SMALL_INT(r.w),
+                   MP_OBJ_NEW_SMALL_INT(r.h)};
+  return mp_obj_new_tuple(4, v);
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(peek_obj, peek);
+
+enum {
+  W_GROUP, W_LABEL, W_TITLE, W_VALUE, W_METER, W_SCALE, W_SPARK, W_LAMP, W_PRESS,
+  W_SWITCH, W_SELECT, W_FADER, W_KNOB, W_STEPPER, W_XY, W_SCOPE, W_TIMELINE
+};
+
+static const int32_t *ints(mp_obj_t o, int *n) {
+  mp_buffer_info_t b;
+  if (o == mp_const_none) {
+    *n = 0;
+    return NULL;
+  }
+  mp_get_buffer_raise(o, &b, MP_BUFFER_READ);
+  *n = (int)(b.len / 4);
+  return b.buf;
+}
+
+static int names_of(mp_obj_t o, const char **out) {
+  mp_obj_t *v;
+  size_t n;
+  mp_obj_get_array(o, &n, &v);
+  if (n > MAX_NAMES) mp_raise_ValueError(MP_ERROR_TEXT("at most 16 names"));
+  for (size_t i = 0; i < n; i++) out[i] = mp_obj_str_get_str(v[i]);
+  return (int)n;
+}
+
+static void options(bi_opt *o, mp_obj_t list) {
+  mp_obj_t *v;
+  size_t n;
+  int history;
+  mp_obj_get_array(list, &n, &v);
+  if (n != 8) mp_raise_ValueError(MP_ERROR_TEXT("options need 8 items"));
+  o->unit = v[0] == mp_const_none ? NULL : mp_obj_str_get_str(v[0]);
+  o->decimals = (uint8_t)mp_obj_get_int(v[1]);
+  o->ink = (uint8_t)mp_obj_get_int(v[2]);
+  o->motion = (uint8_t)mp_obj_get_int(v[3]);
+  o->max_parts = (uint8_t)mp_obj_get_int(v[4]);
+  o->step = mp_obj_get_int(v[5]);
+  o->has_peak = v[6] != mp_const_none;
+  o->peak = o->has_peak ? mp_obj_get_int(v[6]) : 0;
+  o->history = ints(v[7], &history);
+  o->history_len = (uint16_t)(history > 65535 ? 65535 : history);
+}
+
+static mp_obj_t widget(size_t n, const mp_obj_t *a) {
+  bi_ui *ui = &screen_of(a[0])->ui;
+  int kind = mp_obj_get_int(a[1]), event = 0, count;
+  const char *label = a[2] == mp_const_none ? NULL : mp_obj_str_get_str(a[2]);
+  bi_opt o;
+  options(&o, a[3]);
+  int32_t v[4] = {0, 0, 0, 0};
+  bool numbers = kind != W_SPARK && kind != W_SELECT && kind != W_SCOPE && kind != W_TIMELINE;
+  for (size_t i = 4; numbers && i < n && i < 8; i++) v[i - 4] = mp_obj_get_int(a[i]);
+  switch (kind) {
+    case W_GROUP: bi_group(ui, label); break;
+    case W_LABEL: bi_label(ui, label, &o); break;
+    case W_TITLE: bi_title(ui, label, &o); break;
+    case W_VALUE: bi_value(ui, label, v[0], &o); break;
+    case W_METER: bi_meter(ui, label, v[0], v[1], v[2], &o); break;
+    case W_SCALE: bi_scale(ui, label, v[0], v[1], v[2], &o); break;
+    case W_SPARK: {
+      const int32_t *data = ints(a[4], &count);
+      bi_spark(ui, label, data, count, &o);
+      break;
+    }
+    case W_LAMP: bi_lamp(ui, label, v[0] != 0, &o); break;
+    case W_PRESS: event = bi_press(ui, label, &o); break;
+    case W_SWITCH: {
+      bool on = v[0] != 0;
+      event = bi_switch(ui, label, &on, &o);
+      v[0] = on;
+      break;
+    }
+    case W_SELECT: {
+      const char *names[MAX_NAMES];
+      count = names_of(a[5], names);
+      v[0] = mp_obj_get_int(a[4]);
+      event = bi_select(ui, label, names, count, &v[0], &o);
+      break;
+    }
+    case W_FADER: event = bi_fader(ui, label, &v[0], v[1], v[2], &o); break;
+    case W_KNOB: event = bi_knob(ui, label, &v[0], v[1], v[2], &o); break;
+    case W_STEPPER: event = bi_stepper(ui, label, &v[0], v[1], v[2], &o); break;
+    case W_XY: event = bi_xy(ui, label, &v[0], &v[1], v[2], v[3], &o); break;
+    case W_SCOPE: {
+      const int32_t *data = ints(a[4], &count);
+      bi_blip blips[16];
+      count /= 4;
+      if (count > 16) count = 16;
+      for (int i = 0; i < count; i++) {
+        blips[i].x = (int8_t)data[i * 4];
+        blips[i].y = (int8_t)data[i * 4 + 1];
+        blips[i].mark = (uint8_t)data[i * 4 + 2];
+        blips[i].ink = (uint8_t)data[i * 4 + 3];
+      }
+      bi_scope(ui, label, blips, count, mp_obj_get_int(a[5]), &o);
+      break;
+    }
+    case W_TIMELINE: {
+      const char *lanes[MAX_NAMES];
+      int lane_n = names_of(a[4], lanes);
+      const int32_t *data = ints(a[5], &count);
+      bi_event events[32];
+      count /= 4;
+      if (count > 32) mp_raise_ValueError(MP_ERROR_TEXT("at most 32 events"));
+      for (int i = 0; i < count; i++) {
+        events[i].at = data[i * 4];
+        events[i].lane = (uint8_t)data[i * 4 + 1];
+        events[i].mark = (uint8_t)data[i * 4 + 2];
+        events[i].ink = (uint8_t)data[i * 4 + 3];
+      }
+      bi_timeline(ui, lanes, lane_n, events, count, mp_obj_get_int(a[6]), mp_obj_get_int(a[7]),
+                  mp_obj_get_int(a[8]), &o);
+      break;
+    }
+    default: mp_raise_ValueError(MP_ERROR_TEXT("unknown widget"));
+  }
+  mp_obj_t out[3] = {MP_OBJ_NEW_SMALL_INT(event), mp_obj_new_int(v[0]), mp_obj_new_int(v[1])};
+  return mp_obj_new_tuple(3, out);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(widget_obj, 4, 9, widget);
+
+#ifdef BISTABLE_NATMOD
+mp_obj_t mpy_init(mp_obj_fun_bc_t *self, size_t n_args, size_t n_kw, mp_obj_t *args) {
+  MP_DYNRUNTIME_INIT_ENTRY
+  mp_store_global(MP_QSTR_size, MP_OBJ_FROM_PTR(&size_obj));
+  mp_store_global(MP_QSTR_init, MP_OBJ_FROM_PTR(&init_obj));
+  mp_store_global(MP_QSTR_begin, MP_OBJ_FROM_PTR(&begin_obj));
+  mp_store_global(MP_QSTR_end, MP_OBJ_FROM_PTR(&end_obj));
+  mp_store_global(MP_QSTR_wake, MP_OBJ_FROM_PTR(&wake_obj));
+  mp_store_global(MP_QSTR_act, MP_OBJ_FROM_PTR(&act_obj));
+  mp_store_global(MP_QSTR_split, MP_OBJ_FROM_PTR(&split_obj));
+  mp_store_global(MP_QSTR_peek, MP_OBJ_FROM_PTR(&peek_obj));
+  mp_store_global(MP_QSTR_widget, MP_OBJ_FROM_PTR(&widget_obj));
+  MP_DYNRUNTIME_INIT_EXIT
+}
+#else
+static const mp_rom_map_elem_t globals_table[] = {
+    {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__bistable)},
+    {MP_ROM_QSTR(MP_QSTR_size), MP_ROM_PTR(&size_obj)},
+    {MP_ROM_QSTR(MP_QSTR_init), MP_ROM_PTR(&init_obj)},
+    {MP_ROM_QSTR(MP_QSTR_begin), MP_ROM_PTR(&begin_obj)},
+    {MP_ROM_QSTR(MP_QSTR_end), MP_ROM_PTR(&end_obj)},
+    {MP_ROM_QSTR(MP_QSTR_wake), MP_ROM_PTR(&wake_obj)},
+    {MP_ROM_QSTR(MP_QSTR_act), MP_ROM_PTR(&act_obj)},
+    {MP_ROM_QSTR(MP_QSTR_split), MP_ROM_PTR(&split_obj)},
+    {MP_ROM_QSTR(MP_QSTR_peek), MP_ROM_PTR(&peek_obj)},
+    {MP_ROM_QSTR(MP_QSTR_widget), MP_ROM_PTR(&widget_obj)},
+};
+static MP_DEFINE_CONST_DICT(globals, globals_table);
+
+const mp_obj_module_t bistable_module = {
+    .base = {&mp_type_module},
+    .globals = (mp_obj_dict_t *)&globals,
+};
+MP_REGISTER_MODULE(MP_QSTR__bistable, bistable_module);
+#endif
