@@ -95,12 +95,12 @@ A program carries only the parts it uses. These are whole programs for a Cortex-
 | Program | clang 22 `-Os` | `-Oz` |
 |---|---|---|
 | Text only | 9,914 | 9,714 |
-| One picture | 13,516 | 13,328 |
+| One picture | 13,580 | 13,384 |
 | Meter, fader and switch | 16,276 | 15,992 |
 | Eight widgets | 19,680 | 19,304 |
-| Everything | 56,871 | 55,861 |
+| Everything | 56,935 | 55,923 |
 
-On an ESP32-S3, everything takes 57,616 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960.
+On an ESP32-S3, everything takes 57,651 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960.
 
 This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 
