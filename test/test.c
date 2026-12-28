@@ -621,6 +621,25 @@ static void test_steps(void) {
   free(r);
 }
 
+static void test_cut(void) {
+  rig *r = make(bi_panel_web(200, 20, 1), 0);
+  static const char *const names[] = {"TUE 18", "FRI -2", BI_ICON_SUN " SOLAR TODAY", "ONE TWO THREE"};
+  for (int i = 0; i < 4; i++) {
+    int whole, all = fitting(&r->ui, names[i], 1, 999, &whole);
+    for (int w = 0; w <= all; w++) {
+      int bytes, wide = fitting(&r->ui, names[i], 1, w, &bytes), glyphs = 0, seen = 0, first = 0;
+      const char *s = names[i];
+      CHECK(wide <= w || !bytes, "%s is %d wide in %d", names[i], wide, w);
+      for (int g; seen < bytes && (g = next_glyph(&r->ui, &s)) >= 0; glyphs++) seen += g < GLYPHS ? 1 : 2;
+      const char *t = names[i];
+      for (int g; (g = next_glyph(&r->ui, &t)) > 0;) first++;
+      CHECK(glyphs <= first || !*s || *s == ' ', "%s was cut inside a word at %d", names[i], w);
+    }
+    CHECK(fitting(&r->ui, names[i], 1, all, &whole) == all, "%s does not fit its own width", names[i]);
+  }
+  free(r);
+}
+
 static void test_paging(void) {
   rig *r = make(bi_panel_oled_128x64(), 0);
   int visited = 0;
@@ -738,7 +757,7 @@ int main(int argc, char **argv) {
   } tests[] = {{"strips", test_strips},       {"detail", test_detail},   {"button", test_one_button},
                {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
                {"limits", test_limits},       {"paging", test_paging},
-               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps},
+               {"fonts", test_fonts},         {"colors", test_colors}, {"steps", test_steps}, {"cut", test_cut},
                {"golden", test_golden},       {"parity", test_parity}};
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
     if (*only && strcmp(only, tests[i].name)) continue;

@@ -31,7 +31,7 @@ header { position: sticky; top: 0; z-index: 2; display: flex; align-items: cente
 header nav { display: flex; gap: 24px; }
 header nav a { color: var(--quiet); white-space: nowrap; }
 header nav a:hover, #index a:hover { color: var(--ink); }
-#view { display: flex; margin-left: auto; padding: 0; border: 0; gap: 4px; }
+#view { display: flex; min-width: 0; margin-left: auto; padding: 0; border: 0; gap: 4px; }
 #view legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #view label { position: relative; padding: 1px 8px 1px 10px; color: var(--quiet); cursor: pointer; white-space: nowrap; }
 #view input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }

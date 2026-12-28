@@ -688,11 +688,21 @@ static void ticks(bi_ui *ui, int x, int y, int w, int h) {
 }
 
 static int fitting(const bi_ui *ui, const char *s, int size, int max_w, int *bytes) {
-  int w = 0, space = imax(size, 1), g;
+  int w = 0, space = imax(size, 1), g, word_w = 0, word = 0;
   *bytes = 0;
   while (s && (g = next_glyph(ui, &s)) >= 0) {
     int step = size ? advance_of(g) * size : 4;
-    if (w + step - space > max_w) break;
+    if (!g) {
+      word_w = w;
+      word = *bytes;
+    }
+    if (w + step - space > max_w) {
+      if (word) {
+        w = word_w;
+        *bytes = word;
+      }
+      break;
+    }
     w += step;
     *bytes += g < GLYPHS ? 1 : 2;
   }

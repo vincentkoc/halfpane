@@ -1,0 +1,12 @@
+{
+  "name": "Bistable",
+  "version": "0.1.0",
+  "description": "An adaptive UI kit for e-paper, small screens and DIY hardware.",
+  "keywords": ["display", "epaper", "eink", "oled", "tft", "ui"],
+  "repository": { "type": "git", "url": "https://github.com/vincentkoc/bistable.git" },
+  "license": "MIT",
+  "headers": ["bistable.h", "bistable_icons.h"],
+  "frameworks": "*",
+  "platforms": "*",
+  "build": { "srcDir": "src", "includeDir": "src" }
+}
