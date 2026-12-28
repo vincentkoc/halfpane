@@ -393,6 +393,143 @@ impl Opt<'_> {
     }
 }
 
+/// How the pixels of a [`Picture`] are stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum PictureFormat {
+    /// One byte per pixel, 0 is black.
+    Gray = 0,
+    /// Two bytes per pixel, high byte first.
+    Rgb565 = 1,
+    /// One bit per pixel, 1 is white. Shown dot for dot.
+    Bits = 2,
+    /// Made by [`dither`] or `tools/image.py`. Shown dot for dot.
+    Codes = 3,
+}
+
+/// A picture for [`Frame::image`].
+#[derive(Clone, Copy, Debug)]
+pub struct Picture<'a> {
+    raw: sys::Picture,
+    borrow: PhantomData<&'a [u8]>,
+}
+
+impl<'a> Picture<'a> {
+    /// Wraps pixels. Returns `None` if there are too few for the size, or the size is 0.
+    pub const fn new(
+        pixels: &'a [u8],
+        width: u16,
+        height: u16,
+        format: PictureFormat,
+    ) -> Option<Self> {
+        let (w, h) = (width as usize, height as usize);
+        let row = match format {
+            PictureFormat::Gray => w,
+            PictureFormat::Rgb565 => w * 2,
+            PictureFormat::Bits => w.div_ceil(8),
+            PictureFormat::Codes => w.div_ceil(2),
+        };
+        if w == 0 || h == 0 || pixels.len() / row < h {
+            return None;
+        }
+        Some(Picture {
+            raw: sys::Picture {
+                px: pixels.as_ptr(),
+                w: width,
+                h: height,
+                format: format as u8,
+                fill: false,
+                stamp: 0,
+            },
+            borrow: PhantomData,
+        })
+    }
+
+    /// Fills the space and crops the rest, instead of showing the whole picture.
+    pub const fn fill(mut self) -> Self {
+        self.raw.fill = true;
+        self
+    }
+
+    /// Pass a different number when the pixels change.
+    pub const fn stamp(mut self, stamp: u16) -> Self {
+        self.raw.stamp = stamp;
+        self
+    }
+
+    /// Width in pixels.
+    pub const fn width(&self) -> u16 {
+        self.raw.w
+    }
+
+    /// Height in pixels.
+    pub const fn height(&self) -> u16 {
+        self.raw.h
+    }
+}
+
+/// Bytes that [`dither`] needs for its result.
+pub const fn dither_bytes(width: u16, height: u16) -> usize {
+    (width as usize).div_ceil(2) * height as usize
+}
+
+/// Numbers that [`dither`] needs while it works.
+pub const fn dither_work(width: u16) -> usize {
+    (width as usize + 2) * 6
+}
+
+/// Prepares a picture for one panel by spreading the error of each dot to its neighbours. This looks
+/// better than what [`Frame::image`] does by itself. `width` and `height` are the space it has.
+///
+/// Returns `None` for RGB565 panels, which do not need it, or if a buffer is too small.
+pub fn dither<'p>(
+    panel: &Panel<'_>,
+    from: &Picture<'_>,
+    width: u16,
+    height: u16,
+    pixels: &'p mut [u8],
+    work: &mut [i16],
+) -> Option<Picture<'p>> {
+    if pixels.len() < dither_bytes(width, height) || work.len() < dither_work(width) {
+        return None;
+    }
+    let c_panel = sys::Panel {
+        w: panel.width,
+        h: panel.height,
+        format: panel.format as u8,
+        flags: u8::from(panel.paper_is_one),
+        zoom: 1,
+        align: 1,
+        partial_limit: 0,
+        settle_ms: 0,
+        full_every_ms: 0,
+        live_every_ms: 0,
+        palette: ptr::null(),
+        flush: None,
+        refresh: None,
+        busy: None,
+        user: ptr::null_mut(),
+    };
+    let mut raw = from.raw;
+    // SAFETY: the source length was checked by `Picture::new` and both buffers were checked above.
+    // The core only reads the panel's format and flags here.
+    let ok = unsafe {
+        sys::bi_dither(
+            &c_panel,
+            &from.raw,
+            width.into(),
+            height.into(),
+            pixels.as_mut_ptr(),
+            work.as_mut_ptr(),
+            &mut raw,
+        )
+    };
+    ok.then_some(Picture {
+        raw,
+        borrow: PhantomData,
+    })
+}
+
 unsafe extern "C" fn flush<D: Device>(
     user: *mut c_void,
     r: *const sys::Rect,
@@ -533,7 +670,7 @@ impl<'a, D: Device> Ui<'a, D> {
     pub fn frame(
         &mut self,
         now_ms: u32,
-        draw: impl FnOnce(&mut Frame<'_>),
+        draw: impl FnOnce(&mut Frame<'a>),
     ) -> Result<Outcome, Error> {
         // SAFETY: `raw` was initialised by `new` and is exclusively borrowed.
         unsafe { sys::bi_begin(self.raw, now_ms) };
@@ -599,7 +736,7 @@ impl<'a, D: Device> Ui<'a, D> {
 /// One frame in progress.
 pub struct Frame<'f> {
     raw: *mut sys::Ui,
-    borrow: PhantomData<&'f mut ()>,
+    borrow: PhantomData<fn(&'f ()) -> &'f ()>,
 }
 
 macro_rules! control {
@@ -620,7 +757,7 @@ fn pointers(names: &[&CStr]) -> ([*const c_char; MAX_NAMES], c_int) {
     (out, names.len().min(MAX_NAMES) as c_int)
 }
 
-impl Frame<'_> {
+impl<'f> Frame<'f> {
     /// Splits the cell into equal rows.
     pub fn rows(&mut self, n: u8, draw: impl FnOnce(&mut Self)) {
         // SAFETY: a null weight list means equal shares.
@@ -733,6 +870,34 @@ impl Frame<'_> {
         Event::from_c(unsafe {
             sys::bi_steps(self.raw, label.as_ptr(), bits, n.into(), now, &opt.to_c())
         })
+    }
+
+    /// A picture, dithered for the panel. The pixels stay borrowed for as long as the screen exists.
+    pub fn image(&mut self, label: Option<&CStr>, picture: Picture<'f>, opt: Opt<'_>) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        // SAFETY: the core copies the description, and the pixels are borrowed for as long as the
+        // `Ui` that will read them.
+        unsafe { sys::bi_image(self.raw, label, &picture.raw, &opt.to_c()) }
+    }
+
+    /// An artificial horizon, in degrees. Nose up and right wing down are positive.
+    pub fn horizon(&mut self, label: Option<&CStr>, pitch: i32, roll: i32, opt: Opt<'_>) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_horizon(self.raw, label, pitch, roll, &opt.to_c()) }
+    }
+
+    /// A tape that slides past a number. `opt.step` is the distance between numbers, 10 by default.
+    pub fn tape(&mut self, label: &CStr, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_tape(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
+    }
+
+    /// A compass card. `bug` marks a bearing.
+    pub fn compass(&mut self, label: &CStr, heading: i32, bug: Option<u16>, opt: Opt<'_>) {
+        let bug = bug.map_or(-1, c_int::from);
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_compass(self.raw, label.as_ptr(), heading, bug, &opt.to_c()) }
     }
 
     /// A number.

@@ -127,3 +127,30 @@ fn draws_every_other_widget() {
     assert_eq!(outcome, Ok(Outcome::Drew));
     assert_eq!((index, from, to), (1, 20, 80));
 }
+
+#[test]
+fn draws_pictures_and_instruments() {
+    use bistable::{dither, dither_bytes, dither_work, Picture, PictureFormat};
+    let gray = [90u8; 40 * 30];
+    assert!(Picture::new(&gray, 41, 30, PictureFormat::Gray).is_none());
+    assert!(Picture::new(&gray, 0, 30, PictureFormat::Gray).is_none());
+    let photo = Picture::new(&gray, 40, 30, PictureFormat::Gray).unwrap();
+    let panel = Panel::epaper(320, 240);
+    let (mut dots, mut work) = ([0; dither_bytes(40, 30)], [0; dither_work(40)]);
+    assert!(dither(&panel, &photo, 41, 30, &mut dots, &mut work).is_none());
+    let ready = dither(&panel, &photo, 40, 30, &mut dots, &mut work).unwrap();
+    assert_eq!((ready.width(), ready.height()), (40, 30));
+    let (mut memory, mut strip, mut hash) = (Memory::<1024>::new(), [0; 40 * 16], Hash(0));
+    let mut ui = Ui::new(panel, &mut memory, &mut strip, &mut hash).unwrap();
+    let o = Opt::default();
+    let outcome = ui.frame(0, |f| {
+        f.auto(5, 90, 90, |f| {
+            f.image(Some(c"LIVE"), photo.fill(), o);
+            f.image(None, ready, o);
+            f.horizon(None, 5, -12, o);
+            f.tape(c"ALT", 2480, 0, 9000, Opt { step: 100, ..o });
+            f.compass(c"HDG", 42, Some(90), o);
+        });
+    });
+    assert_eq!(outcome, Ok(Outcome::Drew));
+}

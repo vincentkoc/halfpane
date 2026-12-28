@@ -13,6 +13,7 @@ NONE, CHANGED, COMMITTED = range(3)
 IDLE, DREW, WAITING, REFRESHING = range(4)
 NEXT, PREV, OK, BACK = range(4)
 SQUARE, DIAMOND, PLUS, CROSS, TICK = range(5)
+PIC_GRAY, PIC_565, PIC_1, PIC_CODES = range(4)
 _PLAIN = (None, 0, 0, 0, 0, 0, None, None)
 
 
@@ -38,6 +39,21 @@ def _marks(rows):
     for row in rows:
         out.extend(array("i", row))
     return out
+
+
+class Picture:
+    """Pixels for ``UI.image``. Add one to ``stamp`` when they change.
+
+    ``PIC_GRAY`` has one byte per pixel and ``PIC_565`` two, high byte first. ``PIC_1`` and
+    ``PIC_CODES``, which ``UI.dither`` and tools/image.py make, are shown dot for dot.
+    """
+
+    def __init__(self, pixels, width, height, format=PIC_565):
+        self.pixels = pixels
+        self.width = width
+        self.height = height
+        self.format = format
+        self.stamp = 0
 
 
 class UI:
@@ -71,6 +87,8 @@ class UI:
                  colors)
         _b.init(self._s, panel, self._mem, self._strip, self._flush, self._refresh, self._busy)
         self._fonts = []
+        self._drawn = []
+        self._drawing = []
         if icons:
             _b.font(self._s, None)
         if smooth or (smooth is None and format == RGB565):
@@ -87,6 +105,10 @@ class UI:
 
     def end(self):
         result = _b.end(self._s)
+        if result != REFRESHING and (self._drawn or self._drawing):
+            self._drawn = self._drawing
+        if self._drawing:
+            self._drawing = []
         if result == 4:
             raise MemoryError("not enough memory for this screen")
         if result == 5:
@@ -167,6 +189,36 @@ class UI:
     def steps(self, label, bits, n, now=-1, **opt):
         """A row of up to 30 steps held as bits."""
         return self._w(19, label, opt, bits, n, now)[1]
+
+    def image(self, label, picture, fill=False, **opt):
+        """A picture, dithered for the panel. ``fill`` crops it to fill the space."""
+        p = picture
+        self._drawing.append(p.pixels)
+        self._w(32, label, opt, p.pixels, p.width, p.height, p.format | int(fill) << 3, p.stamp & 0xFFFF)
+
+    def dither(self, picture, width, height):
+        """Prepare a picture for this panel, for a space of this size.
+
+        It looks better than what ``image`` does by itself. RGB565 panels do not need it, so there
+        the same picture is returned.
+        """
+        p = picture
+        pixels = bytearray((width + 1) // 2 * height)
+        work = bytearray((width + 2) * 12)
+        size = _b.dither(self._s, p.pixels, p.width, p.height, p.format, (width, height, pixels, work))
+        return Picture(pixels, size[0], size[1], PIC_CODES) if size else p
+
+    def horizon(self, label, pitch, roll, **opt):
+        """An artificial horizon, in degrees. Nose up and right wing down are positive."""
+        self._w(33, label, opt, pitch, roll)
+
+    def tape(self, label, value, lo, hi, **opt):
+        """A tape that slides past a number. ``step`` is the distance between numbers."""
+        self._w(34, label, opt, value, lo, hi)
+
+    def compass(self, label, heading, bug=-1, **opt):
+        """A compass card. ``bug`` marks a bearing."""
+        self._w(35, label, opt, heading, bug)
 
     def value(self, label, value, **opt):
         self._w(3, label, opt, value)

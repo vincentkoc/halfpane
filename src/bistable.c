@@ -3073,7 +3073,7 @@ void bi_tape(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, co
 }
 
 void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt *o) {
-  static const char *const points[4] = {"N", "E", "S", "W"};
+  static const char points[4][2] = {"N", "E", "S", "W"};
   widget w = open(ui, label, false, o, BI_LIVE);
   o = w.o;
   bi_rect r = w.r;

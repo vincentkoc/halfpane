@@ -108,7 +108,8 @@ typedef struct {
 enum { BI_PIC_GRAY, BI_PIC_565, BI_PIC_1, BI_PIC_CODES };
 
 /**
- * A picture. The pixels must stay in place while they are on screen.
+ * A picture. The pixels are read when a frame ends. On e-paper, keep them unchanged until the refresh
+ * has finished as well.
  *
  * BI_PIC_GRAY has one byte per pixel and BI_PIC_565 has two, high byte first. Both are scaled and
  * dithered for the panel as they are drawn. BI_PIC_1 has one bit per pixel, and BI_PIC_CODES is what

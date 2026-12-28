@@ -85,3 +85,30 @@ with ui.auto(12, 70, 40):
     assert ui.range("LOOP", 20, 80, 0, 100) == (20, 80)
 assert ui.end() == bistable.DREW
 print("ok micropython widgets")
+
+import gc
+
+ui = bistable.UI(Hash(), 320, 240, memory=4096)
+photo = bistable.Picture(bytes(range(200)) * 6, 40, 30, bistable.PIC_GRAY)
+ready = ui.dither(photo, 100, 60)
+assert (ready.width, ready.height, ready.format) == (80, 60, bistable.PIC_CODES)
+for now, want in enumerate((bistable.DREW, bistable.IDLE, bistable.DREW)):
+    photo.stamp = now // 2
+    ui.begin(now)
+    with ui.auto(5, 90, 90):
+        ui.image("LIVE", photo, fill=True)
+        ui.image(None, ready)
+        ui.horizon(None, 5, -12)
+        ui.tape("ALT", 2480, 0, 9000, step=100)
+        ui.compass("HDG", 42, 90)
+    gc.collect()
+    assert ui.end() == want
+try:
+    ui.begin(9)
+    ui.image(None, bistable.Picture(b"abc", 40, 30))
+    raise SystemExit("a short picture was accepted")
+except ValueError:
+    pass
+color = bistable.UI(Hash(), 320, 240, format=bistable.RGB565)
+assert color.dither(photo, 100, 60) is photo
+print("ok micropython pictures")

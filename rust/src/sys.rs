@@ -42,7 +42,18 @@ pub struct Opt {
     pub history_len: u16,
 }
 
-pub const UI_WORDS: usize = 72;
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Picture {
+    pub px: *const u8,
+    pub w: u16,
+    pub h: u16,
+    pub format: u8,
+    pub fill: bool,
+    pub stamp: u16,
+}
+
+pub const UI_WORDS: usize = 88;
 
 #[repr(C, align(8))]
 pub struct Ui(pub [u64; UI_WORDS]);
@@ -173,6 +184,19 @@ extern "C" {
         hi: i32,
         o: *const Opt,
     ) -> c_int;
+    pub fn bi_image(ui: *mut Ui, s: *const c_char, p: *const Picture, o: *const Opt);
+    pub fn bi_horizon(ui: *mut Ui, s: *const c_char, pitch: c_int, roll: c_int, o: *const Opt);
+    pub fn bi_tape(ui: *mut Ui, s: *const c_char, v: i32, lo: i32, hi: i32, o: *const Opt);
+    pub fn bi_compass(ui: *mut Ui, s: *const c_char, heading: c_int, bug: c_int, o: *const Opt);
+    pub fn bi_dither(
+        panel: *const Panel,
+        from: *const Picture,
+        w: c_int,
+        h: c_int,
+        px: *mut u8,
+        work: *mut i16,
+        out: *mut Picture,
+    ) -> bool;
     pub fn bi_press(ui: *mut Ui, s: *const c_char, o: *const Opt) -> c_int;
     pub fn bi_switch(ui: *mut Ui, s: *const c_char, on: *mut bool, o: *const Opt) -> c_int;
     pub fn bi_select(

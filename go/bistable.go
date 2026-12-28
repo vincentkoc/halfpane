@@ -495,6 +495,106 @@ func (u *UI) Steps(label string, bits *uint32, n, now int, o *Opt) (e Event) {
 	return e
 }
 
+// PictureFormat is how the pixels of a picture are stored.
+type PictureFormat uint8
+
+const (
+	PictureGray   PictureFormat = iota // one byte per pixel
+	PictureRGB565                      // two bytes per pixel, high byte first
+	PictureBits                        // one bit per pixel, 1 is white, shown dot for dot
+	PictureCodes                       // made by Dither or tools/image.py, shown dot for dot
+)
+
+// Picture is a picture for UI.Image. It keeps its own copy of the pixels.
+type Picture struct {
+	c  C.bi_picture
+	px unsafe.Pointer
+	n  int
+}
+
+// NewPicture copies pixels. It returns nil if there are too few for the size.
+func NewPicture(pixels []byte, w, h int, format PictureFormat) *Picture {
+	row := [...]int{w, w * 2, (w + 7) / 8, (w + 1) / 2}
+	if w < 1 || h < 1 || w > 65535 || h > 65535 || int(format) >= len(row) || len(pixels)/row[format] < h {
+		return nil
+	}
+	p := &Picture{n: row[format] * h}
+	p.px = C.malloc(C.size_t(p.n))
+	p.c.px = (*C.uint8_t)(p.px)
+	p.c.w, p.c.h, p.c.format = C.uint16_t(w), C.uint16_t(h), C.uint8_t(format)
+	copy(unsafe.Slice((*byte)(p.px), p.n), pixels)
+	return p
+}
+
+// Update replaces the pixels, and draws them on the next frame. On e-paper, wait until the refresh has finished.
+func (p *Picture) Update(pixels []byte) {
+	copy(unsafe.Slice((*byte)(p.px), p.n), pixels)
+	p.c.stamp++
+}
+
+// Free releases the pixels. Close every screen that shows the picture first.
+func (p *Picture) Free() {
+	C.free(p.px)
+	p.px, p.c.px, p.n = nil, nil, 0
+}
+
+// Dither prepares a picture for this panel by spreading the error of each dot to its neighbours. This looks
+// better than what Image does by itself. w and h are the space it has. It returns nil for RGB565 panels,
+// which do not need it.
+func (p Panel) Dither(from *Picture, w, h int) *Picture {
+	if w < 1 || h < 1 || w > 4096 || h > 4096 {
+		return nil
+	}
+	var panel C.bi_panel
+	panel.format = C.uint8_t(p.Format)
+	if p.PaperIsOne {
+		panel.flags = C.BI_PAPER_IS_1
+	}
+	out := &Picture{n: (w + 1) / 2 * h}
+	out.px = C.malloc(C.size_t(out.n))
+	work := C.malloc(C.size_t((w + 2) * 12))
+	ok := bool(C.bi_dither(&panel, &from.c, C.int(w), C.int(h), (*C.uint8_t)(out.px), (*C.int16_t)(work), &out.c))
+	C.free(work)
+	if !ok {
+		C.free(out.px)
+		return nil
+	}
+	return out
+}
+
+func (t *text) optional(s string) *C.char {
+	if s == "" {
+		return nil
+	}
+	return t.set(s)
+}
+
+// Image is a picture, dithered for the panel. fill crops it to fill the space.
+func (u *UI) Image(label string, p *Picture, fill bool, o *Opt) {
+	var t text
+	c := p.c
+	c.fill = C.bool(fill)
+	o.with(func(opt *C.bi_opt) { C.bi_image(u.ui, t.optional(label), &c, opt) })
+}
+
+// Horizon is an artificial horizon, in degrees. Nose up and right wing down are positive.
+func (u *UI) Horizon(label string, pitch, roll int, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_horizon(u.ui, t.optional(label), C.int(pitch), C.int(roll), c) })
+}
+
+// Tape slides past a number. Opt.Step is the distance between numbers, 10 by default.
+func (u *UI) Tape(label string, v, lo, hi int32, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_tape(u.ui, t.set(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), c) })
+}
+
+// Compass is a compass card. bug marks a bearing, or is -1.
+func (u *UI) Compass(label string, heading, bug int, o *Opt) {
+	var t text
+	o.with(func(c *C.bi_opt) { C.bi_compass(u.ui, t.set(label), C.int(heading), C.int(bug), c) })
+}
+
 // Value is a number.
 func (u *UI) Value(label string, v int32, o *Opt) {
 	var t text

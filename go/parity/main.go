@@ -43,6 +43,7 @@ func main() {
 	}
 	ui.Close()
 	others()
+	pictures()
 	fmt.Printf("%08x\n", uint32(h))
 }
 
@@ -75,4 +76,41 @@ func others() {
 		panic("the other widgets did not draw")
 	}
 	ui.Close()
+}
+
+func pictures() {
+	var h hash
+	panel := bistable.Panel{Width: 320, Height: 240, PaperIsOne: true}
+	gray := make([]byte, 40*30)
+	for i := range gray {
+		gray[i] = byte(i)
+	}
+	photo := bistable.NewPicture(gray, 40, 30, bistable.PictureGray)
+	ready := panel.Dither(photo, 100, 60)
+	if ready == nil || bistable.NewPicture(gray, 41, 30, bistable.PictureGray) != nil {
+		panic("pictures were not checked")
+	}
+	ui, err := bistable.NewUI(panel, &h, 4096, 40*16)
+	if err != nil {
+		panic(err)
+	}
+	for i, want := range []bistable.Outcome{bistable.Drew, bistable.Idle, bistable.Drew} {
+		if i == 2 {
+			photo.Update(gray)
+		}
+		ui.Begin(uint32(i))
+		ui.Auto(5, 90, 90)
+		ui.Image("LIVE", photo, true, nil)
+		ui.Image("", ready, false, nil)
+		ui.Horizon("", 5, -12, nil)
+		ui.Tape("ALT", 2480, 0, 9000, &bistable.Opt{Step: 100})
+		ui.Compass("HDG", 42, 90, nil)
+		ui.Done()
+		if out, err := ui.End(); err != nil || out != want {
+			panic("pictures did not draw")
+		}
+	}
+	ui.Close()
+	photo.Free()
+	ready.Free()
 }

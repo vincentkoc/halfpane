@@ -178,7 +178,8 @@ static MP_DEFINE_CONST_FUN_OBJ_1(peek_obj, peek);
 enum {
   W_GROUP, W_LABEL, W_TITLE, W_VALUE, W_METER, W_SCALE, W_SPARK, W_LAMP, W_PRESS,
   W_SWITCH, W_SELECT, W_FADER, W_KNOB, W_STEPPER, W_XY, W_SCOPE, W_TIMELINE, W_ICON, W_STATUS, W_STEPS,
-  W_GAUGE, W_BARS, W_TIME, W_CHANGE, W_COUNT, W_TABLE, W_LOG, W_NOTICE, W_KEYS, W_LIST, W_PADS, W_RANGE
+  W_GAUGE, W_BARS, W_TIME, W_CHANGE, W_COUNT, W_TABLE, W_LOG, W_NOTICE, W_KEYS, W_LIST, W_PADS, W_RANGE,
+  W_IMAGE, W_HORIZON, W_TAPE, W_COMPASS
 };
 
 static const int32_t *ints(mp_obj_t o, int *n) {
@@ -219,6 +220,44 @@ static void options(bi_opt *o, mp_obj_t list) {
   o->history_len = (uint16_t)(history > 65535 ? 65535 : history);
 }
 
+static void picture_of(bi_picture *p, mp_obj_t px, mp_obj_t w, mp_obj_t h, mp_obj_t format) {
+  mp_buffer_info_t b;
+  mp_get_buffer_raise(px, &b, MP_BUFFER_READ);
+  int wide = mp_obj_get_int(w), high = mp_obj_get_int(h);
+  p->format = (uint8_t)mp_obj_get_int(format);
+  size_t row = p->format == BI_PIC_565 ? (size_t)wide * 2 : p->format == BI_PIC_1 ? ((size_t)wide + 7) / 8
+               : p->format == BI_PIC_CODES ? ((size_t)wide + 1) / 2 : (size_t)wide;
+  if (wide < 1 || high < 1 || wide > 65535 || high > 65535 || p->format > BI_PIC_CODES || b.len / row < (size_t)high)
+    mp_raise_ValueError(MP_ERROR_TEXT("too few pixels for that size"));
+  p->px = b.buf;
+  p->w = (uint16_t)wide;
+  p->h = (uint16_t)high;
+  p->fill = false;
+  p->stamp = 0;
+}
+
+static mp_obj_t dither(size_t n, const mp_obj_t *a) {
+  (void)n;
+  screen *s = screen_of(a[0]);
+  bi_picture from, out;
+  picture_of(&from, a[1], a[2], a[3], a[4]);
+  mp_obj_t *v;
+  size_t count;
+  mp_obj_get_array(a[5], &count, &v);
+  if (count != 4) mp_raise_ValueError(MP_ERROR_TEXT("needs width, height and two buffers"));
+  int w = mp_obj_get_int(v[0]), h = mp_obj_get_int(v[1]);
+  mp_buffer_info_t px, work;
+  mp_get_buffer_raise(v[2], &px, MP_BUFFER_WRITE);
+  mp_get_buffer_raise(v[3], &work, MP_BUFFER_WRITE);
+  if (w < 1 || h < 1 || w > 4096 || h > 4096 || px.len < BI_DITHER_BYTES(w, h) || work.len / 2 < BI_DITHER_WORK(w))
+    mp_raise_ValueError(MP_ERROR_TEXT("buffer too small"));
+  out.stamp = 0;
+  if (!bi_dither(&s->panel, &from, w, h, px.buf, work.buf, &out)) return mp_const_none;
+  mp_obj_t size_of[2] = {MP_OBJ_NEW_SMALL_INT(out.w), MP_OBJ_NEW_SMALL_INT(out.h)};
+  return mp_obj_new_tuple(2, size_of);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(dither_obj, 6, 6, dither);
+
 static mp_obj_t widget(size_t n, const mp_obj_t *a) {
   bi_ui *ui = &screen_of(a[0])->ui;
   int kind = mp_obj_get_int(a[1]), event = 0, count;
@@ -229,7 +268,7 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
   const uint32_t mixed = 1u << W_SPARK | 1u << W_SELECT | 1u << W_SCOPE | 1u << W_TIMELINE | 1u << W_ICON |
                          1u << W_STATUS | 1u << W_BARS | 1u << W_TABLE | 1u << W_LOG | 1u << W_NOTICE |
                          1u << W_LIST | 1u << W_PADS;
-  bool numbers = !(mixed >> (kind & 31) & 1u);
+  bool numbers = kind > 31 ? kind != W_IMAGE : !(mixed >> (kind & 31) & 1u);
   for (size_t i = 4; numbers && i < n && i < 8; i++) v[i - 4] = mp_obj_get_int(a[i]);
   switch (kind) {
     case W_GROUP: bi_group(ui, label); break;
@@ -345,6 +384,18 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
       break;
     }
     case W_RANGE: event = bi_range(ui, label, &v[0], &v[1], v[2], v[3], &o); break;
+    case W_IMAGE: {
+      bi_picture p;
+      int format = mp_obj_get_int(a[7]);
+      picture_of(&p, a[4], a[5], a[6], MP_OBJ_NEW_SMALL_INT(format & 7));
+      p.fill = (format & 8) != 0;
+      p.stamp = (uint16_t)mp_obj_get_int(a[8]);
+      bi_image(ui, label, &p, &o);
+      break;
+    }
+    case W_HORIZON: bi_horizon(ui, label, v[0], v[1], &o); break;
+    case W_TAPE: bi_tape(ui, label, v[0], v[1], v[2], &o); break;
+    case W_COMPASS: bi_compass(ui, label, v[0], v[1], &o); break;
     default: mp_raise_ValueError(MP_ERROR_TEXT("unknown widget"));
   }
   mp_obj_t out[3] = {MP_OBJ_NEW_SMALL_INT(event), mp_obj_new_int(v[0]), mp_obj_new_int(v[1])};
@@ -364,6 +415,7 @@ mp_obj_t mpy_init(mp_obj_fun_bc_t *self, size_t n_args, size_t n_kw, mp_obj_t *a
   mp_store_global(MP_QSTR_act, MP_OBJ_FROM_PTR(&act_obj));
   mp_store_global(MP_QSTR_split, MP_OBJ_FROM_PTR(&split_obj));
   mp_store_global(MP_QSTR_peek, MP_OBJ_FROM_PTR(&peek_obj));
+  mp_store_global(MP_QSTR_dither, MP_OBJ_FROM_PTR(&dither_obj));
   mp_store_global(MP_QSTR_widget, MP_OBJ_FROM_PTR(&widget_obj));
   MP_DYNRUNTIME_INIT_EXIT
 }
@@ -379,6 +431,7 @@ static const mp_rom_map_elem_t globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_act), MP_ROM_PTR(&act_obj)},
     {MP_ROM_QSTR(MP_QSTR_split), MP_ROM_PTR(&split_obj)},
     {MP_ROM_QSTR(MP_QSTR_peek), MP_ROM_PTR(&peek_obj)},
+    {MP_ROM_QSTR(MP_QSTR_dither), MP_ROM_PTR(&dither_obj)},
     {MP_ROM_QSTR(MP_QSTR_widget), MP_ROM_PTR(&widget_obj)},
 };
 static MP_DEFINE_CONST_DICT(globals, globals_table);
