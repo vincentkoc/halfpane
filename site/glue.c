@@ -77,6 +77,18 @@ enum {
   ONE_KNOB,
   ONE_STEPPER,
   ONE_XY,
+  ONE_GAUGE,
+  ONE_BARS,
+  ONE_TIME,
+  ONE_CHANGE,
+  ONE_COUNT,
+  ONE_TABLE,
+  ONE_LOG,
+  ONE_NOTICE,
+  ONE_KEYS,
+  ONE_LIST,
+  ONE_PADS,
+  ONE_RANGE,
   ONE_END
 };
 
@@ -114,6 +126,22 @@ static void one(bi_ui *ui, demo_state *d, int which) {
     case ONE_FADER: bi_fader(ui, "MIX", &d->mix, 0, 100, NULL); break;
     case ONE_KNOB: bi_knob(ui, "CUTOFF", &d->cutoff, 0, 127, NULL); break;
     case ONE_STEPPER: bi_stepper(ui, "TEMPO", &d->tempo, 40, 240, &bpm); break;
+    case ONE_GAUGE: bi_gauge(ui, "CPU", d->peak, 0, 100, &percent); break;
+    case ONE_BARS: bi_bars(ui, "BANDS", d->bands, 16, 0, 100, &blue); break;
+    case ONE_TIME: bi_time(ui, "ELAPSED", 3600 + d->seconds, NULL); break;
+    case ONE_CHANGE: bi_change(ui, "LOAD", d->peak, 60, NULL); break;
+    case ONE_COUNT: bi_count(ui, "STEPS", d->walked, 9000, NULL); break;
+    case ONE_TABLE: bi_table(ui, demo_facts, demo_values, 4, NULL); break;
+    case ONE_LOG: bi_log(ui, demo_lines + d->beat / 4, 4, NULL); break;
+    case ONE_NOTICE: bi_notice(ui, BI_ICON_ALERT, "The door has been open for ten minutes", NULL); break;
+    case ONE_KEYS: bi_keys(ui, "CHORD", 0, 24, d->notes, &blue); break;
+    case ONE_LIST: bi_list(ui, "SONGS", demo_songs, 8, &d->song, NULL); break;
+    case ONE_PADS: {
+      int hit = bi_pads(ui, "HITS", demo_hits, 8, 4, NULL);
+      if (hit >= 0) d->steps[0] ^= 1u << hit;
+      break;
+    }
+    case ONE_RANGE: bi_range(ui, "LOOP", &d->from, &d->to, 0, 100, NULL); break;
     default: bi_xy(ui, "AIM", &d->pad_x, &d->pad_y, 0, 100, NULL); break;
   }
 }

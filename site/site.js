@@ -244,7 +244,7 @@ const fill = (el, most, tall) => () => {
 };
 
 const heroStage = document.querySelector("#hero-stage");
-const heroTall = (w) => (w < 280 ? 236 : Math.round(Math.max(200, Math.min(272, (innerHeight - 200) / DOT())) / 8) * 8);
+const heroTall = (w) => (w < 280 ? 236 : Math.round(Math.max(224, Math.min(272, (innerHeight - 200) / DOT())) / 8) * 8);
 const heroMost = fill(heroStage, 720, heroTall);
 let sized = null;
 const hero = touchable(new Screen(document.querySelector("#hero"), "color", 8, () => {
@@ -298,26 +298,42 @@ for (const [w, h, note] of [[32, 8, "Value"], [48, 16, "and bar"], [72, 24, "and
 }
 
 const CATALOG = {
-  Readouts: [
+  Numbers: [
     ["Value", 100, "A number as large as fits, with its history when there is room.", 'bi_value(&ui, "TEMP", 215, &celsius);'],
     ["Meter", 101, "A number and a bar. It can mark a peak.", 'bi_meter(&ui, "BATTERY", 72, 0, 100, &percent);'],
+    ["Gauge", 119, "A number inside a dial.", 'bi_gauge(&ui, "CPU", 72, 0, 100, &percent);', 88],
     ["Scale", 102, "A number on a ruler that slides past it.", 'bi_scale(&ui, "TUNING", 72, 0, 100, NULL);'],
+    ["Change", 122, "A number and how far it moved.", 'bi_change(&ui, "LOAD", 72, 60, NULL);', 40],
+    ["Count", 123, "How many out of a total.", 'bi_count(&ui, "STEPS", 7240, 9000, NULL);', 40],
+    ["Time", 121, "A clock, a timer or a countdown, from seconds.", 'bi_time(&ui, "ELAPSED", 3683, NULL);', 40],
+  ],
+  Graphs: [
     ["Spark", 103, "Past values as a graph.", 'bi_spark(&ui, "LOAD", history, 48, NULL);'],
-    ["Lamp", 104, "On or off.", 'bi_lamp(&ui, "INVERTER", running, NULL);'],
+    ["Bars", 120, "Values side by side, such as a spectrum or a week.", 'bi_bars(&ui, "BANDS", bands, 16, 0, 100, NULL);'],
     ["Scope", 105, "Marks on a round plot, with a sweep if you want one.", 'bi_scope(&ui, "RADAR", blips, 4, sweep, NULL);', 88],
     ["Timeline", 106, "Events in lanes, and a line for now.", "bi_timeline(&ui, lanes, 3, events, 14, 0, 15, now, NULL);"],
-    ["Icon", 109, "One of 48 icons, or your own. Icons also work inside text.", 'bi_icon(&ui, BI_ICON_RAIN, "RAIN", NULL);'],
-    ["Status", 110, "A title with badges. The least important badge goes first when space runs out.", 'bi_status(&ui, "KITCHEN", badges, 3, NULL);', 24],
+    ["Keys", 127, "Piano keys, with the ones held down lit.", 'bi_keys(&ui, "CHORD", 0, 24, notes, NULL);'],
+  ],
+  "Text and status": [
     ["Title", 108, "One line, as large as fits.", 'bi_title(&ui, "KITCHEN", NULL);', 40],
     ["Label", 107, "Text that wraps, including Chinese, Japanese and Korean.", "bi_label(&ui, text, NULL);", 40],
+    ["Status", 110, "A title with badges. The least important badge goes first when space runs out.", 'bi_status(&ui, "KITCHEN", badges, 3, NULL);', 24],
+    ["Notice", 126, "A message with an icon.", "bi_notice(&ui, BI_ICON_ALERT, text, NULL);", 48],
+    ["Table", 124, "Names and their values.", "bi_table(&ui, names, values, 4, NULL);", 56],
+    ["Log", 125, "The last lines that fit, newest at the bottom.", "bi_log(&ui, lines, 4, NULL);", 48],
+    ["Icon", 109, "One of 48 icons, or your own. Icons also work inside text.", 'bi_icon(&ui, BI_ICON_RAIN, "RAIN", NULL);'],
+    ["Lamp", 104, "On or off.", 'bi_lamp(&ui, "INVERTER", running, NULL);', 40],
   ],
   Controls: [
     ["Fader", 115, "Slide it, turn it or step it.", 'bi_fader(&ui, "MIX", &mix, 0, 100, NULL);'],
     ["Knob", 116, "The same idea, round.", 'bi_knob(&ui, "CUTOFF", &cutoff, 0, 127, NULL);'],
     ["Stepper", 117, "A number with minus and plus.", 'bi_stepper(&ui, "TEMPO", &bpm, 40, 240, NULL);', 40],
-    ["Pad", 118, "Two values at once.", 'bi_xy(&ui, "AIM", &x, &y, 0, 100, NULL);', 88],
-    ["Steps", 113, "A row of up to 32 steps, for beats or schedules.", 'bi_steps(&ui, "KCK", &bits, 16, now, NULL);', 40],
+    ["Range", 130, "Two ends that cannot cross.", 'bi_range(&ui, "LOOP", &from, &to, 0, 100, NULL);', 40],
+    ["XY pad", 118, "Two values at once.", 'bi_xy(&ui, "AIM", &x, &y, 0, 100, NULL);', 88],
+    ["Pads", 129, "Buttons in a grid. Tells you which one was hit.", 'int hit = bi_pads(&ui, "HITS", names, 8, 4, NULL);', 88],
+    ["List", 128, "A list that scrolls when it is longer than its space.", 'bi_list(&ui, "SONGS", names, 8, &song, NULL);', 88],
     ["Select", 114, "One of a few names.", 'bi_select(&ui, "WAVE", waves, 4, &wave, NULL);', 40],
+    ["Steps", 113, "A row of up to 32 steps, for beats or schedules.", 'bi_steps(&ui, "KCK", &bits, 16, now, NULL);', 40],
     ["Switch", 112, "Turns something on or off.", 'bi_switch(&ui, "PUMP", &pump, NULL);', 40],
     ["Press", 111, "A button.", 'if (bi_press(&ui, "ADD ONE", NULL) == BI_COMMITTED)', 40],
   ],
@@ -333,7 +349,7 @@ const seen = new IntersectionObserver(
 for (const [group, items] of Object.entries(CATALOG)) {
   index.append(make(`<p>${group}</p>`));
   for (const [name, scene, about, call, h = 64] of items) {
-    const id = `w-${name.toLowerCase()}`;
+    const id = `w-${name.toLowerCase().replace(" ", "-")}`;
     index.append(make(`<a href="#${id}">${name}</a>`));
     const live = group === "Controls";
     const card = make(`<article id="${id}"><div class="device"><canvas aria-label="${name}" ${live ? 'tabindex="0" role="application"' : 'role="img"'}></canvas></div><h3>${name}</h3><p>${about}</p><code></code></article>`);
@@ -347,8 +363,11 @@ for (const [group, items] of Object.entries(CATALOG)) {
 
 const RECIPES = [
   ["Weather clock", "color", 120, 120, 4, "240×240 color"],
+  ["Music player", "color", 120, 120, 11, "240×240 color"],
   ["Thermostat", "four", 250, 122, 2, "250×122 four-color e-paper"],
   ["Radar", "amber", 160, 120, 3, "320×240 color"],
+  ["Running watch", "color", 120, 120, 13, "240×240 color"],
+  ["Home server", "light", 160, 120, 12, "320×240 color"],
   ["Battery box", "oled", 128, 64, 0, "128×64 OLED"],
   ["Beat maker", "light", 160, 120, 5, "320×240 color"],
   ["Four languages", "color", 160, 120, 6, "320×240 color"],
@@ -365,6 +384,7 @@ for (const [name, kind, w, h, scene, note] of RECIPES) {
 
 const PANELS = [
   ["Beat machine", "Four tracks, two dials and a fader. Click the steps.", "color", (w) => (w < 280 ? 170 : 210), 5],
+  ["Keyboard", "Keys, drum pads and a loop range.", "color", (w) => (w < 280 ? 170 : 200), 14],
   ["Off grid", "Solar, battery and what is drawing power.", "color", (w) => (w < 280 ? 200 : 260), 9],
   ["Weather station", "Six-color e-paper redraws the whole sheet each time, so it updates rarely. Real panels take much longer than this one.", "six", 240, 10],
 ];

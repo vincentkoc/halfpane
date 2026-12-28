@@ -7,7 +7,7 @@
   --quiet: rgb(156 159 170);
   --link: rgb(130 164 255);
   --accent: rgb(108 221 170);
-  --edge: clamp(16px, 4vw, 56px);
+  --edge: max(clamp(16px, 4vw, 56px), (100vw - 1828px) / 2);
   --head: 64px;
   color-scheme: dark;
 }
