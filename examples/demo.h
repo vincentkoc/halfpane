@@ -199,21 +199,28 @@ static inline void demo_room(bi_ui *ui, demo_state *d) {
 }
 
 static inline void demo_radar(bi_ui *ui, demo_state *d) {
-  static const int16_t split[2] = {1, 1};
+  static const int16_t split[2] = {3, 1};
   bool wide = bi_peek(ui).w >= 120;
   bi_opt sweep = {0};
   sweep.ink = BI_B;
-  if (wide) {
-    bi_cols(ui, 2, split);
+  if (!wide) {
+    bi_rows(ui, 2, split);
     bi_scope(ui, "SCOPE", d->blips, 4, (int)d->sweep, &sweep);
+    bi_cols(ui, 2, NULL);
+    bi_spark(ui, "SIGNAL", d->history, 48, NULL);
+    bi_switch(ui, "ARMED", &d->armed, NULL);
+    bi_done(ui);
+    bi_done(ui);
+    return;
   }
-  bi_auto(ui, wide ? 3 : 4, 50, 18);
-  if (!wide) bi_scope(ui, "SCOPE", d->blips, 4, (int)d->sweep, &sweep);
+  bi_cols(ui, 2, NULL);
+  bi_scope(ui, "SCOPE", d->blips, 4, (int)d->sweep, &sweep);
+  bi_auto(ui, 3, 50, 18);
   bi_xy(ui, "AIM", &d->pad_x, &d->pad_y, 0, 100, NULL);
   bi_spark(ui, "SIGNAL", d->history, 48, NULL);
   bi_switch(ui, "ARMED", &d->armed, NULL);
   bi_done(ui);
-  if (wide) bi_done(ui);
+  bi_done(ui);
 }
 
 static inline void demo_weather(bi_ui *ui, demo_state *d) {
