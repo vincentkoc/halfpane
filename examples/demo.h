@@ -25,6 +25,9 @@ enum {
   DEMO_MONEY,
   DEMO_TRIP,
   DEMO_PHOTO,
+  DEMO_RADIO,
+  DEMO_TRACK,
+  DEMO_SETUP,
   DEMO_COUNT
 };
 
@@ -40,6 +43,12 @@ typedef struct {
   bool pump, fan, run, armed, loop, mute, taken;
   bi_blip blips[4];
   bi_event events[14];
+  uint8_t band[24][48];
+  int32_t row, step;
+  bi_blip path[40];
+  char secret[24];
+  int32_t network;
+  bool joined;
 } demo_state;
 
 static const char *const demo_modes[] = {"OFF", "HEAT", "COOL", "AUTO"};
@@ -52,6 +61,29 @@ static const char *const demo_lines[] = {"09:12 BACKUP DONE", "09:20 LOGIN OK", 
                                          "09:12 BACKUP DONE", "09:20 LOGIN OK", "09:31 FAN 40%"};
 static const char *const demo_buttons[] = {BI_ICON_PREVIOUS, BI_ICON_PLAY, BI_ICON_NEXT};
 static const char *const demo_hits[] = {"KCK", "SNR", "HAT", "CLP", "TOM", "RIM", "COW", "CSH"};
+
+static inline void demo_sweep(demo_state *d) {
+  static const uint8_t shape[5] = {40, 120, 255, 120, 40};
+  uint32_t n = (uint32_t)d->step * 2654435761u + 7;
+  uint8_t *line = d->band[d->row];
+  int drift = 30 + (int)(d->history[d->step % 48] / 8);
+  for (int i = 0; i < 48; i++) {
+    n = (n ^ n >> 13) * 1597334677u;
+    line[i] = (uint8_t)(n >> 26);
+  }
+  for (int i = 0; i < 5; i++) {
+    line[10 + i] = shape[i];
+    if (d->step % 9 < 5) line[drift + i] = (uint8_t)(shape[i] * 3 / 4);
+  }
+}
+
+static inline void demo_walk(demo_state *d, bi_blip *p, int at) {
+  int leg = (at + d->step) % 24;
+  p->x = (int8_t)((leg < 12 ? leg : 24 - leg) * 10 - 60 + at / 2);
+  p->y = (int8_t)(at * 4 - 85);
+  p->mark = BI_MARK_DIAMOND;
+  p->ink = BI_D;
+}
 
 static inline void demo_init(demo_state *d) {
   static const int8_t wave[48] = {2,  3,  4,  6,  9,  12, 16, 20, 25, 31, 36, 40, 44, 47, 49, 50,
@@ -115,12 +147,21 @@ static inline void demo_init(demo_state *d) {
     d->events[i].mark = (uint8_t)(i < 5 ? BI_MARK_SQUARE : i < 8 ? BI_MARK_DIAMOND : BI_MARK_TICK);
     d->events[i].ink = BI_INK;
   }
+  for (; d->step < 24; d->step++) {
+    d->row = d->step;
+    demo_sweep(d);
+  }
+  d->row = 23;
+  for (int i = 0; i < 40; i++) demo_walk(d, &d->path[i], i);
 }
 
 static inline void demo_step(demo_state *d) {
   d->sweep = (d->sweep + 6) & 255;
   d->beat = d->run ? (d->beat + 1) & 15 : d->beat;
   int32_t first = d->history[0];
+  d->step = (d->step + 1) % 4320;
+  d->row = (d->row + 1) % 24;
+  demo_sweep(d);
   for (int i = 0; i < 47; i++) d->history[i] = d->history[i + 1];
   d->history[47] = first;
   d->solar = 1000 + d->history[47] * 8;
@@ -136,6 +177,7 @@ static inline void demo_step(demo_state *d) {
   d->height = 2300 + d->history[36] * 6;
   d->heading = (d->heading + 360 + d->roll / 9) % 360;
   d->pulse = 58 + d->history[40] / 4;
+  for (int i = 0; i < 40; i++) demo_walk(d, &d->path[i], i);
   for (int i = 0; i < 4; i++) d->channels[i] = 20 + d->history[(47 + i * 13) % 48] * (4 + i) / 4;
 }
 
@@ -706,6 +748,77 @@ static inline void demo_photo(bi_ui *ui, demo_state *d) {
   bi_image(ui, NULL, &lake, NULL);
 }
 
+static inline void demo_radio(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {BI_ICON_SIGNAL, BI_ICON_BATTERY_3};
+  static const char *const bands[] = {"FM", "AIR", "HAM"};
+  static const char *const names[] = {"MHZ", "DB"}, *const values[] = {"120.10", "-42"};
+  static const int16_t split[4] = {-10, 2, 5, -9}, wide_split[2] = {3, 2};
+  bi_opt blue = {0}, mhz = {0};
+  bool wide = bi_peek(ui).w >= 280;
+  blue.ink = BI_A;
+  mhz.unit = "MHZ";
+  mhz.decimals = 2;
+  if (wide) {
+    bi_cols(ui, 2, wide_split);
+    bi_waterfall(ui, "120 TO 121 MHZ", d->band[0], 48, 24, (int)d->row, &blue);
+    bi_callout(ui, -47, 40, names, values, 2, NULL);
+    bi_rows(ui, 4, NULL);
+    bi_value(ui, "TUNED", 12010, &mhz);
+    bi_spark(ui, "SIGNAL", d->history, 48, &blue);
+    bi_fader(ui, BI_ICON_VOLUME " VOLUME", &d->volume, 0, 100, NULL);
+    bi_select(ui, "BAND", bands, 3, &d->bank, NULL);
+    bi_done(ui);
+    bi_done(ui);
+    return;
+  }
+  bi_rows(ui, 4, split);
+  bi_status(ui, "RADIO", badges, 2, NULL);
+  bi_value(ui, NULL, 12010, &mhz);
+  bi_waterfall(ui, NULL, d->band[0], 48, 24, (int)d->row, &blue);
+  bi_callout(ui, -47, 40, names, values, 2, NULL);
+  bi_select(ui, NULL, bands, 3, &d->bank, NULL);
+  bi_done(ui);
+}
+
+static inline void demo_track(bi_ui *ui, demo_state *d) {
+  static const int16_t split[2] = {5, 2}, across[2] = {3, 2};
+  static const char *const names[] = {"KN", "HDG"};
+  const char *const values[] = {"6.4", d->path[39].x > d->path[38].x ? "045" : "315"};
+  const bi_blip *end = &d->path[39];
+  bi_opt knots = {0}, depth = {0};
+  bool wide = bi_peek(ui).w >= 280;
+  knots.unit = "KN";
+  depth.unit = "M";
+  knots.decimals = depth.decimals = 1;
+  if (wide)
+    bi_cols(ui, 2, across);
+  else
+    bi_rows(ui, 2, split);
+  bi_trail(ui, "TRACK", d->path, 40, NULL);
+  bi_callout(ui, end->x, end->y, names, values, 2, NULL);
+  if (wide)
+    bi_rows(ui, 3, NULL);
+  else
+    bi_cols(ui, 2, NULL);
+  bi_value(ui, "SPEED", 64, &knots);
+  bi_value(ui, "DEPTH", 100 + d->history[20], &depth);
+  if (wide) bi_compass(ui, "HEADING", (int)d->heading, 90, NULL);
+  bi_done(ui);
+  bi_done(ui);
+}
+
+static inline void demo_setup(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {BI_ICON_WIFI_2};
+  static const char *const networks[] = {"Kitchen", "Workshop", "Garden", "Upstairs"};
+  static const int16_t split[4] = {-10, 2, 3, -13};
+  bi_rows(ui, 4, split);
+  bi_status(ui, d->joined ? "JOINED" : "WI-FI SETUP", badges, 1, NULL);
+  bi_list(ui, NULL, networks, 4, &d->network, NULL);
+  bi_input(ui, "PASSWORD", d->secret, sizeof d->secret, NULL);
+  if (bi_press(ui, "JOIN", NULL) == BI_COMMITTED) d->joined = true;
+  bi_done(ui);
+}
+
 static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
   switch (which) {
     case DEMO_POWER: demo_power(ui, d); break;
@@ -727,6 +840,9 @@ static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
     case DEMO_MONEY: demo_money(ui, d); break;
     case DEMO_TRIP: demo_trip(ui, d); break;
     case DEMO_PHOTO: demo_photo(ui, d); break;
+    case DEMO_RADIO: demo_radio(ui, d); break;
+    case DEMO_TRACK: demo_track(ui, d); break;
+    case DEMO_SETUP: demo_setup(ui, d); break;
     default: demo_console(ui, d); break;
   }
 }
