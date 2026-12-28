@@ -2275,7 +2275,8 @@ int bi_list(bi_ui *ui, const char *label, const char *const *names, int n, int32
   int event = edit_value(ui, &w, index, NULL, 0, n - 1, 1);
   if (n > 0) *index = clamp32(*index, 0, n - 1);
   bool named = label && r.h >= 2 * ROW + 2 && r.w >= 17 && capped(w.o, 2) == 2;
-  int y = r.y + (named ? ROW + 2 : 0), room = r.y + r.h - y, rows = imin(room / ROW, n);
+  int y = r.y + (named ? ROW + 2 : 0), room = r.y + r.h - y;
+  int least = room >= 3 * (ROW + 2) ? ROW + 2 : ROW, rows = imin(room / least, n);
   if (rows > 0 && r.w >= 11) {
     int pitch = (int)clamp32(room / rows, ROW, 13), wide = r.w - (rows < n ? 5 : 0);
     int first = (int)clamp32(*index - rows / 2, 0, n - rows);
