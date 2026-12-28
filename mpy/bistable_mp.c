@@ -4,7 +4,7 @@
 #include "py/runtime.h"
 #endif
 
-#include "../src/bistable.h"
+#include "../src/bistable_icons.h"
 
 #ifdef BISTABLE_NATMOD
 void *memset(void *s, int c, size_t n) {
@@ -65,7 +65,7 @@ static mp_obj_t init(size_t n, const mp_obj_t *a) {
   mp_obj_t *v;
   size_t count;
   mp_obj_get_array(a[1], &count, &v);
-  if (count != 9) mp_raise_ValueError(MP_ERROR_TEXT("panel needs 9 numbers"));
+  if (count != 10) mp_raise_ValueError(MP_ERROR_TEXT("panel needs 10 numbers"));
   mp_buffer_info_t mem, strip;
   mp_get_buffer_raise(a[2], &mem, MP_BUFFER_RW);
   mp_get_buffer_raise(a[3], &strip, MP_BUFFER_RW);
@@ -79,7 +79,13 @@ static mp_obj_t init(size_t n, const mp_obj_t *a) {
   s->panel.settle_ms = (uint16_t)mp_obj_get_int(v[6]);
   s->panel.full_every_ms = (uint32_t)mp_obj_get_int(v[7]);
   s->panel.live_every_ms = (uint32_t)mp_obj_get_int(v[8]);
-  s->panel.palette = NULL;
+  switch (mp_obj_get_int(v[9])) {
+    case 1: s->panel.palette = bi_theme_light; break;
+    case 2: s->panel.palette = bi_theme_amber; break;
+    default: s->panel.palette = NULL; break;
+  }
+  if (s->panel.format == BI_FMT_2I) s->panel.palette = bi_colors_bwry;
+  if (s->panel.format == BI_FMT_4I) s->panel.palette = bi_colors_e6;
   s->flush = a[4];
   s->refresh = a[5];
   s->busy = a[6];
@@ -92,6 +98,15 @@ static mp_obj_t init(size_t n, const mp_obj_t *a) {
   return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(init_obj, 7, 7, init);
+
+static mp_obj_t font(mp_obj_t o, mp_obj_t data) {
+  bi_ui *ui = &screen_of(o)->ui;
+  if (data == mp_const_none) return mp_obj_new_bool(bi_font(ui, bi_icons, BI_ICONS_SIZE));
+  mp_buffer_info_t b;
+  mp_get_buffer_raise(data, &b, MP_BUFFER_READ);
+  return mp_obj_new_bool(bi_font(ui, b.buf, b.len));
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(font_obj, font);
 
 static mp_obj_t begin(mp_obj_t o, mp_obj_t now) {
   bi_begin(&screen_of(o)->ui, (uint32_t)mp_obj_get_int(now));
@@ -154,7 +169,7 @@ static MP_DEFINE_CONST_FUN_OBJ_1(peek_obj, peek);
 
 enum {
   W_GROUP, W_LABEL, W_TITLE, W_VALUE, W_METER, W_SCALE, W_SPARK, W_LAMP, W_PRESS,
-  W_SWITCH, W_SELECT, W_FADER, W_KNOB, W_STEPPER, W_XY, W_SCOPE, W_TIMELINE
+  W_SWITCH, W_SELECT, W_FADER, W_KNOB, W_STEPPER, W_XY, W_SCOPE, W_TIMELINE, W_ICON, W_STATUS, W_STEPS
 };
 
 static const int32_t *ints(mp_obj_t o, int *n) {
@@ -202,7 +217,8 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
   bi_opt o;
   options(&o, a[3]);
   int32_t v[4] = {0, 0, 0, 0};
-  bool numbers = kind != W_SPARK && kind != W_SELECT && kind != W_SCOPE && kind != W_TIMELINE;
+  bool numbers = kind != W_SPARK && kind != W_SELECT && kind != W_SCOPE && kind != W_TIMELINE &&
+                 kind != W_ICON && kind != W_STATUS;
   for (size_t i = 4; numbers && i < n && i < 8; i++) v[i - 4] = mp_obj_get_int(a[i]);
   switch (kind) {
     case W_GROUP: bi_group(ui, label); break;
@@ -266,6 +282,19 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
                   mp_obj_get_int(a[8]), &o);
       break;
     }
+    case W_ICON: bi_icon(ui, mp_obj_str_get_str(a[4]), label, &o); break;
+    case W_STATUS: {
+      const char *badges[MAX_NAMES];
+      count = names_of(a[4], badges);
+      bi_status(ui, label, badges, count, &o);
+      break;
+    }
+    case W_STEPS: {
+      uint32_t bits = (uint32_t)v[0];
+      event = bi_steps(ui, label, &bits, v[1], v[2], &o);
+      v[0] = (int32_t)bits;
+      break;
+    }
     default: mp_raise_ValueError(MP_ERROR_TEXT("unknown widget"));
   }
   mp_obj_t out[3] = {MP_OBJ_NEW_SMALL_INT(event), mp_obj_new_int(v[0]), mp_obj_new_int(v[1])};
@@ -278,6 +307,7 @@ mp_obj_t mpy_init(mp_obj_fun_bc_t *self, size_t n_args, size_t n_kw, mp_obj_t *a
   MP_DYNRUNTIME_INIT_ENTRY
   mp_store_global(MP_QSTR_size, MP_OBJ_FROM_PTR(&size_obj));
   mp_store_global(MP_QSTR_init, MP_OBJ_FROM_PTR(&init_obj));
+  mp_store_global(MP_QSTR_font, MP_OBJ_FROM_PTR(&font_obj));
   mp_store_global(MP_QSTR_begin, MP_OBJ_FROM_PTR(&begin_obj));
   mp_store_global(MP_QSTR_end, MP_OBJ_FROM_PTR(&end_obj));
   mp_store_global(MP_QSTR_wake, MP_OBJ_FROM_PTR(&wake_obj));
@@ -292,6 +322,7 @@ static const mp_rom_map_elem_t globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__bistable)},
     {MP_ROM_QSTR(MP_QSTR_size), MP_ROM_PTR(&size_obj)},
     {MP_ROM_QSTR(MP_QSTR_init), MP_ROM_PTR(&init_obj)},
+    {MP_ROM_QSTR(MP_QSTR_font), MP_ROM_PTR(&font_obj)},
     {MP_ROM_QSTR(MP_QSTR_begin), MP_ROM_PTR(&begin_obj)},
     {MP_ROM_QSTR(MP_QSTR_end), MP_ROM_PTR(&end_obj)},
     {MP_ROM_QSTR(MP_QSTR_wake), MP_ROM_PTR(&wake_obj)},

@@ -4,7 +4,8 @@ from array import array
 
 import _bistable as _b
 
-MONO, MONO_PAGES, GRAY2, BLACK_RED, RGB565, INK_BYTES = range(6)
+MONO, MONO_PAGES, GRAY2, BLACK_RED, RGB565, INK_BYTES, INDEX2, INDEX4 = range(8)
+DARK, LIGHT, AMBER = range(3)
 NEW, OLD, RED = range(3)
 INK, MUTED, A, B, C, D = 1, 2, 4, 5, 6, 7
 STATIC, SETTLE, LIVE = 1, 2, 3
@@ -48,8 +49,9 @@ class UI:
 
     def __init__(self, device, width, height, format=MONO, paper_is_one=False, bistable=False,
                  old_plane=False, zoom=1, partial_limit=20, settle_ms=400, full_every_ms=3600000,
-                 live_every_ms=30000, memory=2048, rows=16):
+                 live_every_ms=30000, memory=2048, rows=16, full_only=False, colors=DARK, icons=True):
         per_row = {MONO: (width + 7) // 8, BLACK_RED: (width + 7) // 8, GRAY2: (width + 3) // 4,
+                   INDEX2: (width + 3) // 4, INDEX4: (width + 1) // 2,
                    RGB565: width * 2}.get(format, width)
         self.event = NONE
         self._device = device
@@ -62,9 +64,19 @@ class UI:
         if hasattr(device, "refresh"):
             self._refresh = lambda x, y, w, h, mode: device.refresh(x, y, w, h, bool(mode))
         self._busy = getattr(device, "busy", None)
-        flags = int(paper_is_one) | int(bistable) << 1 | int(old_plane) << 2
-        panel = (width, height, format, flags, zoom, partial_limit, settle_ms, full_every_ms, live_every_ms)
+        flags = int(paper_is_one) | int(bistable) << 1 | int(old_plane) << 2 | int(full_only) << 3
+        panel = (width, height, format, flags, zoom, partial_limit, settle_ms, full_every_ms, live_every_ms,
+                 colors)
         _b.init(self._s, panel, self._mem, self._strip, self._flush, self._refresh, self._busy)
+        self._fonts = []
+        if icons:
+            _b.font(self._s, None)
+
+    def font(self, data):
+        """Add a font made by tools/font.py. Up to four fit, counting the icons."""
+        if not _b.font(self._s, data):
+            raise ValueError("not a font, or no room for it")
+        self._fonts.append(data)
 
     def begin(self, now_ms):
         _b.begin(self._s, now_ms & 0x3FFFFFFF)
@@ -140,6 +152,17 @@ class UI:
 
     def title(self, text, **opt):
         self._w(2, text, opt)
+
+    def icon(self, icon, label=None, **opt):
+        self._w(17, label, opt, icon)
+
+    def status(self, title, badges, **opt):
+        """``badges`` sit on the right. The last one is the last to go when space runs out."""
+        self._w(18, title, opt, badges)
+
+    def steps(self, label, bits, n, now=-1, **opt):
+        """A row of up to 30 steps held as bits."""
+        return self._w(19, label, opt, bits, n, now)[1]
 
     def value(self, label, value, **opt):
         self._w(3, label, opt, value)

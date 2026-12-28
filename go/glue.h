@@ -1,11 +1,12 @@
 #ifndef BISTABLE_GLUE_H
 #define BISTABLE_GLUE_H
 
-#include "../src/bistable.h"
+#include "../src/bistable_icons.h"
 
 typedef struct {
   bi_ui ui;
   bi_panel panel;
+  uint16_t palette[BI_INKS];
 } glue;
 
 glue *glue_new(bi_panel panel, uintptr_t id, size_t mem_len, size_t strip_len);

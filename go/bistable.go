@@ -24,6 +24,8 @@ const (
 	BlackRed                // black and red planes
 	RGB565                  // 16-bit colour, high byte first
 	InkBytes                // one ink number per byte
+	Index2                  // 2 bits, panel colours of black, white, yellow and red e-paper
+	Index4                  // 4 bits, panel colours of six-colour e-paper
 )
 
 // Plane is which image a flush belongs to.
@@ -114,6 +116,15 @@ type Device interface {
 	Busy() bool
 }
 
+// Colors picks a ready-made palette for colour screens.
+type Colors uint8
+
+const (
+	Dark Colors = iota
+	Light
+	Amber
+)
+
 // Panel holds panel settings.
 type Panel struct {
 	Width, Height int
@@ -126,6 +137,9 @@ type Panel struct {
 	SettleMs      int
 	FullEveryMs   int
 	LiveEveryMs   int
+	FullOnly      bool
+	Colors        Colors
+	Palette       *[8]uint16 // your own colours, RGB565 or panel codes
 }
 
 // EPaper returns settings for a black and white e-paper panel.
@@ -133,6 +147,12 @@ type Panel struct {
 func EPaper(w, h int) Panel {
 	return Panel{Width: w, Height: h, PaperIsOne: true, Bistable: true, OldPlane: true,
 		PartialLimit: 20, SettleMs: 400, FullEveryMs: 3600000, LiveEveryMs: 30000}
+}
+
+// ColorEPaper returns settings for colour e-paper: Index2 for four colours, Index4 for six.
+func ColorEPaper(w, h int, f Format) Panel {
+	return Panel{Width: w, Height: h, Format: f, Bistable: true, FullOnly: true,
+		SettleMs: 400, FullEveryMs: 3600000, LiveEveryMs: 600000}
 }
 
 // Opt holds optional extras for a widget. A nil *Opt is fine.
@@ -165,9 +185,10 @@ type Moment struct {
 
 // UI is one screen.
 type UI struct {
-	g  *C.glue
-	ui *C.bi_ui
-	id uintptr
+	g     *C.glue
+	ui    *C.bi_ui
+	id    uintptr
+	fonts []unsafe.Pointer
 }
 
 var devices []Device
@@ -183,6 +204,9 @@ func NewUI(p Panel, d Device, memory, strip int) (*UI, error) {
 	}
 	if p.OldPlane {
 		flags |= C.BI_OLD_PLANE
+	}
+	if p.FullOnly {
+		flags |= C.BI_FULL_ONLY
 	}
 	var c C.bi_panel
 	c.w, c.h = C.int16_t(p.Width), C.int16_t(p.Height)
@@ -210,6 +234,21 @@ func NewUI(p Panel, d Device, memory, strip int) (*UI, error) {
 		devices[id] = nil
 		return nil, ErrInit
 	}
+	switch {
+	case p.Palette != nil:
+		for i, v := range p.Palette {
+			g.palette[i] = C.uint16_t(v)
+		}
+		g.panel.palette = &g.palette[0]
+	case p.Format == Index2:
+		g.panel.palette = &C.bi_colors_bwry[0]
+	case p.Format == Index4:
+		g.panel.palette = &C.bi_colors_e6[0]
+	case p.Colors == Light:
+		g.panel.palette = &C.bi_theme_light[0]
+	case p.Colors == Amber:
+		g.panel.palette = &C.bi_theme_amber[0]
+	}
 	return &UI{g: g, ui: &g.ui, id: id}, nil
 }
 
@@ -219,6 +258,10 @@ func (u *UI) Close() {
 		return
 	}
 	C.glue_free(u.g)
+	for _, f := range u.fonts {
+		C.free(f)
+	}
+	u.fonts = nil
 	devices[u.id] = nil
 	u.g, u.ui = nil, nil
 }
@@ -306,6 +349,26 @@ func withNames(names []string, f func(**C.char)) {
 	}
 	f((**C.char)(block))
 	C.free(block)
+}
+
+// Font adds a font made by tools/font.py. Up to four fit, and the data is copied.
+func (u *UI) Font(font []byte) bool {
+	if len(font) == 0 {
+		return false
+	}
+	block := C.malloc(C.size_t(len(font)))
+	copy(unsafe.Slice((*byte)(block), len(font)), font)
+	if !bool(C.bi_font(u.ui, (*C.uint8_t)(block), C.size_t(len(font)))) {
+		C.free(block)
+		return false
+	}
+	u.fonts = append(u.fonts, block)
+	return true
+}
+
+// Icons adds the built-in icons, named Icon... in this package.
+func (u *UI) Icons() bool {
+	return bool(C.bi_font(u.ui, &C.bi_icons[0], C.BI_ICONS_SIZE))
 }
 
 // Begin starts a frame. now is in milliseconds and may wrap.
@@ -398,6 +461,33 @@ func (u *UI) Label(s string, o *Opt) {
 func (u *UI) Title(s string, o *Opt) {
 	var t text
 	o.with(func(c *C.bi_opt) { C.bi_title(u.ui, t.set(s), c) })
+}
+
+// Icon is an icon as large as fits, with an optional name.
+func (u *UI) Icon(icon, label string, o *Opt) {
+	var i, t text
+	name := (*C.char)(nil)
+	if label != "" {
+		name = t.set(label)
+	}
+	o.with(func(c *C.bi_opt) { C.bi_icon(u.ui, i.set(icon), name, c) })
+}
+
+// Status is a title with badges on the right. The last badge is the last to go when space runs out.
+func (u *UI) Status(title string, badges []string, o *Opt) {
+	var t text
+	withNames(badges, func(list **C.char) {
+		o.with(func(c *C.bi_opt) { C.bi_status(u.ui, t.set(title), list, C.int(len(badges)), c) })
+	})
+}
+
+// Steps is a row of up to 32 steps. now is the step being played, or -1.
+func (u *UI) Steps(label string, bits *uint32, n, now int, o *Opt) (e Event) {
+	var t text
+	v := C.uint32_t(*bits)
+	o.with(func(c *C.bi_opt) { e = Event(C.bi_steps(u.ui, t.set(label), &v, C.int(n), C.int(now), c)) })
+	*bits = uint32(v)
+	return e
 }
 
 // Value is a number.

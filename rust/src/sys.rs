@@ -47,7 +47,31 @@ pub const UI_WORDS: usize = 72;
 #[repr(C, align(8))]
 pub struct Ui(pub [u64; UI_WORDS]);
 
+pub const ICONS_SIZE: usize = 1782;
+
 extern "C" {
+    pub static bi_icons: [u8; ICONS_SIZE];
+    pub static bi_theme_light: [u16; 8];
+    pub static bi_theme_amber: [u16; 8];
+    pub static bi_colors_bwry: [u16; 8];
+    pub static bi_colors_e6: [u16; 8];
+    pub fn bi_font(ui: *mut Ui, font: *const u8, len: usize) -> bool;
+    pub fn bi_icon(ui: *mut Ui, icon: *const c_char, s: *const c_char, o: *const Opt);
+    pub fn bi_status(
+        ui: *mut Ui,
+        s: *const c_char,
+        items: *const *const c_char,
+        n: c_int,
+        o: *const Opt,
+    );
+    pub fn bi_steps(
+        ui: *mut Ui,
+        s: *const c_char,
+        bits: *mut u32,
+        n: c_int,
+        now: c_int,
+        o: *const Opt,
+    ) -> c_int;
     pub fn bi_ui_size() -> usize;
     pub fn bi_init(
         ui: *mut Ui,

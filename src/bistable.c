@@ -1743,7 +1743,7 @@ void bi_status(bi_ui *ui, const char *title, const char *const *items, int n, co
     right -= k + gap;
     shown = BI_PART_VALUE;
   }
-  int bytes, fit = shown || !items ? fitting(ui, title, size, right - r.x, &bytes) : 0;
+  int bytes, fit = size > 0 && (shown || !items) ? fitting(ui, title, size, right - r.x, &bytes) : 0;
   if (fit && (bytes > 2 || fit == text_w(ui, title) * size)) {
     text(ui, r.x, r.y, size, BI_INK, title, fit);
     shown |= BI_PART_LABEL;

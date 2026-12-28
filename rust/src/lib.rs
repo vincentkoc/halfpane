@@ -10,6 +10,7 @@ use core::marker::PhantomData;
 use core::mem::MaybeUninit;
 use core::ptr;
 
+pub mod icons;
 mod sys;
 
 #[cfg(feature = "embedded-graphics")]
@@ -46,6 +47,10 @@ pub enum Format {
     Rgb565 = 4,
     /// One byte per pixel holding an ink number.
     Ink = 5,
+    /// 2 bits holding a panel colour. Black, white, yellow and red e-paper.
+    Index2 = 6,
+    /// 4 bits holding a panel colour. Six-colour e-paper.
+    Index4 = 7,
 }
 
 /// Which image a flush belongs to.
@@ -203,9 +208,26 @@ pub struct Moment {
     pub ink: Ink,
 }
 
+/// Colours for the eight inks. RGB565 on colour screens, panel codes on colour e-paper.
+pub type Palette = [u16; 8];
+
+/// Ready-made palettes.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Colors<'a> {
+    /// Light ink on black.
+    #[default]
+    Dark,
+    /// Dark ink on white.
+    Light,
+    /// Amber on black.
+    Amber,
+    /// Your own.
+    Custom(&'a Palette),
+}
+
 /// Panel settings.
 #[derive(Clone, Copy, Debug)]
-pub struct Panel {
+pub struct Panel<'a> {
     /// Width in pixels.
     pub width: i16,
     /// Height in pixels.
@@ -228,9 +250,13 @@ pub struct Panel {
     pub full_every_ms: u32,
     /// Shortest time between refreshes for live values.
     pub live_every_ms: u32,
+    /// True when the panel can only refresh as a whole.
+    pub full_only: bool,
+    /// Colours for colour screens.
+    pub colors: Colors<'a>,
 }
 
-impl Panel {
+impl Panel<'_> {
     /// A panel that redraws freely.
     pub const fn live(width: i16, height: i16, format: Format) -> Self {
         Panel {
@@ -245,6 +271,8 @@ impl Panel {
             settle_ms: 0,
             full_every_ms: 0,
             live_every_ms: 0,
+            full_only: false,
+            colors: Colors::Dark,
         }
     }
 
@@ -259,6 +287,27 @@ impl Panel {
             full_every_ms: 3_600_000,
             live_every_ms: 30_000,
             ..Panel::live(width, height, Format::Mono)
+        }
+    }
+
+    /// Black, white, yellow and red e-paper.
+    pub const fn epaper_bwry(width: i16, height: i16) -> Self {
+        Self::color_epaper(width, height, Format::Index2)
+    }
+
+    /// Six-colour e-paper.
+    pub const fn epaper_six(width: i16, height: i16) -> Self {
+        Self::color_epaper(width, height, Format::Index4)
+    }
+
+    const fn color_epaper(width: i16, height: i16, format: Format) -> Self {
+        Panel {
+            bistable: true,
+            full_only: true,
+            settle_ms: 400,
+            full_every_ms: 3_600_000,
+            live_every_ms: 600_000,
+            ..Panel::live(width, height, format)
         }
     }
 }
@@ -399,7 +448,7 @@ pub struct Ui<'a, D: Device> {
 impl<'a, D: Device> Ui<'a, D> {
     /// Binds memory, a strip and a device. The strip must hold at least one row.
     pub fn new<const WORDS: usize>(
-        panel: Panel,
+        panel: Panel<'a>,
         memory: &'a mut Memory<WORDS>,
         strip: &'a mut [u8],
         device: &'a mut D,
@@ -409,7 +458,19 @@ impl<'a, D: Device> Ui<'a, D> {
         let device: *mut D = device;
         let flags = u8::from(panel.paper_is_one)
             | u8::from(panel.bistable) << 1
-            | u8::from(panel.old_plane) << 2;
+            | u8::from(panel.old_plane) << 2
+            | u8::from(panel.full_only) << 3;
+        // SAFETY: the palettes are constant data in the C core.
+        let palette: *const u16 = unsafe {
+            match (panel.format, panel.colors) {
+                (_, Colors::Custom(p)) => p.as_ptr(),
+                (Format::Index2, _) => sys::bi_colors_bwry.as_ptr(),
+                (Format::Index4, _) => sys::bi_colors_e6.as_ptr(),
+                (_, Colors::Light) => sys::bi_theme_light.as_ptr(),
+                (_, Colors::Amber) => sys::bi_theme_amber.as_ptr(),
+                (_, Colors::Dark) => ptr::null(),
+            }
+        };
         let c_panel = memory.panel.write(sys::Panel {
             w: panel.width,
             h: panel.height,
@@ -421,7 +482,7 @@ impl<'a, D: Device> Ui<'a, D> {
             settle_ms: panel.settle_ms,
             full_every_ms: panel.full_every_ms,
             live_every_ms: panel.live_every_ms,
-            palette: ptr::null(),
+            palette,
             flush: Some(flush::<D>),
             refresh: Some(refresh::<D>),
             busy: Some(busy::<D>),
@@ -451,6 +512,13 @@ impl<'a, D: Device> Ui<'a, D> {
         } else {
             Err(Error::Strip)
         }
+    }
+
+    /// Adds a font made by `tools/font.py`, such as [`icons::font`]. Up to four fit.
+    /// Returns false if the data is not a font or there is no room.
+    pub fn font(&mut self, font: &'a [u8]) -> bool {
+        // SAFETY: the core checks the length and the data is borrowed for 'a.
+        unsafe { sys::bi_font(self.raw, font.as_ptr(), font.len()) }
     }
 
     /// Draws one frame. `now_ms` may wrap.
@@ -627,6 +695,36 @@ impl Frame<'_> {
     pub fn title(&mut self, text: &CStr, opt: Opt<'_>) {
         // SAFETY: as for `label`.
         unsafe { sys::bi_title(self.raw, text.as_ptr(), &opt.to_c()) }
+    }
+
+    /// An icon as large as fits, with an optional name.
+    pub fn icon(&mut self, icon: &CStr, label: Option<&CStr>, opt: Opt<'_>) {
+        let label = label.map_or(ptr::null(), CStr::as_ptr);
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_icon(self.raw, icon.as_ptr(), label, &opt.to_c()) }
+    }
+
+    /// A title with badges on the right. The last badge is the last to go when space runs out.
+    pub fn status(&mut self, title: &CStr, badges: &[&CStr], opt: Opt<'_>) {
+        let (list, n) = pointers(badges);
+        // SAFETY: as for `label`.
+        unsafe { sys::bi_status(self.raw, title.as_ptr(), list.as_ptr(), n, &opt.to_c()) }
+    }
+
+    /// A row of up to 32 steps. `now` is the step being played.
+    pub fn steps(
+        &mut self,
+        label: &CStr,
+        bits: &mut u32,
+        n: u8,
+        now: Option<u8>,
+        opt: Opt<'_>,
+    ) -> Event {
+        let now = now.map_or(-1, c_int::from);
+        // SAFETY: as for `label`.
+        Event::from_c(unsafe {
+            sys::bi_steps(self.raw, label.as_ptr(), bits, n.into(), now, &opt.to_c())
+        })
     }
 
     /// A number.

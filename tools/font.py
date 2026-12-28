@@ -109,6 +109,21 @@ static inline const char *bi_icon_battery(int percent, bool charging) {
 """
 
 
+RUST_HEADER = """//! Icons to use in any text, once [`font`] has been added to the screen.
+//!
+//! Inside your own text, write the character itself, such as `c"\\u{E00C} SUNNY"`.
+
+use core::ffi::CStr;
+
+/// The icon font.
+pub fn font() -> &'static [u8] {
+    // SAFETY: constant data in the C core.
+    unsafe { &crate::sys::bi_icons }
+}
+
+"""
+
+
 def make_icons():
     icons = read_icons()
     data = blob({code: art for code, _, art in icons})
@@ -123,6 +138,16 @@ def make_icons():
     (src / "bistable_icons.c").write_text(
         f'#include "bistable_icons.h"\n\nconst uint8_t bi_icons[BI_ICONS_SIZE] = {{\n{c_bytes(data)}\n}};\n'
     )
+    rust = "\n".join(
+        f'/// {name.replace("_", " ").capitalize()}.\npub const {name}: &CStr = c"\\u{{{code:X}}}";'
+        for code, name, _ in icons
+    )
+    (ROOT / "rust" / "src" / "icons.rs").write_text(RUST_HEADER + rust + "\n")
+    title = lambda name: "".join(x.capitalize() for x in name.split("_"))
+    go = "\n".join(f'\tIcon{title(name)} = "\\u{code:X}"' for code, name, _ in icons)
+    (ROOT / "go" / "icons.go").write_text(f"package bistable\n\n// Icons to use in any text after calling UI.Icons.\nconst (\n{go}\n)\n")
+    py = "\n".join(f'{name} = "\\u{code:x}"' for code, name, _ in icons)
+    (ROOT / "mpy" / "bistable_icons.py").write_text(f'"""Icons to use in any text."""\n\n{py}\n')
     print(f"{len(icons)} icons, {len(data)} bytes")
 
 

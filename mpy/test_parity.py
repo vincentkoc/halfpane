@@ -56,3 +56,14 @@ try:
 except ValueError:
     pass
 print("ok micropython", got)
+
+ui = bistable.UI(Hash(), 160, 80, format=bistable.RGB565, colors=bistable.LIGHT)
+import bistable_icons as icons
+
+ui.begin(0)
+with ui.rows((-9, 1, 1)):
+    ui.status("KITCHEN", ("09:41", icons.WIFI_3, icons.BATTERY_2))
+    ui.icon(icons.SUN, "SUNNY", ink=bistable.B)
+    assert ui.steps("KCK", 0x11, 16, 3) == 0x11
+assert ui.end() == bistable.DREW
+print("ok micropython icons")
