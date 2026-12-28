@@ -104,6 +104,10 @@ enum {
   ONE_TAPE,
   ONE_COMPASS,
   ONE_PREPARED,
+  ONE_WATERFALL,
+  ONE_TRAIL,
+  ONE_CALLOUT,
+  ONE_INPUT,
   ONE_END
 };
 
@@ -201,6 +205,15 @@ static void one(bi_ui *ui, demo_state *d, int which) {
     case ONE_HORIZON: bi_horizon(ui, NULL, (int)d->pitch, (int)d->roll, NULL); break;
     case ONE_TAPE: bi_tape(ui, "ALTITUDE", d->height, 0, 20000, &feet); break;
     case ONE_COMPASS: bi_compass(ui, "HEADING", (int)d->heading, 90, NULL); break;
+    case ONE_WATERFALL: bi_waterfall(ui, "120 MHZ", d->band[0], 48, 24, (int)d->row, &blue); break;
+    case ONE_TRAIL: bi_trail(ui, "TRACK", d->path, 40, NULL); break;
+    case ONE_CALLOUT: {
+      static const char *const names[] = {"SHIP", "KN"}, *const values[] = {"04", "11.5"};
+      bi_scope(ui, NULL, d->blips, 4, -1, NULL);
+      bi_callout(ui, d->blips[0].x, d->blips[0].y, names, values, 2, &green);
+      break;
+    }
+    case ONE_INPUT: bi_input(ui, "NAME", d->secret, sizeof d->secret, NULL); break;
     default: bi_xy(ui, "AIM", &d->pad_x, &d->pad_y, 0, 100, NULL); break;
   }
 }
@@ -223,6 +236,9 @@ EXPORT(used) int used(int id) { return (int)bi_used(&screens[id].ui); }
 EXPORT(key) void key(int id, int k) { bi_key(&screens[id].ui, k); }
 EXPORT(button) void button(int id, int down, uint32_t now) { bi_button(&screens[id].ui, down != 0, now); }
 EXPORT(touch) void touch(int id, int x, int y, int down) { bi_touch(&screens[id].ui, x, y, down != 0); }
+
+EXPORT(typing) int typing(int id) { return screens[id].ui.typing != 0; }
+EXPORT(type) void type(int id, int character) { bi_type(&screens[id].ui, character); }
 
 EXPORT(parity) int parity(int id) {
   static const char *const names[] = {"A", "B", "C"};

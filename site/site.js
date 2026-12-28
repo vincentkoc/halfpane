@@ -218,7 +218,16 @@ function touchable(screen) {
   canvas.addEventListener("pointerup", (e) => send(e, false));
   canvas.addEventListener("pointercancel", (e) => send(e, false));
   const keys = { ArrowRight: 0, ArrowDown: 0, ArrowLeft: 1, ArrowUp: 1, Enter: 2, " ": 2, Escape: 3 };
+  const typed = { Backspace: 8, Enter: 13 };
   canvas.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const character = typed[e.key] || (e.key.length === 1 && e.key.charCodeAt(0));
+    if (character && character < 127 && ui.typing(screen.id)) {
+      e.preventDefault();
+      ui.type(screen.id, character);
+      screen.poke();
+      return;
+    }
     if (!(e.key in keys)) return;
     e.preventDefault();
     ui.key(screen.id, keys[e.key]);
@@ -352,6 +361,9 @@ const CATALOG = {
     ["Spark", 103, "Past values as a graph.", 'bi_spark(&ui, "LOAD", history, 48, NULL);'],
     ["Bars", 120, "Values side by side, such as a spectrum or a week.", 'bi_bars(&ui, "BANDS", bands, 16, 0, 100, NULL);'],
     ["Scope", 105, "Marks on a round plot, with a sweep if you want one.", 'bi_scope(&ui, "RADAR", blips, 4, sweep, NULL);', 88],
+    ["Waterfall", 136, "Readings over time as shades, newest at the top.", 'bi_waterfall(&ui, "120 MHZ", band, 48, 24, newest, NULL);', 88],
+    ["Trail", 137, "Where something has been. Older parts fade.", 'bi_trail(&ui, "TRACK", path, 40, NULL);', 88],
+    ["Callout", 138, "A small box that points at something on another widget.", "bi_callout(&ui, x, y, names, values, 2, NULL);", 88],
     ["Timeline", 106, "Events in lanes, and a line for now.", "bi_timeline(&ui, lanes, 3, events, 14, 0, 15, now, NULL);"],
     ["Keys", 127, "Piano keys, with the ones held down lit.", 'bi_keys(&ui, "CHORD", 0, 24, notes, NULL);'],
   ],
@@ -380,6 +392,7 @@ const CATALOG = {
     ["Pads", 129, "Buttons in a grid. Tells you which one was hit.", 'int hit = bi_pads(&ui, "HITS", names, 8, 4, NULL);', 88],
     ["List", 128, "A list that scrolls when it is longer than its space.", 'bi_list(&ui, "SONGS", names, 8, &song, NULL);', 88],
     ["Select", 114, "One of a few names.", 'bi_select(&ui, "WAVE", waves, 4, &wave, NULL);', 40],
+    ["Input", 139, "Text you can edit. Click it for a keyboard, or type on your own.", 'bi_input(&ui, "NAME", name, sizeof name, NULL);', 88],
     ["Steps", 113, "A row of up to 32 steps, for beats or schedules.", 'bi_steps(&ui, "KCK", &bits, 16, now, NULL);', 40],
     ["Switch", 112, "Turns something on or off.", 'bi_switch(&ui, "PUMP", &pump, NULL);', 40],
     ["Press", 111, "A button.", 'if (bi_press(&ui, "ADD ONE", NULL) == BI_COMMITTED)', 40],
@@ -411,17 +424,21 @@ for (const [group, items] of Object.entries(CATALOG)) {
 const RECIPES = [
   ["Weather clock", "color", 120, 120, 4, "240×240 color"],
   ["Music player", "color", 120, 120, 11, "240×240 color"],
+  ["Radio", "color", 120, 120, 20, "240×240 color"],
   ["Thermostat", "four", 250, 122, 2, "250×122 four-color e-paper"],
   ["Boarding pass", "epaper", 296, 128, 18, "296×128 e-paper"],
   ["Health", "color", 120, 120, 16, "240×240 color"],
   ["Cockpit", "color", 120, 120, 15, "240×240 color"],
   ["Household money", "light", 160, 120, 17, "320×240 color"],
+  ["Boat track", "light", 120, 120, 21, "240×240 color"],
   ["Radar", "amber", 160, 120, 3, "320×240 color"],
   ["Running watch", "color", 120, 120, 13, "240×240 color"],
   ["Home server", "light", 160, 120, 12, "320×240 color"],
+  ["Wi-Fi setup", "color", 120, 120, 22, "240×240 color"],
   ["Battery box", "oled", 128, 64, 0, "128×64 OLED"],
   ["Beat maker", "light", 160, 120, 5, "320×240 color"],
   ["Four languages", "color", 160, 120, 6, "320×240 color"],
+  ["Picture frame", "six", 240, 160, 19, "240×160 six-color e-paper"],
   ["Every icon", "epaper", 296, 128, 7, "296×128 e-paper"],
   ["Pocket synth", "oled", 128, 64, 1, "128×64 OLED"],
   ["Solar meter", "color", 120, 120, 0, "240×240 color"],
