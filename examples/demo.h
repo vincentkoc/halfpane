@@ -13,6 +13,8 @@ enum {
   DEMO_LANGUAGE,
   DEMO_ICONS,
   DEMO_CONSOLE,
+  DEMO_OFFGRID,
+  DEMO_STATION,
   DEMO_COUNT
 };
 
@@ -35,7 +37,7 @@ static const char *const demo_lanes[] = {"KCK", "SNR", "HAT"};
 static inline void demo_init(demo_state *d) {
   static const int8_t wave[48] = {2,  3,  4,  6,  9,  12, 16, 20, 25, 31, 36, 40, 44, 47, 49, 50,
                                   50, 49, 47, 45, 42, 40, 39, 39, 40, 42, 45, 47, 48, 47, 44, 40,
-                                  35, 30, 25, 21, 17, 14, 12, 10, 9,  8,  8,  9,  11, 14, 18, 23};
+                                  35, 30, 25, 21, 17, 14, 12, 10, 9,  8,  7,  6,  5,  4,  3,  2};
   static const bi_blip blips[4] = {{-30, 28, BI_MARK_PLUS, BI_B},
                                    {24, 40, BI_MARK_DIAMOND, BI_INK},
                                    {37, -25, BI_MARK_CROSS, BI_D},
@@ -342,6 +344,94 @@ static inline void demo_console(bi_ui *ui, demo_state *d) {
   bi_done(ui);
 }
 
+static inline void demo_offgrid(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {BI_ICON_ALERT " 1", BI_ICON_CLOCK " 09:41", BI_ICON_SIGNAL, BI_ICON_BATTERY_3};
+  static const char *const loads[] = {"PUMP", "HEAT", "CAR"};
+  static const char *const sources[] = {"SOLAR", "GRID", "AUTO"};
+  static const int16_t split[2] = {-16, 1}, thirds[3] = {4, 6, 4}, tall[2] = {3, 2}, side[4] = {2, 2, 1, 1};
+  static const bi_event plan[7] = {{2, 0, BI_MARK_SQUARE, BI_A},  {9, 0, BI_MARK_SQUARE, BI_A},   {18, 0, BI_MARK_SQUARE, BI_A},
+                                   {6, 1, BI_MARK_DIAMOND, BI_C}, {17, 1, BI_MARK_DIAMOND, BI_C}, {12, 2, BI_MARK_PLUS, BI_B},
+                                   {13, 2, BI_MARK_PLUS, BI_B}};
+  bi_opt percent = {0}, solar = {0}, watts = {0}, degrees = {0}, green = {0}, red = {0}, hours = {0};
+  if (bi_peek(ui).w < 280) {
+    demo_power(ui, d);
+    return;
+  }
+  percent.unit = "%";
+  percent.ink = green.ink = solar.ink = BI_B;
+  solar.unit = watts.unit = "W";
+  watts.ink = BI_D;
+  red.ink = BI_C;
+  degrees.unit = "\xC2\xB0" "C";
+  degrees.decimals = hours.decimals = 1;
+  degrees.history = d->history;
+  degrees.history_len = 48;
+  hours.unit = "H";
+  bi_rows(ui, 2, split);
+  bi_status(ui, "OFF GRID", badges, 4, NULL);
+  bi_cols(ui, 3, thirds);
+  bi_rows(ui, 4, side);
+  bi_meter(ui, BI_ICON_BATTERY_3 " BATTERY", d->battery, 0, 100, &percent);
+  bi_value(ui, "LEFT AT THIS LOAD", 187, &hours);
+  bi_lamp(ui, "INVERTER", true, &green);
+  bi_lamp(ui, "GRID", false, NULL);
+  bi_done(ui);
+  bi_rows(ui, 2, tall);
+  bi_spark(ui, BI_ICON_SUN " SUN TODAY", d->history, 48, &percent);
+  bi_timeline(ui, loads, 3, plan, 7, 0, 24, 10 + d->beat / 4, NULL);
+  bi_done(ui);
+  bi_rows(ui, 6, NULL);
+  bi_meter(ui, "SOLAR", d->solar, 0, 2000, &solar);
+  bi_meter(ui, "LOAD", d->load, 0, 2000, &watts);
+  bi_value(ui, "CELLS", d->temp, &degrees);
+  bi_select(ui, "SOURCE", sources, 3, &d->language, NULL);
+  bi_switch(ui, BI_ICON_WATER " PUMP", &d->pump, NULL);
+  bi_switch(ui, BI_ICON_HEAT " HEAT", &d->fan, NULL);
+  bi_done(ui);
+  bi_done(ui);
+  bi_done(ui);
+}
+
+static inline void demo_station(bi_ui *ui, demo_state *d) {
+  static const char *const badges[] = {"MON 28 DEC", BI_ICON_WIFI_3, BI_ICON_BATTERY_2};
+  static const char *const icons[] = {BI_ICON_CLOUD, BI_ICON_RAIN, BI_ICON_SUN, BI_ICON_SNOW, BI_ICON_CLOUD};
+  static const char *const days[] = {"TUE 18", "WED 14", "THU 21", "FRI -2", "SAT 9"};
+  static const uint8_t inks[] = {BI_INK, BI_A, BI_B, BI_INK, BI_INK};
+  static const int16_t split[4] = {-16, 4, 3, 3}, top[3] = {2, 3, 3};
+  bi_opt degrees = {0}, sun = {0}, percent = {0}, wind = {0}, pressure = {0}, rain = {0};
+  if (bi_peek(ui).w < 280) {
+    demo_weather(ui, d);
+    return;
+  }
+  degrees.unit = "\xC2\xB0" "C";
+  degrees.decimals = rain.decimals = 1;
+  sun.ink = BI_B;
+  percent.unit = "%";
+  percent.ink = pressure.ink = BI_A;
+  wind.unit = "KM/H";
+  rain.unit = "MM";
+  bi_rows(ui, 4, split);
+  bi_status(ui, "WEATHER STATION", badges, 3, NULL);
+  bi_cols(ui, 3, top);
+  bi_icon(ui, BI_ICON_SUN, "SUNNY", &sun);
+  bi_value(ui, "OUTSIDE", 215, &degrees);
+  bi_rows(ui, 3, NULL);
+  bi_meter(ui, "HUMIDITY", d->humidity, 0, 100, &percent);
+  bi_value(ui, "WIND", 14, &wind);
+  bi_value(ui, "RAIN TODAY", 23, &rain);
+  bi_done(ui);
+  bi_done(ui);
+  bi_cols(ui, 5, NULL);
+  for (int i = 0; i < 5; i++) {
+    bi_opt o = {0};
+    o.ink = inks[i];
+    bi_icon(ui, icons[i], days[i], &o);
+  }
+  bi_done(ui);
+  bi_spark(ui, "WIND, LAST 48 HOURS", d->history, 48, &pressure);
+  bi_done(ui);
+}
+
 static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
   switch (which) {
     case DEMO_POWER: demo_power(ui, d); break;
@@ -352,6 +442,8 @@ static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
     case DEMO_GROOVE: demo_groove(ui, d); break;
     case DEMO_LANGUAGE: demo_language(ui, d); break;
     case DEMO_ICONS: demo_icons(ui, d); break;
+    case DEMO_OFFGRID: demo_offgrid(ui, d); break;
+    case DEMO_STATION: demo_station(ui, d); break;
     default: demo_console(ui, d); break;
   }
 }

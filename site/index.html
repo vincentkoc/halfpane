@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bistable, an interface kit for e-paper and small screens</title>
+<meta name="description" content="Meters, dials, faders and scopes that fit themselves to e-paper, OLED and TFT screens. Written in C, with Rust, Go and MicroPython versions.">
+<meta name="theme-color" content="#07070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%2307070a' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23f0efe6' d='M1 1h3v6H1z'/%3E%3Cpath fill='%236cddaa' d='M5 4h2v3H5z'/%3E%3C/svg%3E">
+<link rel="preload" href="bistable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<header>
+  <a class="name" href="#top">BISTABLE</a>
+  <nav aria-label="Sections">
+    <a href="#paper">E-paper</a><a href="#catalog">Catalog</a><a href="#recipes">Recipes</a><a href="#panels">Panels</a><a href="#start">Start</a>
+  </nav>
+  <fieldset id="view">
+    <legend>Show every screen as</legend>
+  </fieldset>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="fits"><div class="device"><canvas id="hero" tabindex="0" role="application" aria-label="Live demo panel. Use the arrow keys to move between controls and Enter to change one."></canvas><button id="grip" type="button" aria-label="Resize the panel. Use the arrow keys, or drag."></button></div>
+    <p class="status"><span id="hero-size"></span><span>Drag the corner to resize it</span></p></div>
+    <div class="intro">
+      <h1>An interface kit for <span>e-paper</span> and small screens</h1>
+      <div>
+        <p>Bistable draws meters, dials, faders and scopes on the kind of screen you solder to a microcontroller. You say what to show. It works out how much detail fits, which pixels changed, and when an e-paper panel should refresh.</p>
+        <p>The core is one C file with no dependencies. Rust, Go, TinyGo and MicroPython use the same core. Everything on this page is that C file, running in your browser.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="paper">
+    <h2>Made for e-paper</h2>
+    <div class="split">
+      <div class="prose">
+        <p>E-paper keeps its picture without power, but every update takes time and leaves a faint ghost behind. Bistable waits until a control stops moving, sends only the part that changed, and runs a full refresh when ghosts build up.</p>
+        <p>This panel has one button. A short press moves to the next control. A long press picks it up, short presses then change it, and another long press sets it down.</p>
+        <button id="one" type="button">Button</button>
+        <dl class="facts">
+          <div><dt>Now</dt><dd id="now">Holding</dd></div>
+          <div><dt>Part refreshes</dt><dd id="partial">0</dd></div>
+          <div><dt>Full refreshes</dt><dd id="full">0</dd></div>
+          <div><dt>Last update</dt><dd id="area">100%</dd></div>
+        </dl>
+      </div>
+      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Thermostat on a simulated e-paper panel"></canvas></div><figcaption>296×128, black and white</figcaption></figure>
+    </div>
+    <h3>The same meter at five sizes</h3>
+    <div class="ladder" id="ladder"></div>
+  </section>
+
+  <section id="catalog">
+    <h2>Catalog</h2>
+    <p class="lead">Every widget is live. Click or drag the controls, or use the keyboard.</p>
+    <div class="browse">
+      <nav id="index" aria-label="Widgets"></nav>
+      <div id="cards"></div>
+    </div>
+  </section>
+
+  <section id="recipes">
+    <h2>Recipes</h2>
+    <p class="lead">Small screens built from the catalog, at the size of real panels.</p>
+    <div class="recipes" id="recipe-list"></div>
+  </section>
+
+  <section id="panels">
+    <h2>Panels</h2>
+    <p class="lead">Give the same widgets more room and they fill it.</p>
+    <div id="panel-list"></div>
+  </section>
+
+  <section id="start">
+    <h2>Start</h2>
+    <div class="split even">
+      <div class="prose">
+        <p>Give Bistable a block of memory, a buffer for a few rows of pixels, and a function that sends those pixels to your screen. Then describe the whole screen each time round your loop. It returns straight away when nothing changed.</p>
+        <p>Icons and Chinese, Japanese and Korean text are optional fonts. A script builds a font holding only the characters you use.</p>
+        <h3>On real hardware</h3>
+        <p>Measured on an ESP32-S3 with a 1.54-inch 240×240 color screen.</p>
+        <dl class="facts">
+          <div><dt>Whole screen</dt><dd>20 ms</dd></div>
+          <div><dt>One value</dt><dd>2 ms</dd></div>
+          <div><dt>Weather screen</dt><dd>584 bytes</dd></div>
+        </dl>
+      </div>
+      <div class="code">
+        <div role="tablist" aria-label="Language" id="tabs"></div>
+        <pre id="sample" role="tabpanel" tabindex="0"><code></code></pre>
+      </div>
+    </div>
+  </section>
+</main>
+<footer><p>Bistable is free to use under the MIT licence.</p></footer>
+</body>
+</html>

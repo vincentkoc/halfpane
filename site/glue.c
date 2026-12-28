@@ -1,6 +1,9 @@
 #include "../examples/demo.h"
+#include "../examples/demo_ja.h"
+#include "../examples/demo_ko.h"
+#include "../examples/demo_zh.h"
 
-enum { SCREENS = 12, MEMORY = 6144, STRIP = 12800 };
+enum { SCREENS = 48, MEMORY = 8192, STRIP = 25600 };
 
 typedef struct {
   bi_ui ui;
@@ -41,20 +44,76 @@ EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zo
   s->panel.refresh = on_refresh;
   s->panel.busy = on_busy;
   s->panel.user = s;
+  if (format == BI_FMT_2I) s->panel.palette = bi_colors_bwry;
+  if (format == BI_FMT_4I) s->panel.palette = bi_colors_e6;
   if (!keep) demo_init(&s->demo);
-  return bi_init(&s->ui, &s->panel, s->memory, sizeof s->memory, strip, sizeof strip);
+  return bi_init(&s->ui, &s->panel, s->memory, sizeof s->memory, strip, sizeof strip) &&
+         bi_font(&s->ui, bi_icons, BI_ICONS_SIZE) && bi_font(&s->ui, demo_zh, sizeof demo_zh) &&
+         bi_font(&s->ui, demo_ja, sizeof demo_ja) && bi_font(&s->ui, demo_ko, sizeof demo_ko);
 }
 
 EXPORT(step) void step(int id) { demo_step(&screens[id].demo); }
 
+enum {
+  ONE = 100,
+  ONE_VALUE = ONE,
+  ONE_METER,
+  ONE_SCALE,
+  ONE_SPARK,
+  ONE_LAMP,
+  ONE_SCOPE,
+  ONE_TIMELINE,
+  ONE_LABEL,
+  ONE_TITLE,
+  ONE_ICON,
+  ONE_STATUS,
+  ONE_PRESS,
+  ONE_SWITCH,
+  ONE_STEPS,
+  ONE_SELECT,
+  ONE_FADER,
+  ONE_KNOB,
+  ONE_STEPPER,
+  ONE_XY,
+  ONE_END
+};
+
 static void one(bi_ui *ui, demo_state *d, int which) {
-  bi_opt o = {0};
-  o.unit = which == 5 ? "\xC2\xB0" "C" : "%";
-  o.history = d->history;
-  o.history_len = 48;
-  if (which == 4) bi_meter(ui, "BATTERY", d->battery, 0, 100, &o);
-  if (which == 5) bi_knob(ui, "TARGET", &d->cutoff, 0, 127, NULL);
-  if (which == 6) bi_select(ui, "WAVE", demo_waves, 4, &d->wave, NULL);
+  static const char *const badges[] = {"09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_2};
+  bi_opt percent = {0}, degrees = {0}, green = {0}, blue = {0}, bpm = {0};
+  percent.unit = "%";
+  percent.ink = green.ink = BI_B;
+  percent.has_peak = true;
+  percent.peak = 90;
+  degrees.unit = "\xC2\xB0" "C";
+  degrees.decimals = 1;
+  degrees.history = d->history;
+  degrees.history_len = 48;
+  blue.ink = BI_A;
+  bpm.unit = "BPM";
+  switch (which) {
+    case ONE_VALUE: bi_value(ui, "TEMP", d->temp, &degrees); break;
+    case ONE_METER: bi_meter(ui, "BATTERY", d->peak, 0, 100, &percent); break;
+    case ONE_SCALE: bi_scale(ui, "TUNING", d->peak, 0, 100, &blue); break;
+    case ONE_SPARK: bi_spark(ui, "LOAD", d->history, 48, &blue); break;
+    case ONE_LAMP: bi_lamp(ui, "INVERTER", (d->beat & 4) != 0, &green); break;
+    case ONE_SCOPE: bi_scope(ui, "RADAR", d->blips, 4, (int)d->sweep, &green); break;
+    case ONE_TIMELINE: bi_timeline(ui, demo_lanes, 3, d->events, 14, 0, 15, d->beat, NULL); break;
+    case ONE_LABEL: bi_label(ui, "Text wraps to the space it has. \xE6\xB8\xA9\xE5\xBA\xA6 too.", NULL); break;
+    case ONE_TITLE: bi_title(ui, "KITCHEN", NULL); break;
+    case ONE_ICON: bi_icon(ui, BI_ICON_RAIN, "RAIN", &blue); break;
+    case ONE_STATUS: bi_status(ui, "KITCHEN", badges, 3, NULL); break;
+    case ONE_PRESS:
+      if (bi_press(ui, "ADD ONE", NULL) == BI_COMMITTED) d->temp += 10;
+      break;
+    case ONE_SWITCH: bi_switch(ui, "PUMP", &d->pump, NULL); break;
+    case ONE_STEPS: bi_steps(ui, "KCK", &d->steps[0], 16, (int)d->beat, &blue); break;
+    case ONE_SELECT: bi_select(ui, "WAVE", demo_waves, 4, &d->wave, NULL); break;
+    case ONE_FADER: bi_fader(ui, "MIX", &d->mix, 0, 100, NULL); break;
+    case ONE_KNOB: bi_knob(ui, "CUTOFF", &d->cutoff, 0, 127, NULL); break;
+    case ONE_STEPPER: bi_stepper(ui, "TEMPO", &d->tempo, 40, 240, &bpm); break;
+    default: bi_xy(ui, "AIM", &d->pad_x, &d->pad_y, 0, 100, NULL); break;
+  }
 }
 
 EXPORT(frame) int frame(int id, int which, uint32_t now) {
@@ -97,4 +156,8 @@ EXPORT(parity) int parity(int id) {
   bi_done(ui);
   bi_done(ui);
   return bi_end(ui);
+}
+
+EXPORT(theme) const uint16_t *theme(int which) {
+  return which == 1 ? bi_theme_light : which == 2 ? bi_theme_amber : bi_theme_dark;
 }
