@@ -189,7 +189,7 @@ static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, i
 bi_font(&ui, bi_smooth, BI_SMOOTH_SIZE);
 ```
 
-This replaces the pixel letters and icons with smooth ones wherever a dot is at least two pixels wide on an RGB565 screen, or four on other screens. The layout does not change. The font takes 21 kB of flash.
+This replaces the pixel letters and icons with smooth ones wherever a dot is at least two pixels wide on an RGB565 screen, or four on other screens. The layout does not change. The font takes 14 kB of flash.
 
 ## Icons
 
