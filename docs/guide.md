@@ -47,6 +47,17 @@ A widget shows as much as its cell allows. A meter starts as a number, then gain
 
 Controls return `BI_CHANGED` while the user is adjusting and `BI_COMMITTED` when they finish. Save on `BI_COMMITTED` to spare your flash memory.
 
+### Text
+
+```c
+static char name[24] = "KITCHEN";
+if (bi_input(&ui, "NAME", name, sizeof name, NULL) == BI_COMMITTED) save(name);
+```
+
+Choosing the field opens a keyboard inside its cell. A large cell shows every key at once, a smaller one shows a single row, and the smallest changes one letter at a time. All three work with a single button. The keyboard covers printable ASCII.
+
+If your device has a real keyboard, pass each character to `bi_type` while the field is open. Send 8 to delete and 13 to finish.
+
 ## Use e-paper
 
 Give the panel `refresh` and `busy` functions as well as `flush`, and set `BI_BISTABLE`. Add `BI_OLD_PLANE` if your controller compares against the previous image, and `BI_FULL_ONLY` if it can't refresh part of the screen.
@@ -88,6 +99,21 @@ uv run --with pillow tools/image.py photo.jpg photo.h --size 400x300 --fill --fo
 `--for` is `epaper`, `gray4`, `red`, `four` or `six`. Leave it out to keep full color, or use `gray` for half the size.
 
 For photos that arrive while the device is running, `bi_dither` does the same job. It needs memory for the result, half a byte per pixel. When you change the pixels of a picture, change its `stamp` too, so Bistable knows to draw it again.
+
+## Waterfalls, trails and callouts
+
+`bi_waterfall` draws rows of bytes as shades, with the newest row at the top. Keep the rows in a ring: write over the oldest one and pass its number as `newest`. The bytes are read when the screen is drawn, and again after an e-paper refresh, so keep them in memory.
+
+`bi_trail` joins up to 255 points, oldest first, and fades the older ones. Coordinates run from -100 to 100, as they do in `bi_scope`.
+
+`bi_callout` puts a small box on the widget you drew just before it, pointing at a spot in the same coordinates. It takes no cell of its own:
+
+```c
+bi_scope(&ui, "RADAR", ships, 4, sweep, NULL);
+bi_callout(&ui, ships[0].x, ships[0].y, names, values, 2, NULL);
+```
+
+It leaves out lines that don't fit.
 
 ## Flight instruments
 

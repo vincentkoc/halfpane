@@ -50,6 +50,10 @@ Pictures are dithered for the panel, using the colors it really has. This is one
 
 ![The same landscape on four kinds of screen](docs/pictures.png)
 
+A radio waterfall, a boat's track, the on-screen keyboard and a Wi-Fi setup screen, each at 240×240:
+
+![A waterfall with a callout, a trail on a chart, a keyboard and a Wi-Fi setup screen](docs/radio.png)
+
 The [guide](docs/guide.md) covers layout, e-paper, input, color, pictures, icons and other languages.
 
 ## Widgets
@@ -57,10 +61,10 @@ The [guide](docs/guide.md) covers layout, e-paper, input, color, pictures, icons
 | Kind | Widgets |
 |---|---|
 | Numbers | Value, Meter, Gauge, Scale, Change, Count, Time |
-| Graphs | Spark, Bars, Scope, Timeline, Keys |
+| Graphs | Spark, Bars, Scope, Waterfall, Trail, Callout, Timeline, Keys |
 | Flight | Horizon, Tape, Compass |
 | Text and pictures | Title, Label, Status, Notice, Table, Log, Icon, Image, Lamp |
-| Controls | Fader, Knob, Stepper, Range, XY pad, Pads, List, Select, Steps, Switch, Press |
+| Controls | Fader, Knob, Stepper, Range, XY pad, Pads, List, Select, Input, Steps, Switch, Press |
 | Layout | Rows, Columns, Auto, Group |
 
 Every control works by touch, keys, an encoder or a single button.
@@ -69,11 +73,13 @@ Every control works by touch, keys, an encoder or a single button.
 
 | Where | Result |
 |---|---|
-| ESP32-S3, 240×240 ST7789 color screen | Runs. Seventeen test screens match the desktop build pixel for pixel |
+| ESP32-S3, 240×240 ST7789 color screen | Runs. Twenty test screens match the desktop build pixel for pixel |
 | ESP-IDF 5.4.2 | Both examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | E-paper panels | Simulator only |
-| Arduino sketches, TinyGo, MicroPython native modules | Written, not yet built |
+| Arduino sketches | Run on a computer with stand-ins for the display libraries. Not yet built for a board |
+| MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
+| TinyGo | Written, not yet built |
 
 On that ESP32-S3 board, drawing and sending the whole screen takes 21 to 46 ms with smooth letters, depending on the screen. A photo that fills the screen takes 105 ms. Changing one value takes about 4 ms. Both times include a checksum the example computes. It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
 
@@ -83,13 +89,13 @@ A program carries only the parts it uses. These are whole programs for a Cortex-
 
 | Program | clang 22 `-Os` | `-Oz` |
 |---|---|---|
-| Text only | 9,954 | 9,886 |
-| One picture | 12,680 | 12,812 |
-| Meter, fader and switch | 16,432 | 15,940 |
-| Eight widgets | 20,224 | 19,240 |
-| Everything | 46,054 | 42,206 |
+| Text only | 9,962 | 9,914 |
+| One picture | 12,724 | 12,896 |
+| Meter, fader and switch | 16,436 | 15,972 |
+| Eight widgets | 20,228 | 19,272 |
+| Everything | 52,445 | 48,087 |
 
-On an ESP32-S3, everything takes 38,726 bytes with gcc 14.2 `-Os`. The icon font adds 1,782 bytes and the smooth letters 18,962.
+On an ESP32-S3, everything takes 44,362 bytes with gcc 14.2 `-Os`. The icon font adds 1,782 bytes and the smooth letters 18,962.
 
 This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 
@@ -104,6 +110,7 @@ This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and
 
 ```sh
 tools/check.sh
+tools/sketches.sh
 ```
 
 ## Licence

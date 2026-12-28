@@ -48,7 +48,8 @@ static const page pages[] = {
     {DEMO_LANGUAGE, 2, bi_theme_dark}, {DEMO_ROOM, 2, bi_theme_light},   {DEMO_RADAR, 2, bi_theme_amber},
     {DEMO_POWER, 2, bi_theme_dark},   {DEMO_ICONS, 2, bi_theme_light},   {DEMO_CONSOLE, 1, bi_theme_dark},
     {DEMO_PLAYER, 2, bi_theme_dark},  {DEMO_SERVER, 2, bi_theme_dark},   {DEMO_WATCH, 2, bi_theme_dark},
-    {DEMO_KEYS, 2, bi_theme_dark},
+    {DEMO_KEYS, 2, bi_theme_dark},    {DEMO_RADIO, 2, bi_theme_dark},    {DEMO_TRACK, 2, bi_theme_light},
+    {DEMO_SETUP, 2, bi_theme_dark},
 };
 enum { PAGES = sizeof pages / sizeof *pages };
 
