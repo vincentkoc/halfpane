@@ -675,9 +675,12 @@ static void op_art(const void *at, const bi_cmd *c, const uint8_t *arena) {
   draw_bits(r, bits, c->w, c->h, c->x * r->zoom, c->y * r->zoom, c->a * r->zoom, c->ink);
 }
 
+enum { QR_EDGE = 2 };
+
 static void op_qr(const void *at, const bi_cmd *c, const uint8_t *arena) {
   const raster *r = at;
-  draw_bits(r, arena + c->data, c->w, c->w, c->x * r->zoom, c->y * r->zoom, c->a * r->zoom, c->ink);
+  int edge = QR_EDGE * c->a;
+  draw_bits(r, arena + c->data, c->w, c->w, c->x * r->zoom + edge, c->y * r->zoom + edge, c->a, c->ink);
 }
 
 static void op_fill(const void *at, const bi_cmd *c, const uint8_t *arena) {
@@ -3624,7 +3627,7 @@ static int length_of(const char *s) {
   return n;
 }
 
-enum { QR_VERSIONS = 6, QR_DATA = 136, QR_CHECK = 26, QR_EDGE = 2 };
+enum { QR_VERSIONS = 6, QR_DATA = 136, QR_CHECK = 26 };
 
 static const uint8_t qr_plans[QR_VERSIONS * 2][3] = {{16, 10, 1}, {19, 7, 1},  {28, 16, 1}, {34, 10, 1},  {44, 26, 1},  {55, 15, 1},
                                                     {64, 18, 2}, {80, 20, 1}, {86, 24, 2}, {108, 26, 1}, {108, 16, 4}, {136, 18, 2}};
@@ -3721,15 +3724,15 @@ bool bi_qr(bi_ui *ui, const char *label, const char *s, const bi_opt *o) {
   int len = s ? length_of(s) : 0, plan = qr_plan(len), size = 21 + plan / 2 * 4, whole = size + 2 * QR_EDGE;
   bool able = len && plan < QR_VERSIONS * 2;
   bi_rect r = headed(ui, &w, label, able ? whole : 30000);
-  int scale = imin(r.w, r.h) / whole;
+  int zoom = zoom_of(ui->panel), scale = imin(part_of(imin(r.w, r.h), zoom, whole), 255);
   if (able && scale) {
     bool light = light_paper(ui->panel);
-    int across = whole * scale, x = r.x + (r.w - across) / 2, y = r.y + (r.h - across) / 2;
+    int across = (whole * scale + zoom - 1) / zoom, x = r.x + (r.w - across) / 2, y = r.y + (r.h - across) / 2;
     if (!light) fill(ui, x, y, across, across, BI_INK);
-    uint8_t *out = attach(ui, emit(ui, OP_QR, op_qr, light ? BI_INK : BI_PAPER, x + QR_EDGE * scale, y + QR_EDGE * scale, size, size),
+    uint8_t *out = attach(ui, emit(ui, OP_QR, op_qr, light ? BI_INK : BI_PAPER, x, y, size, size),
                           (size + 7) / 8 * size);
     if (out) {
-      ((bi_cmd *)(void *)ui->arena)[ui->cmd_n - 1].a = (uint8_t)imin(scale, 255);
+      ((bi_cmd *)(void *)ui->arena)[ui->cmd_n - 1].a = (uint8_t)scale;
       qr_draw(out, s, len, plan);
     }
   }
