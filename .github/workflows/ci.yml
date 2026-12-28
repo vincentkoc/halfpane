@@ -58,7 +58,7 @@ jobs:
       - run: test "$(go run ./go/parity)" = "$(cat test/parity.txt)"
       - uses: acifani/setup-tinygo@v2
         with:
-          tinygo-version: "0.41.1"
+          tinygo-version: "0.45.0"
       - run: test "$(tinygo run ./go/parity)" = "$(cat test/parity.txt)"
       - run: tinygo build -size short -target=pico -o /tmp/pico.elf ./go/parity
       - run: tinygo build -size short -target=esp32c3-generic -o /tmp/c3.elf ./go/parity

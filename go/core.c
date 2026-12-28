@@ -16,10 +16,10 @@ static void refresh(void *user, const bi_rect *r, int mode) {
 
 static bool busy(void *user) { return bistableBusy((uintptr_t)user) != 0; }
 
-glue *glue_new(bi_panel panel, uintptr_t id, size_t mem_len, size_t strip_len) {
+glue *glue_new(const bi_panel *panel, uintptr_t id, size_t mem_len, size_t strip_len) {
   glue *g = malloc(sizeof *g + mem_len + strip_len);
   if (!g) return NULL;
-  g->panel = panel;
+  g->panel = *panel;
   g->panel.flush = flush;
   g->panel.refresh = refresh;
   g->panel.busy = busy;
@@ -31,3 +31,13 @@ glue *glue_new(bi_panel panel, uintptr_t id, size_t mem_len, size_t strip_len) {
 }
 
 void glue_free(glue *g) { free(g); }
+
+void glue_peek(const glue *g, bi_rect *cell) { *cell = bi_peek(&g->ui); }
+
+#ifdef __xtensa__
+/* TinyGo's ESP32 targets link with --wrap=malloc and --wrap=free, and leave the wrappers to its Wi-Fi package. */
+void *__real_malloc(size_t size);
+void __real_free(void *block);
+__attribute__((weak)) void *__wrap_malloc(size_t size) { return __real_malloc(size); }
+__attribute__((weak)) void __wrap_free(void *block) { __real_free(block); }
+#endif

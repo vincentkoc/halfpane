@@ -229,7 +229,7 @@ func NewUI(p Panel, d Device, memory, strip int) (*UI, error) {
 	} else {
 		devices[id] = d
 	}
-	g := C.glue_new(c, C.uintptr_t(id), C.size_t(memory&^3), C.size_t(strip))
+	g := C.glue_new(&c, C.uintptr_t(id), C.size_t(memory&^3), C.size_t(strip))
 	if g == nil {
 		devices[id] = nil
 		return nil, ErrInit
@@ -326,7 +326,7 @@ func (o *Opt) with(f func(*C.bi_opt)) {
 	}
 	c.decimals, c.ink, c.motion = C.uint8_t(o.Decimals), C.uint8_t(o.Ink), C.uint8_t(o.Motion)
 	c.max_parts, c.step = C.uint8_t(o.MaxParts), C.int32_t(o.Step)
-	c.has_peak, c.peak = C.bool(o.HasPeak), C.int32_t(o.Peak)
+	c.has_peak, c.peak = C._Bool(o.HasPeak), C.int32_t(o.Peak)
 	f(c)
 	C.free(block)
 }
@@ -407,10 +407,10 @@ func (u *UI) Key(k Key) { C.bi_key(u.ui, C.int(k)) }
 func (u *UI) Turn(steps int) { C.bi_turn(u.ui, C.int(steps)) }
 
 // Button reports the only button: a short press moves, a long press is OK.
-func (u *UI) Button(down bool, now uint32) { C.bi_button(u.ui, C.bool(down), C.uint32_t(now)) }
+func (u *UI) Button(down bool, now uint32) { C.bi_button(u.ui, C._Bool(down), C.uint32_t(now)) }
 
 // Touch reports a touch.
-func (u *UI) Touch(x, y int, down bool) { C.bi_touch(u.ui, C.int(x), C.int(y), C.bool(down)) }
+func (u *UI) Touch(x, y int, down bool) { C.bi_touch(u.ui, C.int(x), C.int(y), C._Bool(down)) }
 
 // Type sends a key from a real keyboard to the Input in use: printable ASCII, 8 to delete or 13 to finish.
 func (u *UI) Type(character byte) { C.bi_type(u.ui, C.int(character)) }
@@ -455,7 +455,8 @@ func (u *UI) Skip() { C.bi_skip(u.ui) }
 
 // Peek is the next cell's area.
 func (u *UI) Peek() Rect {
-	r := C.bi_peek(u.ui)
+	var r C.bi_rect
+	C.glue_peek(u.g, &r)
 	return Rect{int(r.x), int(r.y), int(r.w), int(r.h)}
 }
 
@@ -583,7 +584,7 @@ func (t *text) optional(s string) *C.char {
 func (u *UI) Image(label string, p *Picture, fill bool, o *Opt) {
 	var t text
 	c := p.c
-	c.fill = C.bool(fill)
+	c.fill = C._Bool(fill)
 	o.with(func(opt *C.bi_opt) { C.bi_image(u.ui, t.optional(label), &c, opt) })
 }
 
@@ -759,7 +760,7 @@ func (u *UI) Keys(label string, low, n int, down uint32, o *Opt) {
 // Lamp is an indicator.
 func (u *UI) Lamp(label string, on bool, o *Opt) {
 	var t text
-	o.with(func(c *C.bi_opt) { C.bi_lamp(u.ui, t.set(label), C.bool(on), c) })
+	o.with(func(c *C.bi_opt) { C.bi_lamp(u.ui, t.set(label), C._Bool(on), c) })
 }
 
 // Scope is a round plot. sweep is 0 to 255 around the circle, or -1 for none.
@@ -794,7 +795,7 @@ func (u *UI) Press(label string, o *Opt) (pressed bool) {
 // Switch is an on/off switch.
 func (u *UI) Switch(label string, on *bool, o *Opt) (e Event) {
 	var t text
-	v := C.bool(*on)
+	v := C._Bool(*on)
 	o.with(func(c *C.bi_opt) { e = Event(C.bi_switch(u.ui, t.set(label), &v, c)) })
 	*on = bool(v)
 	return e

@@ -10,8 +10,9 @@ typedef struct {
   uint16_t palette[BI_INKS];
 } glue;
 
-glue *glue_new(bi_panel panel, uintptr_t id, size_t mem_len, size_t strip_len);
+glue *glue_new(const bi_panel *panel, uintptr_t id, size_t mem_len, size_t strip_len);
 void glue_free(glue *g);
+void glue_peek(const glue *g, bi_rect *cell);
 
 extern void bistableFlush(uintptr_t id, int x, int y, int w, int h, void *px, int len, int plane);
 extern void bistableRefresh(uintptr_t id, int x, int y, int w, int h, int mode);

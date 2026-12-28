@@ -59,6 +59,9 @@ func others() {
 	}
 	index, from, to := int32(1), int32(20), int32(80)
 	ui.Begin(0)
+	if cell := ui.Peek(); cell.W < 300 || cell.W > 320 || cell.H < 220 || cell.H > 240 {
+		panic("the first cell is not the whole screen")
+	}
 	ui.Auto(12, 70, 40)
 	ui.Gauge("CPU", 40, 0, 100, nil)
 	ui.Bars("BANDS", []int32{1, 5, 3, 9}, 0, 10, nil)
