@@ -127,10 +127,12 @@ footer { margin-top: 120px; padding: 28px var(--edge) 44px; color: var(--quiet);
   #index { display: none; }
   section { padding-top: 76px; }
   .hero { padding-top: 20px; }
+  .menu span { display: none; }
+  header, header nav { gap: 18px; }
 }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   :root { --head: 60px; }
-  header nav, .menu span { display: none; }
+  header nav { display: none; }
   .intro { margin-top: 36px; }
   #cards { gap: 36px 24px; }
 }
