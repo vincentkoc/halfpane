@@ -752,7 +752,7 @@ static inline void demo_radio(bi_ui *ui, demo_state *d) {
   static const char *const badges[] = {BI_ICON_SIGNAL, BI_ICON_BATTERY_3};
   static const char *const bands[] = {"FM", "AIR", "HAM"};
   static const char *const names[] = {"MHZ", "DB"}, *const values[] = {"120.10", "-42"};
-  static const int16_t split[4] = {-10, 2, 5, -9}, wide_split[2] = {3, 2};
+  static const int16_t split[4] = {-10, 3, 5, -9}, wide_split[2] = {3, 2};
   bi_opt blue = {0}, mhz = {0};
   bool wide = bi_peek(ui).w >= 280;
   blue.ink = BI_A;

@@ -881,13 +881,16 @@ static void test_input(void) {
   free(r);
 }
 
-static int callout_lines(rig *r, int w, int h, int x) {
+static int callout_lines(rig *r, int w, int h, int x, bool round) {
   static const char *const values[] = {"35", "-7", "6.9 SECONDS"};
   int16_t row[2] = {(int16_t)-h, 1}, col[2] = {(int16_t)-w, 1};
   bi_begin(&r->ui, 0);
   bi_rows(&r->ui, 2, row);
   bi_cols(&r->ui, 2, col);
-  bi_trail(&r->ui, NULL, NULL, 0, NULL);
+  if (round)
+    bi_scope(&r->ui, NULL, NULL, 0, -1, NULL);
+  else
+    bi_trail(&r->ui, NULL, NULL, 0, NULL);
   int before = r->ui.cmd_n;
   bi_callout(&r->ui, x, 20, names3, values, 3, NULL);
   int lines = r->ui.cmd_n - before;
@@ -905,14 +908,15 @@ static void test_callout(void) {
   for (int x = -100; x <= 100; x += 25) {
     int seen = 0;
     for (int w = 10; w < 200; w++) {
-      int now = callout_lines(r, w, 60, x);
+      int now = callout_lines(r, w, 60, x, false);
       CHECK(now >= seen, "a callout lost lines going wider to %d at %d", w, x);
       seen = now;
     }
     CHECK(seen == 3 + 6, "a callout never shows all of its lines at %d", x);
+    CHECK(callout_lines(r, 200, 60, x, true) == 3 + 6, "a callout does not use the space beside a round plot at %d", x);
     seen = 0;
     for (int h = 10; h < 100; h++) {
-      int now = callout_lines(r, 120, h, x);
+      int now = callout_lines(r, 120, h, x, false);
       CHECK(now >= seen, "a callout lost lines going taller to %d at %d", h, x);
       seen = now;
     }

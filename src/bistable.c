@@ -1340,7 +1340,7 @@ static widget open(bi_ui *ui, const char *label, bool interactive, const bi_opt 
   widget w;
   w.o = o ? o : &none;
   if (w.o->motion) motion = w.o->motion;
-  ui->plot = w.area = w.r = take(ui);
+  ui->plot = ui->field = w.area = w.r = take(ui);
   w.id = make_id(ui, label);
   if (ui->press && interactive && inside(w.r, ui->tx, ui->ty)) {
     ui->active_id = w.id;
@@ -2867,6 +2867,7 @@ void bi_scope(bi_ui *ui, const char *label, const bi_blip *blips, int n, int swe
     int radius = (d - 1) / 2, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     if (cx + radius >= r.x + r.w) cx = r.x + r.w - 1 - radius;
     if (cy + radius >= r.y + r.h) cy = r.y + r.h - 1 - radius;
+    ui->field = r;
     ui->plot = rect(cx - radius, cy - radius, 2 * radius + 1, 2 * radius + 1);
     ring(ui, cx, cy, radius, NO_INK);
     if (radius >= 16) ring(ui, cx, cy, radius * 2 / 3, NO_INK);
@@ -2914,7 +2915,7 @@ int bi_xy(bi_ui *ui, const char *label, int32_t *x, int32_t *y, int32_t lo, int3
   if (level == 2) head = ROW + 1;
   if (level == 3) head = beside ? ROW + 1 : 2 * ROW + 1;
   bi_rect plot = rect(r.x, r.y + head, r.w, r.h - head);
-  ui->plot = plot;
+  ui->plot = ui->field = plot;
   if (w.hot && level) {
     int32_t nx = scale_from(ui->tx - plot.x - 3, plot.w - 7, lo, hi, step_of(o));
     int32_t ny = scale_from(plot.y + plot.h - 4 - ui->ty, plot.h - 7, lo, hi, step_of(o));
@@ -2990,7 +2991,7 @@ void bi_image(bi_ui *ui, const char *label, const bi_picture *p, const bi_opt *o
     label_text(ui, r.x, r.y, label, r.w, false);
     r = rect(r.x, r.y + ROW + 1, r.w, r.h - ROW - 1);
   }
-  ui->plot = r;
+  ui->plot = ui->field = r;
   if (p && p->px && p->w && p->h && r.w >= 8 && r.h >= 8) {
     uint8_t *out = attach(ui, emit(ui, OP_IMAGE, op_image, 0, r.x, r.y, r.w, r.h), (int)sizeof p->px + 6);
     if (out) {
@@ -3206,7 +3207,7 @@ static bi_rect headed(bi_ui *ui, const widget *w, const char *label, int least) 
     label_text(ui, r.x, r.y, label, r.w, false);
     r = rect(r.x, r.y + ROW + 1, r.w, r.h - ROW - 1);
   }
-  ui->plot = r;
+  ui->plot = ui->field = r;
   if (r.w >= least && r.h >= least) set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
   return r;
 }
@@ -3260,12 +3261,12 @@ void bi_trail(bi_ui *ui, const char *label, const bi_blip *path, int n, const bi
 
 void bi_callout(bi_ui *ui, int x, int y, const char *const *names, const char *const *values, int n,
                 const bi_opt *o) {
-  bi_rect p = ui->plot;
+  bi_rect p = ui->plot, f = ui->field;
   if (empty(p) || !names || !values || n < 1) return;
   int px = p.x + p.w / 2 + (int)clamp32(x, -100, 100) * ((p.w - 7) / 2) / 100;
   int py = p.y + p.h / 2 - (int)clamp32(y, -100, 100) * ((p.h - 7) / 2) / 100;
-  int right = p.x + p.w - px, left = px - p.x + 1, name_w = 0, value_w = 0, lines = 0, w = 0;
-  int most = imin(n, (p.h - 5) / ROW);
+  int right = f.x + f.w - px, left = px - f.x + 1, name_w = 0, value_w = 0, lines = 0, w = 0;
+  int most = imin(n, (f.h - 5) / ROW);
   for (; lines < most; lines++) {
     int a = imax(name_w, text_w(ui, names[lines])), b = imax(value_w, text_w(ui, values[lines]));
     if (a + b + 19 > imax(left, right)) break;
@@ -3276,9 +3277,9 @@ void bi_callout(bi_ui *ui, int x, int y, const char *const *names, const char *c
   if (!lines) return;
   int h = lines * ROW + 3;
   bool after = right >= left || w + 8 <= right;
-  int bx = after ? px + 8 : px - 7 - w, by = (int)clamp32(py - h - 2, p.y, p.y + p.h - h);
+  int bx = after ? px + 8 : px - 7 - w, by = (int)clamp32(py - h - 2, f.y, f.y + f.h - h);
   int ink = o ? accent(o, BI_D) : BI_D, edge = after ? bx : bx + w - 1, meet_y = (int)clamp32(py, by, by + h - 1);
-  open_item(ui, p, o && o->motion ? o->motion : BI_LIVE);
+  open_item(ui, f, o && o->motion ? o->motion : BI_LIVE);
   bi_cmd *c = emit(ui, OP_LINE, op_line, ink, px * 4 + 2, py * 4 + 2, edge * 4 + 2, meet_y * 4 + 2);
   if (c) c->b = 4;
   box(ui, bx, by, w, h, 0, BI_PAPER, ink);
@@ -3460,7 +3461,7 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
         int left = i * (r.w + 2) / KEY_EXTRAS;
         bi_rect k = rect(r.x + left, board + 4 * pitch, (i + 1) * (r.w + 2) / KEY_EXTRAS - left - 2, pitch - 1);
         bool lit = (keys && chars + i == ui->key_at) || chars + i == hit;
-        if (!lit) well(ui, k.x, k.y, k.w, k.h, 0);
+        if (!lit && pitch >= ROW + 2) well(ui, k.x, k.y, k.w, k.h, 0);
         draw_key(ui, k, extras[i ? i + 2 : ui->key_page % 3], 1, lit, ink);
       }
     }

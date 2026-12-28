@@ -202,7 +202,7 @@ typedef struct {
   char typed[BI_MAX_TYPED];
   int16_t key_at;
   uint32_t typing, typed_from;
-  bi_rect plot;
+  bi_rect plot, field;
 } bi_ui;
 
 bool bi_init(bi_ui *ui, const bi_panel *panel, void *mem, size_t mem_len, uint8_t *strip,
