@@ -16,6 +16,16 @@ typedef struct {
 static screen screens[SCREENS];
 static uint8_t strip[STRIP];
 
+enum { PHOTO_W = 240, PHOTO_H = 180, PREPARED = 6 };
+static uint8_t photo_px[PHOTO_W * PHOTO_H * 2];
+static bi_picture photo_shown;
+static struct {
+  int id, w, h, format;
+  uint16_t stamp;
+  bi_picture picture;
+  uint8_t px[BI_DITHER_BYTES(PHOTO_W, PHOTO_H)];
+} prepared[PREPARED];
+
 __attribute__((import_module("env"), import_name("flush"))) void js_flush(int id, int x, int y, int w, int h,
                                                                        const uint8_t *px, int len, int plane);
 __attribute__((import_module("env"), import_name("refresh"))) void js_refresh(int id, int x, int y, int w, int h,
@@ -89,12 +99,50 @@ enum {
   ONE_LIST,
   ONE_PADS,
   ONE_RANGE,
+  ONE_IMAGE,
+  ONE_HORIZON,
+  ONE_TAPE,
+  ONE_COMPASS,
+  ONE_PREPARED,
   ONE_END
 };
 
+static void prepare(bi_ui *ui, int id) {
+  static int16_t work[BI_DITHER_WORK(PHOTO_W)];
+  bi_picture from = photo_shown.px ? photo_shown : demo_lake;
+  const bi_panel *p = &screens[id].panel;
+  bi_rect r = bi_peek(ui);
+  int w = r.w, h = r.h, at = 0;
+  from.fill = true;
+  while (at < PREPARED - 1 && prepared[at].w && prepared[at].id != id) at++;
+  if (p->format == BI_FMT_565 || w > PHOTO_W || h > PHOTO_H) {
+    bi_image(ui, NULL, &from, NULL);
+    return;
+  }
+  if (prepared[at].id != id || prepared[at].w != w || prepared[at].h != h || prepared[at].format != p->format ||
+      prepared[at].stamp != from.stamp) {
+    prepared[at].id = id;
+    prepared[at].w = w;
+    prepared[at].h = h;
+    prepared[at].format = p->format;
+    prepared[at].stamp = from.stamp;
+    bi_dither(p, &from, w, h, prepared[at].px, work, &prepared[at].picture);
+  }
+  bi_image(ui, NULL, &prepared[at].picture, NULL);
+}
+
+EXPORT(photo) uint8_t *photo(void) {
+  photo_shown.px = photo_px;
+  photo_shown.w = PHOTO_W;
+  photo_shown.h = PHOTO_H;
+  photo_shown.format = BI_PIC_565;
+  photo_shown.stamp++;
+  return photo_px;
+}
+
 static void one(bi_ui *ui, demo_state *d, int which) {
   static const char *const badges[] = {"09:41", BI_ICON_WIFI_3, BI_ICON_BATTERY_2};
-  bi_opt percent = {0}, degrees = {0}, green = {0}, blue = {0}, bpm = {0};
+  bi_opt percent = {0}, degrees = {0}, green = {0}, blue = {0}, bpm = {0}, feet = {0};
   percent.unit = "%";
   percent.ink = green.ink = BI_B;
   percent.has_peak = true;
@@ -105,6 +153,8 @@ static void one(bi_ui *ui, demo_state *d, int which) {
   degrees.history_len = 48;
   blue.ink = BI_A;
   bpm.unit = "BPM";
+  feet.unit = "FT";
+  feet.step = 100;
   switch (which) {
     case ONE_VALUE: bi_value(ui, "TEMP", d->temp, &degrees); break;
     case ONE_METER: bi_meter(ui, "BATTERY", d->peak, 0, 100, &percent); break;
@@ -142,6 +192,15 @@ static void one(bi_ui *ui, demo_state *d, int which) {
       break;
     }
     case ONE_RANGE: bi_range(ui, "LOOP", &d->from, &d->to, 0, 100, NULL); break;
+    case ONE_IMAGE: {
+      bi_picture lake = photo_shown.px ? photo_shown : demo_lake;
+      lake.fill = true;
+      bi_image(ui, NULL, &lake, NULL);
+      break;
+    }
+    case ONE_HORIZON: bi_horizon(ui, NULL, (int)d->pitch, (int)d->roll, NULL); break;
+    case ONE_TAPE: bi_tape(ui, "ALTITUDE", d->height, 0, 20000, &feet); break;
+    case ONE_COMPASS: bi_compass(ui, "HEADING", (int)d->heading, 90, NULL); break;
     default: bi_xy(ui, "AIM", &d->pad_x, &d->pad_y, 0, 100, NULL); break;
   }
 }
@@ -151,6 +210,8 @@ EXPORT(frame) int frame(int id, int which, uint32_t now) {
   bi_begin(&s->ui, now);
   if (which < DEMO_COUNT)
     demo_draw(&s->ui, &s->demo, which);
+  else if (which == ONE_PREPARED)
+    prepare(&s->ui, id);
   else
     one(&s->ui, &s->demo, which);
   return bi_end(&s->ui);

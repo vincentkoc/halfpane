@@ -297,6 +297,47 @@ for (const [w, h, note] of [[32, 8, "Value"], [48, 16, "and bar"], [72, 24, "and
   new Screen(figure.querySelector("canvas"), "color", 101, () => [w, h, 2]);
 }
 
+const shots = document.querySelector("#shots");
+const album = [["Color", "color", 120, 90, 2], ["Black and white e-paper", "epaper", 240, 180, 1], ["Four-color e-paper", "four", 240, 180, 1], ["Six-color e-paper", "six", 240, 180, 1], ["OLED", "oled", 128, 64, 1]].map(([name, kind, w, h, per]) => {
+  const figure = make(`<figure><div class="device"><canvas role="img" aria-label="A lake at sunset on this screen: ${name}"></canvas></div><figcaption>${name}, ${w * per}×${h * per}</figcaption></figure>`);
+  shots.append(figure);
+  return new Screen(figure.querySelector("canvas"), kind, 135, () => [w, h, Math.min((room(figure) - BEZEL) / w, 360 / h)], { follow: false, zoom: 2 });
+});
+document.querySelector("#pick").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const [w, h] = [240, 180];
+  const note = document.querySelector("#pictures .note");
+  let picture;
+  try {
+    picture = await createImageBitmap(file);
+  } catch {
+    note.textContent = "That file could not be read as a picture.";
+    return;
+  }
+  note.textContent = "It stays in your browser.";
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const pen = canvas.getContext("2d");
+  const by = Math.max(w / picture.width, h / picture.height);
+  pen.imageSmoothingQuality = "high";
+  pen.fillStyle = "white";
+  pen.fillRect(0, 0, w, h);
+  pen.drawImage(picture, (w - picture.width * by) / 2, (h - picture.height * by) / 2, picture.width * by, picture.height * by);
+  picture.close();
+  const from = pen.getImageData(0, 0, w, h).data;
+  const to = new Uint8Array(ui.memory.buffer, ui.photo(), w * h * 2);
+  for (let i = 0, j = 0; j < to.length; i += 4, j += 2) {
+    to[j] = (from[i] & 248) | (from[i + 1] >> 5);
+    to[j + 1] = ((from[i + 1] << 3) & 224) | (from[i + 2] >> 3);
+  }
+  for (const s of screens) {
+    s.poke();
+    if (album.includes(s)) s.canvas.setAttribute("aria-label", "Your picture");
+  }
+});
+
 const CATALOG = {
   Numbers: [
     ["Value", 100, "A number as large as fits, with its history when there is room.", 'bi_value(&ui, "TEMP", 215, &celsius);'],
@@ -314,7 +355,12 @@ const CATALOG = {
     ["Timeline", 106, "Events in lanes, and a line for now.", "bi_timeline(&ui, lanes, 3, events, 14, 0, 15, now, NULL);"],
     ["Keys", 127, "Piano keys, with the ones held down lit.", 'bi_keys(&ui, "CHORD", 0, 24, notes, NULL);'],
   ],
-  "Text and status": [
+  Flight: [
+    ["Horizon", 132, "Pitch and roll, for anything that tilts.", "bi_horizon(&ui, NULL, pitch, roll, NULL);", 88],
+    ["Tape", 133, "Numbers that slide past a marker. It turns on its side when it is wider than it is tall.", 'bi_tape(&ui, "ALTITUDE", feet, 0, 20000, &hundreds);', 48],
+    ["Compass", 134, "A card that turns, with a marker for where you want to go.", 'bi_compass(&ui, "HEADING", heading, 90, NULL);', 88],
+  ],
+  "Text and pictures": [
     ["Title", 108, "One line, as large as fits.", 'bi_title(&ui, "KITCHEN", NULL);', 40],
     ["Label", 107, "Text that wraps, including Chinese, Japanese and Korean.", "bi_label(&ui, text, NULL);", 40],
     ["Status", 110, "A title with badges. The least important badge goes first when space runs out.", 'bi_status(&ui, "KITCHEN", badges, 3, NULL);', 24],
@@ -322,6 +368,7 @@ const CATALOG = {
     ["Table", 124, "Names and their values.", "bi_table(&ui, names, values, 4, NULL);", 56],
     ["Log", 125, "The last lines that fit, newest at the bottom.", "bi_log(&ui, lines, 4, NULL);", 48],
     ["Icon", 109, "One of 48 icons, or your own. Icons also work inside text.", 'bi_icon(&ui, BI_ICON_RAIN, "RAIN", NULL);'],
+    ["Image", 131, "A picture, scaled and dithered for the screen.", "bi_image(&ui, NULL, &photo, NULL);", 88],
     ["Lamp", 104, "On or off.", 'bi_lamp(&ui, "INVERTER", running, NULL);', 40],
   ],
   Controls: [
@@ -365,6 +412,10 @@ const RECIPES = [
   ["Weather clock", "color", 120, 120, 4, "240×240 color"],
   ["Music player", "color", 120, 120, 11, "240×240 color"],
   ["Thermostat", "four", 250, 122, 2, "250×122 four-color e-paper"],
+  ["Boarding pass", "epaper", 296, 128, 18, "296×128 e-paper"],
+  ["Health", "color", 120, 120, 16, "240×240 color"],
+  ["Cockpit", "color", 120, 120, 15, "240×240 color"],
+  ["Household money", "light", 160, 120, 17, "320×240 color"],
   ["Radar", "amber", 160, 120, 3, "320×240 color"],
   ["Running watch", "color", 120, 120, 13, "240×240 color"],
   ["Home server", "light", 160, 120, 12, "320×240 color"],
@@ -384,7 +435,9 @@ for (const [name, kind, w, h, scene, note] of RECIPES) {
 
 const PANELS = [
   ["Beat machine", "Four tracks, two dials and a fader. Click the steps.", "color", (w) => (w < 280 ? 170 : 210), 5],
+  ["Flight deck", "Speed, attitude, altitude and heading, for a simulator or a drone.", "color", (w) => (w < 280 ? 200 : 220), 15],
   ["Keyboard", "Keys, drum pads and a loop range.", "color", (w) => (w < 280 ? 170 : 200), 14],
+  ["Health", "Pulse, sleep, steps and a reminder.", "light", (w) => (w < 280 ? 220 : 190), 16],
   ["Off grid", "Solar, battery and what is drawing power.", "color", (w) => (w < 280 ? 200 : 260), 9],
   ["Weather station", "Six-color e-paper redraws the whole sheet each time, so it updates rarely. Real panels take much longer than this one.", "six", 240, 10],
 ];
@@ -521,3 +574,4 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
