@@ -5,7 +5,7 @@ let speaker = null;
 const time = () => performance.now() >>> 0;
 const rgba = ([r, g, b]) => (255 << 24) | (b << 16) | (g << 8) | r;
 
-const { instance } = await WebAssembly.instantiateStreaming(fetch("bistable.wasm"), {
+const { instance } = await WebAssembly.instantiateStreaming(fetch("halfpane.wasm"), {
   env: {
     flush: (id, ...rest) => screens[id].flush(...rest),
     refresh: (id, ...rest) => screens[id].refresh(...rest),
@@ -571,7 +571,7 @@ hp_end(&ui);`,
 with ui.auto(3, 60, 24):
     ui.meter("BATTERY", battery, 0, 100)
     target = ui.fader("TARGET", target, 10, 30)
-    if ui.event == bistable.COMMITTED:
+    if ui.event == halfpane.COMMITTED:
         save(target)
     fan = ui.switch("FAN", fan)
 ui.end()`,
@@ -579,7 +579,7 @@ ui.end()`,
 ui.Auto(3, 60, 24)
 
 ui.Meter("BATTERY", battery, 0, 100, nil)
-if ui.Fader("TARGET", &target, 10, 30, nil) == bistable.Committed {
+if ui.Fader("TARGET", &target, 10, 30, nil) == halfpane.Committed {
     save(target)
 }
 ui.Switch("FAN", &fan, nil)

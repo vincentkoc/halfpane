@@ -143,4 +143,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq clang lld
       - run: OUT=build/halfpane.wasm tools/wasm.sh
-      - run: node test/web.mjs build/halfpane.wasm && node test/web.mjs site/bistable.wasm
+      - run: node test/web.mjs build/halfpane.wasm && node test/web.mjs site/halfpane.wasm
