@@ -1,6 +1,7 @@
 #ifndef BISTABLE_DEMO_H
 #define BISTABLE_DEMO_H
 
+#include "bistable_art.h"
 #include "bistable_icons.h"
 #ifndef DEMO_PHOTO_READY
 #include "demo_lake.h"
@@ -30,6 +31,7 @@ enum {
   DEMO_RADIO,
   DEMO_TRACK,
   DEMO_SETUP,
+  DEMO_MARKS,
   DEMO_COUNT
 };
 
@@ -821,6 +823,23 @@ static inline void demo_setup(bi_ui *ui, demo_state *d) {
   bi_done(ui);
 }
 
+static inline void demo_marks(bi_ui *ui, demo_state *d) {
+  static const char *const names[] = {"MODEL", "FCC ID"};
+  static const char *const values[] = {"SAMPLE-1", "NOT REAL"};
+  static const char *const badges[] = {"SAMPLE"};
+  static const bi_drawing *const marks[] = {&bi_cert_ce, &bi_cert_fcc, &bi_cert_ukca, &bi_cert_kc, &bi_cert_ccc, &bi_cert_weee};
+  static const int16_t split[3] = {-10, 1, -20};
+  bool tall = bi_peek(ui).h >= 90;
+  (void)d;
+  bi_rows(ui, tall ? 3 : 2, split);
+  bi_status(ui, "REGULATORY", badges, 1, NULL);
+  bi_auto(ui, 6, 54, 48);
+  for (int i = 0; i < 6; i++) bi_art(ui, NULL, marks[i], 0, NULL);
+  bi_done(ui);
+  if (tall) bi_table(ui, names, values, 2, NULL);
+  bi_done(ui);
+}
+
 static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
   switch (which) {
     case DEMO_POWER: demo_power(ui, d); break;
@@ -845,6 +864,7 @@ static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
     case DEMO_RADIO: demo_radio(ui, d); break;
     case DEMO_TRACK: demo_track(ui, d); break;
     case DEMO_SETUP: demo_setup(ui, d); break;
+    case DEMO_MARKS: demo_marks(ui, d); break;
     default: demo_console(ui, d); break;
   }
 }

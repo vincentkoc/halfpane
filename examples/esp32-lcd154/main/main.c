@@ -51,7 +51,7 @@ static const page pages[] = {
     {DEMO_POWER, 2, bi_theme_dark},   {DEMO_ICONS, 2, bi_theme_light},   {DEMO_CONSOLE, 1, bi_theme_dark},
     {DEMO_PLAYER, 2, bi_theme_dark},  {DEMO_SERVER, 2, bi_theme_dark},   {DEMO_WATCH, 2, bi_theme_dark},
     {DEMO_KEYS, 2, bi_theme_dark},    {DEMO_RADIO, 2, bi_theme_dark},    {DEMO_TRACK, 2, bi_theme_light},
-    {DEMO_SETUP, 2, bi_theme_dark},   {WALL + 6, 1, bi_theme_dark},      {WALL + 18, 1, bi_theme_light},
+    {DEMO_SETUP, 2, bi_theme_dark},   {DEMO_MARKS, 2, bi_theme_light},   {WALL + 6, 1, bi_theme_dark},      {WALL + 18, 1, bi_theme_light},
     {CARD + 2, 3, bi_theme_dark},     {CARD + 9, 3, bi_theme_dark},      {CARD + 12, 3, bi_theme_dark},
     {CARD + 25, 3, bi_theme_amber},   {CARD + 33, 3, bi_theme_dark},
 };

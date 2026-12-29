@@ -84,7 +84,31 @@ Bistable then decides when to refresh:
 - Live readings wait for `live_every_ms`.
 - After `partial_limit` part refreshes, or `full_every_ms`, it runs a full refresh to clear ghosts.
 
-The timings in the ready-made panels are starting points. Check your panel's data sheet. When `bi_end` returns `BI_IDLE` or `BI_WAITING`, sleep for `bi_wake_ms`.
+When `bi_end` returns `BI_IDLE` or `BI_WAITING`, sleep for `bi_wake_ms`.
+
+### Look after the panel
+
+E-paper can be damaged by the way it is driven. The ready-made panels start with safe settings:
+
+| Setting | Ready-made value | Why |
+|---|---|---|
+| `rest_ms` | 180 seconds on color panels, 0 on others | Makers of color panels ask for this rest between refreshes. Even `bi_invalidate` waits for it |
+| `renew_ms` | 24 hours on all e-paper | A picture that stays for days can leave a permanent trace |
+| `BI_FULL_ONLY` | On for color panels | They can't refresh part of the screen |
+
+You can change them. `bi_risks` tells you when a change goes against what panel makers usually ask for:
+
+```c
+panel.rest_ms = 30000;
+if (bi_risks(&panel) & BI_RISK_REST) puts("This panel may not get enough rest");
+```
+
+It also reports `BI_RISK_RENEW` and `BI_RISK_PARTIAL`. Rust and Go have `panel.risks()` and `panel.Risks()`, and MicroPython prints a warning. Nothing is blocked, and your panel's data sheet has the last word. If you fill in `bi_panel` yourself for a panel that only refreshes as a whole, set `rest_ms` too.
+
+Two things are up to your code:
+
+- **Switch the panel off after each refresh.** Left powered, its high voltage can ruin it. With GxEPD2, call `epd.powerOff()` at the end of `refresh`, as the [e-paper example](../examples/EpaperPower/EpaperPower.ino) does. With other drivers, put the panel to sleep once `busy` returns false.
+- **Keep the rest time over a reset.** The first picture after `bi_init` shows at once. If your board restarts when it wakes from deep sleep, sleep for at least the rest time.
 
 ## Color
 
@@ -134,7 +158,7 @@ It leaves out lines that don't fit.
 
 `bi_horizon` shows pitch and roll in degrees. `bi_tape` slides numbers past a marker, and `step` in `bi_opt` sets the distance between them. `bi_compass` turns a card under a marker and can point out a bearing.
 
-These are for simulators, models and other projects. Don't rely on them to fly an aircraft.
+These are for simulators, models and other projects. Don't rely on them to fly an aircraft. See [Safety](../README.md#safety).
 
 ## Mixers and instruments
 
@@ -160,13 +184,35 @@ A drawing is one bit per dot and can have several frames. The frame number wraps
 
 To add one, edit `tools/art.py` and run `uv run --with pillow tools/art.py`. You can also fill in a `bi_drawing` yourself. Its bits are read when the screen is drawn, so keep them in memory.
 
+## Certification marks
+
+```c
+#include "bistable_art.h"
+bi_art(&ui, NULL, &bi_cert_ce, 0, NULL);
+```
+
+For a settings page, there are drawings of the CE, UKCA, FCC, CCC and KC marks, and the crossed-out bin: `bi_cert_ce`, `bi_cert_ukca`, `bi_cert_fcc`, `bi_cert_ccc`, `bi_cert_kc` and `bi_cert_weee`. `demo_marks` in `examples/demo.h` is a sample page that fits any screen.
+
+**Only show a mark your finished product has earned.** Bistable is not certified, and using it or a certified radio module doesn't certify your product. The marks belong to the bodies behind them. Ours are redrawn in dots, so compare them with the official artwork before you sell anything.
+
+Showing marks on the screen doesn't always replace printing them. As of December 2026:
+
+- **FCC:** an electronic label is allowed on a product with its own screen. People must reach it in three steps or fewer from the settings menu, without a code or an accessory, and your manual must say how. The packaging or a removable label must also identify the product. The logo itself is optional, and only for products that use a Supplier's Declaration of Conformity. Certified products show `FCC ID:` and the number on one line. See [47 CFR 2.935](https://www.law.cornell.edu/cfr/text/47/2.935).
+- **CE:** at least 5 mm high, on the product itself, or on its packaging and papers if it doesn't fit. Don't rely on the screen alone. See [the Commission's guidance](https://single-market-economy.ec.europa.eu/single-market/goods/ce-marking_en).
+- **UKCA:** at least 5 mm high, on the product. Check the current rules on labels and papers.
+- **CCC and KC:** check the rules on electronic labels with your test lab.
+
+Each mark is 32 to 48 dots high. On a 0.96-inch 128×64 screen, 32 dots measure about 5.4 mm. Measure yours.
+
+Marks such as RCM, Giteki, UL, Wi-Fi and Bluetooth are left out, because their owners only let registered or licensed companies use them. If you are one, turn their artwork into a `bi_drawing`.
+
 ## QR codes
 
 ```c
 bi_qr(&ui, "WI-FI", "WIFI:T:WPA;S:Workshop;P:correct horse;;", NULL);
 ```
 
-This takes up to 134 bytes of text. It returns false when the text is too long or the cell is too small. A short web address needs 21 to 29 dots each way, plus a margin. The code stays dark on light in every theme, because some phones can't read it the other way round.
+This takes up to 134 bytes of text. It returns false when the text is too long or the cell is too small. A short web address needs 21 to 29 dots each way, plus a margin of 4 dots on each side. The code stays dark on light in every theme, because some phones can't read it the other way round.
 
 ## A 64×48 screen on its side
 
@@ -239,7 +285,7 @@ Two settings remove more. Give them to the compiler when it builds `bistable.c`:
 
 **Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons and `ui.Smooth()` for smooth letters. `NewPicture` copies its pixels, so free it when you are done.
 
-**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. RGB565 screens then get smooth letters on their own. `tools/image.py` writes a picture as a Python module when the output ends in `.py`. The native module leaves them out to save memory.
+**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. Add `bistable_art.py` for drawings and `bistable_certs.py` for certification marks. RGB565 screens then get smooth letters on their own. `tools/image.py` writes a picture as a Python module when the output ends in `.py`. The native module leaves them out to save memory.
 
 **Arduino:** copy this folder into your libraries folder.
 

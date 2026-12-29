@@ -4,13 +4,14 @@ uv run --with pillow tools/art.py [SHEET.png]
 """
 
 import sys
-from math import cos, pi, sin
+from math import atan2, cos, degrees, hypot, pi, sin
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
+LICENCE = "/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */\n"
 
 
 class Grid:
@@ -306,9 +307,126 @@ def camera(i):
     return g
 
 
+class Traced(Grid):
+    """A shape given by a rule on its own scale. A dot is on when the shape covers half of it."""
+
+    def __init__(self, w, h, across, down, inside, fine=8):
+        super().__init__(w, h)
+        for y in range(h):
+            for x in range(w):
+                hits = sum(inside((x + (i + 0.5) / fine) * across / w, (y + (j + 0.5) / fine) * down / h)
+                           for j in range(fine) for i in range(fine))
+                self.image.putpixel((x, y), int(hits * 2 >= fine * fine))
+
+
+def within(x, y, x0, y0, x1, y1):
+    return x0 <= x < x1 and y0 <= y < y1
+
+
+def rounded(x, y, x0, y0, x1, y1, r, corners):
+    if not within(x, y, x0, y0, x1, y1):
+        return False
+    side = ("n" if y < y0 + r else "s" if y > y1 - r else "") + ("w" if x < x0 + r else "e" if x > x1 - r else "")
+    if side not in corners.split():
+        return True
+    return hypot(x - (x0 + r if "w" in side else x1 - r), y - (y0 + r if "n" in side else y1 - r)) <= r
+
+
+def stroke(x, y, x0, y0, x1, y1, thick):
+    dx, dy = x1 - x0, y1 - y0
+    t = max(0, min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
+    return hypot(x - x0 - t * dx, y - y0 - t * dy) <= thick / 2
+
+
+def enclosed(x, y, *corners):
+    odd = False
+    for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            odd = not odd
+    return odd
+
+
+def ce(_):
+    def inside(x, y):
+        middle = 10 if x < 14 else 27
+        letter = 7 <= hypot(x - middle, y - 10) <= 10 and x <= middle + 1
+        return letter or within(x, y, 19.5, 8.5, 26, 11.5)
+    return Traced(45, 32, 28, 20, inside)
+
+
+def ukca(_):
+    def inside(x, y):
+        if x < 82 and y < 82:
+            return rounded(x, y, 0, 0, 82, 82, 22, "sw se") and not rounded(x, y, 19, -9, 63, 63, 6, "sw se")
+        if x < 82:
+            return rounded(x, y, 0, 96, 82, 178, 22, "nw sw") and not rounded(x, y, 19, 115, 99, 159, 6, "nw sw")
+        if y < 82:
+            return 96 <= x < 115 or enclosed(x, y, (115, 30), (150, 0), (178, 0), (131, 40), (178, 82), (150, 82), (115, 51))
+        return rounded(x, y, 96, 96, 178, 178, 22, "nw ne") and not (
+            rounded(x, y, 115, 115, 159, 141, 6, "nw ne") or within(x, y, 115, 159, 159, 178))
+    return Traced(32, 32, 178, 178, inside)
+
+
+def fcc(_):
+    def inside(x, y):
+        far, turn = hypot(x - 149, y - 93.5), abs(degrees(atan2(y - 93.5, x - 149)))
+        return (74 <= far <= 93.5 and turn >= 35 or 34.5 <= far <= 53.5 and turn >= 37
+                or within(x, y, 0, 2, 19, 185 - x * 0.65) or within(x, y, 0, 2, 79 - (y - 2) * 0.74, 21)
+                or within(x, y, 0, 84, 60, 103))
+    return Traced(39, 32, 226, 187, inside)
+
+
+def ccc(_):
+    def inside(x, y):
+        ring = hypot((x - 120) / 120, (y - 94.5) / 94.5) <= 1 < hypot((x - 120) / 112, (y - 94.5) / 86.5)
+        letters = any(37 <= hypot(x - c, y - 94.5) <= 53 and x <= c - 3 for c in (104, 142, 180))
+        return ring or letters
+    return Traced(41, 32, 240, 189, inside)
+
+
+def kc(_):
+    def inside(x, y):
+        down = y - 353
+        far = hypot(x - 399, down) if x < 399 else abs(down)
+        if x >= 411 and (-353 <= down <= -197 or 88 <= down <= 244):
+            return True
+        if x >= 110 and far <= 308:
+            return 197 <= far <= 244 or 87 <= far <= 134
+        if within(x, y, 45, 47, 110, 660):
+            return False
+        return x < 157 or far <= 353
+    return Traced(26, 40, 456, 706, inside)
+
+
+def weee(_):
+    g = Grid(33, 48)
+    g.line(0, 0, 32, 34)
+    g.line(32, 0, 0, 34)
+    g.box(7, 6, 26, 6)
+    g.box(12, 3, 21, 3)
+    g.box(10, 4, 11, 4)
+    g.box(22, 4, 23, 4)
+    g.box(9, 5, 9, 5)
+    g.box(24, 5, 24, 5)
+    g.box(15, 2, 18, 2)
+    g.line(9, 7, 11, 29)
+    g.line(24, 7, 22, 26)
+    g.box(11, 29, 20, 29)
+    g.box(14, 11, 19, 12)
+    g.box(11, 30, 13, 31)
+    g.disc(22, 29, 3)
+    g.disc(22, 29, 1, 0)
+    g.box(22, 29, 22, 29)
+    g.box(3, 41, 29, 47)
+    return g
+
+
 ART = [("metronome", metronome, 3), ("tape", tape, 4), ("plug", plug, 1), ("cup", cup, 3), ("plant", plant, 3),
        ("hourglass", hourglass, 4), ("bulb", bulb, 2), ("fan", fan, 3), ("dice", dice, 6), ("speaker", speaker, 3),
        ("moon", moon, 8), ("cat", cat, 2), ("printer", printer, 3), ("camera", camera, 2)]
+MARKS = [("ce", ce, "CE, for the European Union"), ("ukca", ukca, "UKCA, for Great Britain"),
+         ("fcc", fcc, "FCC, for the United States"), ("ccc", ccc, "CCC, for China"), ("kc", kc, "KC, for South Korea"),
+         ("weee", weee, "Do not put in the bin, for the European Union")]
 
 HEADER = """#ifndef BISTABLE_ART_H
 #define BISTABLE_ART_H
@@ -320,6 +438,12 @@ extern "C" {
 #endif
 
 @NAMES@
+
+/*
+ * Certification marks for a settings page. A mark is a legal claim about the finished product, and Bistable
+ * itself is not certified. Only show one your product has earned, and see "Certification marks" in the guide.
+ */
+@MARKS@
 
 #ifdef __cplusplus
 }
@@ -346,6 +470,10 @@ fn built_in(raw: &'static sys::Drawing) -> Drawing<'static> {
 """
 
 
+def c_rows(data):
+    return "\n".join("    " + " ".join(f"0x{b:02X}," for b in data[i : i + 16]) for i in range(0, len(data), 16))
+
+
 def main():
     code, names, sheet, total = "", "", [], 0
     go, statics, rust, python = "", "", "", ""
@@ -353,8 +481,7 @@ def main():
         shots = [draw(i).image for i in range(frames)]
         w, h = shots[0].size
         data = b"".join(s.tobytes() for s in shots)
-        rows = "\n".join("    " + " ".join(f"0x{b:02X}," for b in data[i : i + 16]) for i in range(0, len(data), 16))
-        code += f"\nstatic const uint8_t {name}_dots[] = {{\n{rows}\n}};\nconst bi_drawing bi_art_{name} = {{{name}_dots, {w}, {h}, {frames}}};\n"
+        code += f"\nstatic const uint8_t {name}_dots[] = {{\n{c_rows(data)}\n}};\nconst bi_drawing bi_art_{name} = {{{name}_dots, {w}, {h}, {frames}}};\n"
         names += f"/** {name.capitalize()}, {frames} frame{'s' * (frames > 1)}. */\nextern const bi_drawing bi_art_{name};\n"
         title, count = name.capitalize(), f"{frames} frame{'s' * (frames > 1)}"
         go += f"\n// Art{title} has {count}.\nfunc Art{title}() *Drawing {{ return &Drawing{{c: C.bi_art_{name}}} }}\n"
@@ -363,22 +490,37 @@ def main():
         python += f"{name.upper()} = ({data!r}, {w}, {h}, {frames})\n"
         sheet.append(shots)
         total += len(data)
-    (SRC / "bistable_art.c").write_text('#include "bistable_art.h"\n' + code)
-    (SRC / "bistable_art.h").write_text(HEADER.replace("@NAMES@", names.rstrip()))
+    marks, marks_python, marks_total = "", "", 0
+    for name, draw, about in MARKS:
+        image = draw(0).image
+        (w, h), data = image.size, image.tobytes()
+        rule = "Only show it on a product that has earned it."
+        code += f"\nstatic const uint8_t {name}_dots[] = {{\n{c_rows(data)}\n}};\nconst bi_drawing bi_cert_{name} = {{{name}_dots, {w}, {h}, 1}};\n"
+        marks += f"/** {about}. */\nextern const bi_drawing bi_cert_{name};\n"
+        go += f"\n// Cert{name.upper()} is {about}. {rule}\nfunc Cert{name.upper()}() *Drawing {{ return &Drawing{{c: C.bi_cert_{name}}} }}\n"
+        statics += f"    static bi_cert_{name}: sys::Drawing;\n"
+        rust += f"\n/// {about}. {rule}\npub fn cert_{name}() -> Drawing<'static> {{\n    // SAFETY: constant data in the C core.\n    unsafe {{ built_in(&bi_cert_{name}) }}\n}}\n"
+        marks_python += f"{name.upper()} = ({data!r}, {w}, {h}, 1)\n"
+        sheet.append([image])
+        marks_total += len(data)
+    (SRC / "bistable_art.c").write_text(LICENCE + '#include "bistable_art.h"\n' + code)
+    (SRC / "bistable_art.h").write_text(LICENCE + HEADER.replace("@NAMES@", names.rstrip()).replace("@MARKS@", marks.rstrip()))
     (ROOT / "go" / "art.go").write_text('// Code generated by tools/art.py; DO NOT EDIT.\n\npackage bistable\n\n// #include "glue.h"\nimport "C"\n' + go)
     (ROOT / "rust" / "src" / "art.rs").write_text(RUST.replace("@STATICS@", statics.rstrip()) + rust)
     (ROOT / "mpy" / "bistable_art.py").write_text('"""Drawings for UI.art, made by tools/art.py."""\n\n' + python)
-    print(f"{len(ART)} drawings, {total:,} bytes")
+    (ROOT / "mpy" / "bistable_certs.py").write_text(
+        '"""Certification marks for UI.art, made by tools/art.py.\n\nA mark is a legal claim about the finished product. Only show one your product has earned.\n"""\n\n' + marks_python)
+    print(f"{len(ART)} drawings, {total:,} bytes. {len(MARKS)} marks, {marks_total:,} bytes")
     if len(sys.argv) > 1:
         k = 4
-        out = Image.new("L", (8 * 36 * k, 7 * 44 * k), 235)
+        out = Image.new("L", (8 * 46 * k, 11 * 50 * k), 235)
         x = y = 0
         for shots in sheet:
             if x + len(shots) > 8:
                 x, y = 0, y + 1
             for s in shots:
                 big = s.convert("L").point(lambda v: 235 - v * 215 // 255).resize((s.width * k, s.height * k), Image.NEAREST)
-                out.paste(big, (x * 36 * k + 8, y * 44 * k + 8))
+                out.paste(big, (x * 46 * k + 8, y * 50 * k + 8))
                 x += 1
         out.save(sys.argv[1])
 

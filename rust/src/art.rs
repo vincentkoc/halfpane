@@ -17,6 +17,12 @@ extern "C" {
     static bi_art_cat: sys::Drawing;
     static bi_art_printer: sys::Drawing;
     static bi_art_camera: sys::Drawing;
+    static bi_cert_ce: sys::Drawing;
+    static bi_cert_ukca: sys::Drawing;
+    static bi_cert_fcc: sys::Drawing;
+    static bi_cert_ccc: sys::Drawing;
+    static bi_cert_kc: sys::Drawing;
+    static bi_cert_weee: sys::Drawing;
 }
 
 fn built_in(raw: &'static sys::Drawing) -> Drawing<'static> {
@@ -108,4 +114,40 @@ pub fn printer() -> Drawing<'static> {
 pub fn camera() -> Drawing<'static> {
     // SAFETY: constant data in the C core.
     unsafe { built_in(&bi_art_camera) }
+}
+
+/// CE, for the European Union. Only show it on a product that has earned it.
+pub fn cert_ce() -> Drawing<'static> {
+    // SAFETY: constant data in the C core.
+    unsafe { built_in(&bi_cert_ce) }
+}
+
+/// UKCA, for Great Britain. Only show it on a product that has earned it.
+pub fn cert_ukca() -> Drawing<'static> {
+    // SAFETY: constant data in the C core.
+    unsafe { built_in(&bi_cert_ukca) }
+}
+
+/// FCC, for the United States. Only show it on a product that has earned it.
+pub fn cert_fcc() -> Drawing<'static> {
+    // SAFETY: constant data in the C core.
+    unsafe { built_in(&bi_cert_fcc) }
+}
+
+/// CCC, for China. Only show it on a product that has earned it.
+pub fn cert_ccc() -> Drawing<'static> {
+    // SAFETY: constant data in the C core.
+    unsafe { built_in(&bi_cert_ccc) }
+}
+
+/// KC, for South Korea. Only show it on a product that has earned it.
+pub fn cert_kc() -> Drawing<'static> {
+    // SAFETY: constant data in the C core.
+    unsafe { built_in(&bi_cert_kc) }
+}
+
+/// Do not put in the bin, for the European Union. Only show it on a product that has earned it.
+pub fn cert_weee() -> Drawing<'static> {
+    // SAFETY: constant data in the C core.
+    unsafe { built_in(&bi_cert_weee) }
 }

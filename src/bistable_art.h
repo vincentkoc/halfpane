@@ -1,3 +1,4 @@
+/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
 #ifndef BISTABLE_ART_H
 #define BISTABLE_ART_H
 
@@ -35,6 +36,23 @@ extern const bi_drawing bi_art_cat;
 extern const bi_drawing bi_art_printer;
 /** Camera, 2 frames. */
 extern const bi_drawing bi_art_camera;
+
+/*
+ * Certification marks for a settings page. A mark is a legal claim about the finished product, and Bistable
+ * itself is not certified. Only show one your product has earned, and see "Certification marks" in the guide.
+ */
+/** CE, for the European Union. */
+extern const bi_drawing bi_cert_ce;
+/** UKCA, for Great Britain. */
+extern const bi_drawing bi_cert_ukca;
+/** FCC, for the United States. */
+extern const bi_drawing bi_cert_fcc;
+/** CCC, for China. */
+extern const bi_drawing bi_cert_ccc;
+/** KC, for South Korea. */
+extern const bi_drawing bi_cert_kc;
+/** Do not put in the bin, for the European Union. */
+extern const bi_drawing bi_cert_weee;
 
 #ifdef __cplusplus
 }

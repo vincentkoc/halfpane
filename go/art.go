@@ -46,3 +46,21 @@ func ArtPrinter() *Drawing { return &Drawing{c: C.bi_art_printer} }
 
 // ArtCamera has 2 frames.
 func ArtCamera() *Drawing { return &Drawing{c: C.bi_art_camera} }
+
+// CertCE is CE, for the European Union. Only show it on a product that has earned it.
+func CertCE() *Drawing { return &Drawing{c: C.bi_cert_ce} }
+
+// CertUKCA is UKCA, for Great Britain. Only show it on a product that has earned it.
+func CertUKCA() *Drawing { return &Drawing{c: C.bi_cert_ukca} }
+
+// CertFCC is FCC, for the United States. Only show it on a product that has earned it.
+func CertFCC() *Drawing { return &Drawing{c: C.bi_cert_fcc} }
+
+// CertCCC is CCC, for China. Only show it on a product that has earned it.
+func CertCCC() *Drawing { return &Drawing{c: C.bi_cert_ccc} }
+
+// CertKC is KC, for South Korea. Only show it on a product that has earned it.
+func CertKC() *Drawing { return &Drawing{c: C.bi_cert_kc} }
+
+// CertWEEE is Do not put in the bin, for the European Union. Only show it on a product that has earned it.
+func CertWEEE() *Drawing { return &Drawing{c: C.bi_cert_weee} }

@@ -405,6 +405,7 @@ const CATALOG = {
     ["Log", 125, "The last lines that fit, newest at the bottom.", "bi_log(&ui, lines, 4, NULL);", 48],
     ["Icon", 109, "One of 64 icons, or your own. Icons also work inside text.", 'bi_icon(&ui, BI_ICON_RAIN, "RAIN", NULL);'],
     ["Drawing", 146, "One of 14 built-in drawings, or your own. Most of them move.", 'bi_art(&ui, "120 BPM", &bi_art_metronome, frame, NULL);', 88],
+    ["Certification marks", 150, "CE, FCC, UKCA, KC, CCC and the crossed-out bin, for a settings page. Only show the ones your product has earned.", "bi_art(&ui, NULL, &bi_cert_ce, 0, NULL);", 88],
     ["QR code", 147, "Wi-Fi details or a link, made on the device.", 'bi_qr(&ui, NULL, "WIFI:T:WPA;S:Bench;P:tea+solder;;", NULL);', 88],
     ["Knob hints", 145, "What the real knobs beside the screen do on this page.", "bi_hints(&ui, names, values, 3, NULL);", 88],
     ["Image", 131, "A picture, scaled and dithered for the screen.", "bi_image(&ui, NULL, &photo, NULL);", 88],

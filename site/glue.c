@@ -135,6 +135,7 @@ enum {
   ONE_QR,
   ONE_BALANCE,
   ONE_RULER,
+  ONE_MARK,
   ONE_END,
   POCKET = 200
 };
@@ -259,6 +260,11 @@ static void one(bi_ui *ui, demo_state *d, pocket_state *p, int which) {
     case ONE_ART: bi_art(ui, "120 BPM", &bi_art_metronome, (const uint8_t[]){0, 1, 2, 1}[p->tick / 4 & 3], NULL); break;
     case ONE_QR: bi_qr(ui, NULL, "WIFI:T:WPA;S:Bench;P:tea+solder;;", NULL); break;
     case ONE_BALANCE: bi_balance(ui, "PAN", "L", "R", &p->pan, -50, 50, NULL); break;
+    case ONE_MARK: {
+      static const bi_drawing *const marks[] = {&bi_cert_ce, &bi_cert_fcc, &bi_cert_ukca, &bi_cert_kc, &bi_cert_ccc, &bi_cert_weee};
+      bi_art(ui, "SAMPLE", marks[p->tick / 24 % 6], 0, NULL);
+      break;
+    }
     case ONE_RULER: bi_ruler(ui, "SEND", &p->spot, 0, 100, &blue); break;
     default: bi_xy(ui, "AIM", &d->pad_x, &d->pad_y, 0, 100, NULL); break;
   }
