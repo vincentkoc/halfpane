@@ -384,64 +384,64 @@ document.querySelector("#pick").addEventListener("change", async (e) => {
 
 const CATALOG = {
   Numbers: [
-    ["Value", 100, "A number as large as fits, with its history when there is room.", 'bi_value(&ui, "TEMP", 215, &celsius);'],
-    ["Meter", 101, "A number and a bar. It can mark a peak.", 'bi_meter(&ui, "BATTERY", 72, 0, 100, &percent);'],
-    ["Gauge", 119, "A number inside a dial.", 'bi_gauge(&ui, "CPU", 72, 0, 100, &percent);', 88],
-    ["Needle", 143, "A needle meter, for anything that swings.", 'bi_vu(&ui, "GAIN", level, 0, 100, NULL);', 88],
-    ["Scale", 102, "A number on a ruler that slides past it.", 'bi_scale(&ui, "TUNING", 72, 0, 100, NULL);'],
-    ["Change", 122, "A number and how far it moved.", 'bi_change(&ui, "LOAD", 72, 60, NULL);', 40],
-    ["Count", 123, "How many out of a total.", 'bi_count(&ui, "STEPS", 7240, 9000, NULL);', 40],
-    ["Time", 121, "A clock, a timer or a countdown, from seconds.", 'bi_time(&ui, "ELAPSED", 3683, NULL);', 40],
+    ["Value", 100, "A number as large as fits, with its history when there is room.", 'hp_value(&ui, "TEMP", 215, &celsius);'],
+    ["Meter", 101, "A number and a bar. It can mark a peak.", 'hp_meter(&ui, "BATTERY", 72, 0, 100, &percent);'],
+    ["Gauge", 119, "A number inside a dial.", 'hp_gauge(&ui, "CPU", 72, 0, 100, &percent);', 88],
+    ["Needle", 143, "A needle meter, for anything that swings.", 'hp_vu(&ui, "GAIN", level, 0, 100, NULL);', 88],
+    ["Scale", 102, "A number on a ruler that slides past it.", 'hp_scale(&ui, "TUNING", 72, 0, 100, NULL);'],
+    ["Change", 122, "A number and how far it moved.", 'hp_change(&ui, "LOAD", 72, 60, NULL);', 40],
+    ["Count", 123, "How many out of a total.", 'hp_count(&ui, "STEPS", 7240, 9000, NULL);', 40],
+    ["Time", 121, "A clock, a timer or a countdown, from seconds.", 'hp_time(&ui, "ELAPSED", 3683, NULL);', 40],
   ],
   Graphs: [
-    ["Spark", 103, "Past values as a graph.", 'bi_spark(&ui, "LOAD", history, 48, NULL);'],
-    ["Bars", 120, "Values side by side, such as a spectrum or a week.", 'bi_bars(&ui, "BANDS", bands, 16, 0, 100, NULL);'],
-    ["Levels", 141, "Upright meters side by side, with one of them marked.", 'bi_levels(&ui, "TRACKS", names, levels, 6, 0, 100, 2, NULL);', 88],
-    ["Curve", 142, "A filter, a heating plan or anything else with a fixed range.", 'bi_curve(&ui, "EQ", curve, 24, -30, 30, NULL);', 88],
-    ["Wave", 144, "A recording, with the part you keep drawn solid.", 'bi_wave(&ui, "TRIM", clip, 60, 14, 46, NULL);', 88],
-    ["Scope", 105, "Marks on a round plot, with a sweep if you want one.", 'bi_scope(&ui, "RADAR", blips, 4, sweep, NULL);', 88],
-    ["Waterfall", 136, "Readings over time as shades, newest at the top.", 'bi_waterfall(&ui, "120 MHZ", band, 48, 24, newest, NULL);', 88],
-    ["Trail", 137, "Where something has been. Older parts fade.", 'bi_trail(&ui, "TRACK", path, 40, NULL);', 88],
-    ["Callout", 138, "A small box that points at something on another widget.", "bi_callout(&ui, x, y, names, values, 2, NULL);", 88],
-    ["Timeline", 106, "Events in lanes, and a line for now.", "bi_timeline(&ui, lanes, 3, events, 14, 0, 15, now, NULL);"],
-    ["Keys", 127, "Piano keys, with the ones held down lit.", 'bi_keys(&ui, "CHORD", 0, 24, notes, NULL);'],
+    ["Spark", 103, "Past values as a graph.", 'hp_spark(&ui, "LOAD", history, 48, NULL);'],
+    ["Bars", 120, "Values side by side, such as a spectrum or a week.", 'hp_bars(&ui, "BANDS", bands, 16, 0, 100, NULL);'],
+    ["Levels", 141, "Upright meters side by side, with one of them marked.", 'hp_levels(&ui, "TRACKS", names, levels, 6, 0, 100, 2, NULL);', 88],
+    ["Curve", 142, "A filter, a heating plan or anything else with a fixed range.", 'hp_curve(&ui, "EQ", curve, 24, -30, 30, NULL);', 88],
+    ["Wave", 144, "A recording, with the part you keep drawn solid.", 'hp_wave(&ui, "TRIM", clip, 60, 14, 46, NULL);', 88],
+    ["Scope", 105, "Marks on a round plot, with a sweep if you want one.", 'hp_scope(&ui, "RADAR", blips, 4, sweep, NULL);', 88],
+    ["Waterfall", 136, "Readings over time as shades, newest at the top.", 'hp_waterfall(&ui, "120 MHZ", band, 48, 24, newest, NULL);', 88],
+    ["Trail", 137, "Where something has been. Older parts fade.", 'hp_trail(&ui, "TRACK", path, 40, NULL);', 88],
+    ["Callout", 138, "A small box that points at something on another widget.", "hp_callout(&ui, x, y, names, values, 2, NULL);", 88],
+    ["Timeline", 106, "Events in lanes, and a line for now.", "hp_timeline(&ui, lanes, 3, events, 14, 0, 15, now, NULL);"],
+    ["Keys", 127, "Piano keys, with the ones held down lit.", 'hp_keys(&ui, "CHORD", 0, 24, notes, NULL);'],
   ],
   Flight: [
-    ["Horizon", 132, "Pitch and roll, for anything that tilts.", "bi_horizon(&ui, NULL, pitch, roll, NULL);", 88],
-    ["Tape", 133, "Numbers that slide past a marker. It turns on its side when it is wider than it is tall.", 'bi_tape(&ui, "ALTITUDE", feet, 0, 20000, &hundreds);', 48],
-    ["Compass", 134, "A card that turns, with a marker for where you want to go.", 'bi_compass(&ui, "HEADING", heading, 90, NULL);', 88],
+    ["Horizon", 132, "Pitch and roll, for anything that tilts.", "hp_horizon(&ui, NULL, pitch, roll, NULL);", 88],
+    ["Tape", 133, "Numbers that slide past a marker. It turns on its side when it is wider than it is tall.", 'hp_tape(&ui, "ALTITUDE", feet, 0, 20000, &hundreds);', 48],
+    ["Compass", 134, "A card that turns, with a marker for where you want to go.", 'hp_compass(&ui, "HEADING", heading, 90, NULL);', 88],
   ],
   "Text and pictures": [
-    ["Title", 108, "One line, as large as fits.", 'bi_title(&ui, "KITCHEN", NULL);', 40],
-    ["Plate", 140, "What you are editing, in a solid block.", 'bi_plate(&ui, "TRACK", "4", "DRUMS", NULL);'],
-    ["Label", 107, "Text that wraps, including Chinese, Japanese and Korean.", "bi_label(&ui, text, NULL);", 40],
-    ["Status", 110, "A title with badges. The least important badge goes first when space runs out.", 'bi_status(&ui, "KITCHEN", badges, 3, NULL);', 24],
-    ["Notice", 126, "A message with an icon.", "bi_notice(&ui, BI_ICON_ALERT, text, NULL);", 48],
-    ["Table", 124, "Names and their values.", "bi_table(&ui, names, values, 4, NULL);", 56],
-    ["Log", 125, "The last lines that fit, newest at the bottom.", "bi_log(&ui, lines, 4, NULL);", 48],
-    ["Icon", 109, "One of 64 icons, or your own. Icons also work inside text.", 'bi_icon(&ui, BI_ICON_RAIN, "RAIN", NULL);'],
-    ["Drawing", 146, "One of 14 built-in drawings, or your own. Most of them move.", 'bi_art(&ui, "120 BPM", &bi_art_metronome, frame, NULL);', 88],
-    ["Certification marks", 150, "CE, FCC, UKCA, KC, CCC and the crossed-out bin, for a settings page. Only show the ones your product has earned.", "bi_art(&ui, NULL, &bi_cert_ce, 0, NULL);", 88],
-    ["QR code", 147, "Wi-Fi details or a link, made on the device.", 'bi_qr(&ui, NULL, "WIFI:T:WPA;S:Bench;P:tea+solder;;", NULL);', 88],
-    ["Knob hints", 145, "What the real knobs beside the screen do on this page.", "bi_hints(&ui, names, values, 3, NULL);", 88],
-    ["Image", 131, "A picture, scaled and dithered for the screen.", "bi_image(&ui, NULL, &photo, NULL);", 88],
-    ["Lamp", 104, "On or off.", 'bi_lamp(&ui, "INVERTER", running, NULL);', 40],
+    ["Title", 108, "One line, as large as fits.", 'hp_title(&ui, "KITCHEN", NULL);', 40],
+    ["Plate", 140, "What you are editing, in a solid block.", 'hp_plate(&ui, "TRACK", "4", "DRUMS", NULL);'],
+    ["Label", 107, "Text that wraps, including Chinese, Japanese and Korean.", "hp_label(&ui, text, NULL);", 40],
+    ["Status", 110, "A title with badges. The least important badge goes first when space runs out.", 'hp_status(&ui, "KITCHEN", badges, 3, NULL);', 24],
+    ["Notice", 126, "A message with an icon.", "hp_notice(&ui, HP_ICON_ALERT, text, NULL);", 48],
+    ["Table", 124, "Names and their values.", "hp_table(&ui, names, values, 4, NULL);", 56],
+    ["Log", 125, "The last lines that fit, newest at the bottom.", "hp_log(&ui, lines, 4, NULL);", 48],
+    ["Icon", 109, "One of 64 icons, or your own. Icons also work inside text.", 'hp_icon(&ui, HP_ICON_RAIN, "RAIN", NULL);'],
+    ["Drawing", 146, "One of 14 built-in drawings, or your own. Most of them move.", 'hp_art(&ui, "120 BPM", &hp_art_metronome, frame, NULL);', 88],
+    ["Certification marks", 150, "CE, FCC, UKCA, KC, CCC and the crossed-out bin, for a settings page. Only show the ones your product has earned.", "hp_art(&ui, NULL, &hp_cert_ce, 0, NULL);", 88],
+    ["QR code", 147, "Wi-Fi details or a link, made on the device.", 'hp_qr(&ui, NULL, "WIFI:T:WPA;S:Bench;P:tea+solder;;", NULL);', 88],
+    ["Knob hints", 145, "What the real knobs beside the screen do on this page.", "hp_hints(&ui, names, values, 3, NULL);", 88],
+    ["Image", 131, "A picture, scaled and dithered for the screen.", "hp_image(&ui, NULL, &photo, NULL);", 88],
+    ["Lamp", 104, "On or off.", 'hp_lamp(&ui, "INVERTER", running, NULL);', 40],
   ],
   Controls: [
-    ["Fader", 115, "Slide it, turn it or step it.", 'bi_fader(&ui, "MIX", &mix, 0, 100, NULL);'],
-    ["Knob", 116, "The same idea, round.", 'bi_knob(&ui, "CUTOFF", &cutoff, 0, 127, NULL);'],
-    ["Balance", 148, "A value with a middle, such as pan.", 'bi_balance(&ui, "PAN", "L", "R", &pan, -50, 50, NULL);'],
-    ["Ruler", 149, "A tall ruler with a tag that carries the number.", 'bi_ruler(&ui, "SEND", &send, 0, 100, NULL);', 88],
-    ["Stepper", 117, "A number with minus and plus.", 'bi_stepper(&ui, "TEMPO", &bpm, 40, 240, NULL);', 40],
-    ["Range", 130, "Two ends that cannot cross.", 'bi_range(&ui, "LOOP", &from, &to, 0, 100, NULL);', 40],
-    ["XY pad", 118, "Two values at once.", 'bi_xy(&ui, "AIM", &x, &y, 0, 100, NULL);', 88],
-    ["Pads", 129, "Buttons in a grid. Tells you which one was hit.", 'int hit = bi_pads(&ui, "HITS", names, 8, 4, NULL);', 88],
-    ["List", 128, "A list that scrolls when it is longer than its space.", 'bi_list(&ui, "SONGS", names, 8, &song, NULL);', 88],
-    ["Select", 114, "One of a few names.", 'bi_select(&ui, "WAVE", waves, 4, &wave, NULL);', 40],
-    ["Input", 139, "Text you can edit. Click it for a keyboard, or type on your own.", 'bi_input(&ui, "NAME", name, sizeof name, NULL);', 88],
-    ["Steps", 113, "A row of up to 32 steps, for beats or schedules.", 'bi_steps(&ui, "KCK", &bits, 16, now, NULL);', 40],
-    ["Switch", 112, "Turns something on or off.", 'bi_switch(&ui, "PUMP", &pump, NULL);', 40],
-    ["Press", 111, "A button.", 'if (bi_press(&ui, "ADD ONE", NULL) == BI_COMMITTED)', 40],
+    ["Fader", 115, "Slide it, turn it or step it.", 'hp_fader(&ui, "MIX", &mix, 0, 100, NULL);'],
+    ["Knob", 116, "The same idea, round.", 'hp_knob(&ui, "CUTOFF", &cutoff, 0, 127, NULL);'],
+    ["Balance", 148, "A value with a middle, such as pan.", 'hp_balance(&ui, "PAN", "L", "R", &pan, -50, 50, NULL);'],
+    ["Ruler", 149, "A tall ruler with a tag that carries the number.", 'hp_ruler(&ui, "SEND", &send, 0, 100, NULL);', 88],
+    ["Stepper", 117, "A number with minus and plus.", 'hp_stepper(&ui, "TEMPO", &bpm, 40, 240, NULL);', 40],
+    ["Range", 130, "Two ends that cannot cross.", 'hp_range(&ui, "LOOP", &from, &to, 0, 100, NULL);', 40],
+    ["XY pad", 118, "Two values at once.", 'hp_xy(&ui, "AIM", &x, &y, 0, 100, NULL);', 88],
+    ["Pads", 129, "Buttons in a grid. Tells you which one was hit.", 'int hit = hp_pads(&ui, "HITS", names, 8, 4, NULL);', 88],
+    ["List", 128, "A list that scrolls when it is longer than its space.", 'hp_list(&ui, "SONGS", names, 8, &song, NULL);', 88],
+    ["Select", 114, "One of a few names.", 'hp_select(&ui, "WAVE", waves, 4, &wave, NULL);', 40],
+    ["Input", 139, "Text you can edit. Click it for a keyboard, or type on your own.", 'hp_input(&ui, "NAME", name, sizeof name, NULL);', 88],
+    ["Steps", 113, "A row of up to 32 steps, for beats or schedules.", 'hp_steps(&ui, "KCK", &bits, 16, now, NULL);', 40],
+    ["Switch", 112, "Turns something on or off.", 'hp_switch(&ui, "PUMP", &pump, NULL);', 40],
+    ["Press", 111, "A button.", 'if (hp_press(&ui, "ADD ONE", NULL) == HP_COMMITTED)', 40],
   ],
 };
 const index = document.querySelector("#index");
@@ -548,16 +548,16 @@ arrange(screens);
 show(new URL(location).searchParams.get("view") || "");
 
 const samples = {
-  "C and Arduino": `bi_begin(&ui, millis());
-bi_auto(&ui, 3, 60, 24);
+  "C and Arduino": `hp_begin(&ui, millis());
+hp_auto(&ui, 3, 60, 24);
 
-bi_meter(&ui, "BATTERY", battery, 0, 100, NULL);
-if (bi_fader(&ui, "TARGET", &target, 10, 30, NULL) == BI_COMMITTED)
+hp_meter(&ui, "BATTERY", battery, 0, 100, NULL);
+if (hp_fader(&ui, "TARGET", &target, 10, 30, NULL) == HP_COMMITTED)
   save(target);
-bi_switch(&ui, "FAN", &fan, NULL);
+hp_switch(&ui, "FAN", &fan, NULL);
 
-bi_done(&ui);
-bi_end(&ui);`,
+hp_done(&ui);
+hp_end(&ui);`,
   Rust: `ui.frame(now, |f| {
     f.auto(3, 60, 24, |f| {
         f.meter(c"BATTERY", battery, 0, 100, Opt::default());

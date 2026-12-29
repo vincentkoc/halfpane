@@ -6,61 +6,61 @@ package bistable
 import "C"
 
 // ArtMetronome has 3 frames.
-func ArtMetronome() *Drawing { return &Drawing{c: C.bi_art_metronome} }
+func ArtMetronome() *Drawing { return &Drawing{c: C.hp_art_metronome} }
 
 // ArtTape has 4 frames.
-func ArtTape() *Drawing { return &Drawing{c: C.bi_art_tape} }
+func ArtTape() *Drawing { return &Drawing{c: C.hp_art_tape} }
 
 // ArtPlug has 1 frame.
-func ArtPlug() *Drawing { return &Drawing{c: C.bi_art_plug} }
+func ArtPlug() *Drawing { return &Drawing{c: C.hp_art_plug} }
 
 // ArtCup has 3 frames.
-func ArtCup() *Drawing { return &Drawing{c: C.bi_art_cup} }
+func ArtCup() *Drawing { return &Drawing{c: C.hp_art_cup} }
 
 // ArtPlant has 3 frames.
-func ArtPlant() *Drawing { return &Drawing{c: C.bi_art_plant} }
+func ArtPlant() *Drawing { return &Drawing{c: C.hp_art_plant} }
 
 // ArtHourglass has 4 frames.
-func ArtHourglass() *Drawing { return &Drawing{c: C.bi_art_hourglass} }
+func ArtHourglass() *Drawing { return &Drawing{c: C.hp_art_hourglass} }
 
 // ArtBulb has 2 frames.
-func ArtBulb() *Drawing { return &Drawing{c: C.bi_art_bulb} }
+func ArtBulb() *Drawing { return &Drawing{c: C.hp_art_bulb} }
 
 // ArtFan has 3 frames.
-func ArtFan() *Drawing { return &Drawing{c: C.bi_art_fan} }
+func ArtFan() *Drawing { return &Drawing{c: C.hp_art_fan} }
 
 // ArtDice has 6 frames.
-func ArtDice() *Drawing { return &Drawing{c: C.bi_art_dice} }
+func ArtDice() *Drawing { return &Drawing{c: C.hp_art_dice} }
 
 // ArtSpeaker has 3 frames.
-func ArtSpeaker() *Drawing { return &Drawing{c: C.bi_art_speaker} }
+func ArtSpeaker() *Drawing { return &Drawing{c: C.hp_art_speaker} }
 
 // ArtMoon has 8 frames.
-func ArtMoon() *Drawing { return &Drawing{c: C.bi_art_moon} }
+func ArtMoon() *Drawing { return &Drawing{c: C.hp_art_moon} }
 
 // ArtCat has 2 frames.
-func ArtCat() *Drawing { return &Drawing{c: C.bi_art_cat} }
+func ArtCat() *Drawing { return &Drawing{c: C.hp_art_cat} }
 
 // ArtPrinter has 3 frames.
-func ArtPrinter() *Drawing { return &Drawing{c: C.bi_art_printer} }
+func ArtPrinter() *Drawing { return &Drawing{c: C.hp_art_printer} }
 
 // ArtCamera has 2 frames.
-func ArtCamera() *Drawing { return &Drawing{c: C.bi_art_camera} }
+func ArtCamera() *Drawing { return &Drawing{c: C.hp_art_camera} }
 
 // CertCE is CE, for the European Union. Only show it on a product that has earned it.
-func CertCE() *Drawing { return &Drawing{c: C.bi_cert_ce} }
+func CertCE() *Drawing { return &Drawing{c: C.hp_cert_ce} }
 
 // CertUKCA is UKCA, for Great Britain. Only show it on a product that has earned it.
-func CertUKCA() *Drawing { return &Drawing{c: C.bi_cert_ukca} }
+func CertUKCA() *Drawing { return &Drawing{c: C.hp_cert_ukca} }
 
 // CertFCC is FCC, for the United States. Only show it on a product that has earned it.
-func CertFCC() *Drawing { return &Drawing{c: C.bi_cert_fcc} }
+func CertFCC() *Drawing { return &Drawing{c: C.hp_cert_fcc} }
 
 // CertCCC is CCC, for China. Only show it on a product that has earned it.
-func CertCCC() *Drawing { return &Drawing{c: C.bi_cert_ccc} }
+func CertCCC() *Drawing { return &Drawing{c: C.hp_cert_ccc} }
 
 // CertKC is KC, for South Korea. Only show it on a product that has earned it.
-func CertKC() *Drawing { return &Drawing{c: C.bi_cert_kc} }
+func CertKC() *Drawing { return &Drawing{c: C.hp_cert_kc} }
 
 // CertWEEE is Do not put in the bin, for the European Union. Only show it on a product that has earned it.
-func CertWEEE() *Drawing { return &Drawing{c: C.bi_cert_weee} }
+func CertWEEE() *Drawing { return &Drawing{c: C.hp_cert_weee} }

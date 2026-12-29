@@ -161,33 +161,33 @@ func ColorEPaper(w, h int, f Format) Panel {
 type Risk int
 
 const (
-	RiskRest    Risk = C.BI_RISK_REST    // a colour or full-refresh panel may refresh again within 180 seconds
-	RiskRenew   Risk = C.BI_RISK_RENEW   // a day can pass without a refresh
-	RiskPartial Risk = C.BI_RISK_PARTIAL // ghosts are never cleared, or a three-colour panel gets part refreshes
+	RiskRest    Risk = C.HP_RISK_REST    // a colour or full-refresh panel may refresh again within 180 seconds
+	RiskRenew   Risk = C.HP_RISK_RENEW   // a day can pass without a refresh
+	RiskPartial Risk = C.HP_RISK_PARTIAL // ghosts are never cleared, or a three-colour panel gets part refreshes
 )
 
 // Risks checks e-paper settings you have changed against what panel makers usually ask for.
 // It returns 0 or a mix of risks. Your panel's data sheet has the last word.
 func (p Panel) Risks() Risk {
 	c := p.settings()
-	return Risk(C.bi_risks(&c))
+	return Risk(C.hp_risks(&c))
 }
 
-func (p Panel) settings() C.bi_panel {
+func (p Panel) settings() C.hp_panel {
 	flags := 0
 	if p.PaperIsOne {
-		flags |= C.BI_PAPER_IS_1
+		flags |= C.HP_PAPER_IS_1
 	}
 	if p.Bistable {
-		flags |= C.BI_BISTABLE
+		flags |= C.HP_BISTABLE
 	}
 	if p.OldPlane {
-		flags |= C.BI_OLD_PLANE
+		flags |= C.HP_OLD_PLANE
 	}
 	if p.FullOnly {
-		flags |= C.BI_FULL_ONLY
+		flags |= C.HP_FULL_ONLY
 	}
-	var c C.bi_panel
+	var c C.hp_panel
 	c.w, c.h = C.int16_t(p.Width), C.int16_t(p.Height)
 	c.format, c.flags = C.uint8_t(p.Format), C.uint8_t(flags)
 	c.zoom, c.align = C.uint8_t(p.Zoom), 1
@@ -231,7 +231,7 @@ type Moment struct {
 // UI is one screen.
 type UI struct {
 	g     *C.glue
-	ui    *C.bi_ui
+	ui    *C.hp_ui
 	id    uintptr
 	fonts []unsafe.Pointer
 	call  scratch
@@ -266,13 +266,13 @@ func NewUI(p Panel, d Device, memory, strip int) (*UI, error) {
 		}
 		g.panel.palette = &g.palette[0]
 	case p.Format == Index2:
-		g.panel.palette = &C.bi_colors_bwry[0]
+		g.panel.palette = &C.hp_colors_bwry[0]
 	case p.Format == Index4:
-		g.panel.palette = &C.bi_colors_e6[0]
+		g.panel.palette = &C.hp_colors_e6[0]
 	case p.Colors == Light:
-		g.panel.palette = &C.bi_theme_light[0]
+		g.panel.palette = &C.hp_theme_light[0]
 	case p.Colors == Amber:
-		g.panel.palette = &C.bi_theme_amber[0]
+		g.panel.palette = &C.hp_theme_amber[0]
 	}
 	if _, ok := d.(Listener); ok {
 		C.glue_listen(g)
@@ -302,7 +302,7 @@ func bistableFlush(id C.uintptr_t, x, y, w, h C.int, px unsafe.Pointer, n, plane
 
 //export bistableRefresh
 func bistableRefresh(id C.uintptr_t, x, y, w, h, mode C.int) {
-	devices[id].Refresh(Rect{int(x), int(y), int(w), int(h)}, mode == C.BI_REFRESH_FULL)
+	devices[id].Refresh(Rect{int(x), int(y), int(w), int(h)}, mode == C.HP_REFRESH_FULL)
 }
 
 //export bistableBusy
@@ -317,19 +317,19 @@ func bistableBusy(id C.uintptr_t) C.int {
 type Kind uint8
 
 const (
-	KindText    Kind = C.BI_IS_TEXT
-	KindReading Kind = C.BI_IS_READING // a number
-	KindGraph   Kind = C.BI_IS_GRAPH
-	KindPicture Kind = C.BI_IS_PICTURE
-	KindLamp    Kind = C.BI_IS_LAMP
-	KindTilt    Kind = C.BI_IS_TILT // pitch, and roll as the second number
-	KindButton  Kind = C.BI_IS_BUTTON
-	KindSwitch  Kind = C.BI_IS_SWITCH
-	KindSlider  Kind = C.BI_IS_SLIDER
-	KindPair    Kind = C.BI_IS_PAIR // two numbers to change
-	KindChoice  Kind = C.BI_IS_CHOICE
-	KindField   Kind = C.BI_IS_FIELD
-	KindGrid    Kind = C.BI_IS_GRID // steps or pads
+	KindText    Kind = C.HP_IS_TEXT
+	KindReading Kind = C.HP_IS_READING // a number
+	KindGraph   Kind = C.HP_IS_GRAPH
+	KindPicture Kind = C.HP_IS_PICTURE
+	KindLamp    Kind = C.HP_IS_LAMP
+	KindTilt    Kind = C.HP_IS_TILT // pitch, and roll as the second number
+	KindButton  Kind = C.HP_IS_BUTTON
+	KindSwitch  Kind = C.HP_IS_SWITCH
+	KindSlider  Kind = C.HP_IS_SLIDER
+	KindPair    Kind = C.HP_IS_PAIR // two numbers to change
+	KindChoice  Kind = C.HP_IS_CHOICE
+	KindField   Kind = C.HP_IS_FIELD
+	KindGrid    Kind = C.HP_IS_GRID // steps or pads
 )
 
 // Control is true for widgets that can be selected and changed.
@@ -356,7 +356,7 @@ type Listener interface {
 
 //export bistableTell
 func bistableTell(id C.uintptr_t, p unsafe.Pointer, said *C.char, n C.int) {
-	a := (*C.bi_about)(p)
+	a := (*C.hp_about)(p)
 	devices[id].(Listener).Tell(About{
 		Said: C.GoStringN(said, n), ID: uint32(a.id), Kind: Kind(a.kind),
 		Area:  Rect{int(a.r.x), int(a.r.y), int(a.r.w), int(a.r.h)},
@@ -432,11 +432,11 @@ func (u *UI) number(v int32) *C.int32_t {
 }
 
 // opt is the last argument of every call, so the next call may write over everything taken so far.
-func (u *UI) opt(o *Opt) *C.bi_opt {
-	var c *C.bi_opt
+func (u *UI) opt(o *Opt) *C.hp_opt {
+	var c *C.hp_opt
 	if o != nil {
-		c = (*C.bi_opt)(u.call.take(int(unsafe.Sizeof(C.bi_opt{}))))
-		*c = C.bi_opt{}
+		c = (*C.hp_opt)(u.call.take(int(unsafe.Sizeof(C.hp_opt{}))))
+		*c = C.hp_opt{}
 		c.unit = u.optional(o.Unit)
 		if n := min(len(o.History), 65535); n > 0 {
 			history := u.call.take(4 * n)
@@ -458,7 +458,7 @@ func (u *UI) Font(font []byte) bool {
 	}
 	block := C.malloc(C.size_t(len(font)))
 	copy(unsafe.Slice((*byte)(block), len(font)), font)
-	if !bool(C.bi_font(u.ui, (*C.uint8_t)(block), C.size_t(len(font)))) {
+	if !bool(C.hp_font(u.ui, (*C.uint8_t)(block), C.size_t(len(font)))) {
 		C.free(block)
 		return false
 	}
@@ -468,30 +468,30 @@ func (u *UI) Font(font []byte) bool {
 
 // Icons adds the built-in icons, named Icon... in this package.
 func (u *UI) Icons() bool {
-	return bool(C.bi_font(u.ui, &C.bi_icons[0], C.BI_ICONS_SIZE))
+	return bool(C.hp_font(u.ui, &C.hp_icons[0], C.HP_ICONS_SIZE))
 }
 
 // Smooth adds smooth letters and icons for colour screens.
 func (u *UI) Smooth() bool {
-	return bool(C.bi_font(u.ui, &C.bi_smooth[0], C.BI_SMOOTH_SIZE))
+	return bool(C.hp_font(u.ui, &C.hp_smooth[0], C.HP_SMOOTH_SIZE))
 }
 
 // RTL lays the screen out from right to left. Numbers and Latin words still read from left to right.
 // Graphs, dials, maps and keyboards keep their direction.
-func (u *UI) RTL(on bool) { C.bi_rtl(u.ui, C._Bool(on)) }
+func (u *UI) RTL(on bool) { C.hp_rtl(u.ui, C._Bool(on)) }
 
 // Pick selects a control by its About.ID, for a screen reader that moves by itself.
-func (u *UI) Pick(id uint32) { C.bi_pick(u.ui, C.uint32_t(id)) }
+func (u *UI) Pick(id uint32) { C.hp_pick(u.ui, C.uint32_t(id)) }
 
 // Begin starts a frame. now is in milliseconds and may wrap.
-func (u *UI) Begin(now uint32) { C.bi_begin(u.ui, C.uint32_t(now)) }
+func (u *UI) Begin(now uint32) { C.hp_begin(u.ui, C.uint32_t(now)) }
 
 // End finishes a frame and sends what changed.
 func (u *UI) End() (Outcome, error) {
-	switch r := C.bi_end(u.ui); r {
-	case C.BI_ERR_MEMORY:
+	switch r := C.hp_end(u.ui); r {
+	case C.HP_ERR_MEMORY:
 		return Idle, ErrMemory
-	case C.BI_ERR_LAYOUT:
+	case C.HP_ERR_LAYOUT:
 		return Idle, ErrLayout
 	default:
 		return Outcome(r), nil
@@ -500,27 +500,27 @@ func (u *UI) End() (Outcome, error) {
 
 // WakeMs is the time until the next frame is needed. ok is false if only input can change the screen.
 func (u *UI) WakeMs() (ms uint32, ok bool) {
-	ms = uint32(C.bi_wake_ms(u.ui))
+	ms = uint32(C.hp_wake_ms(u.ui))
 	return ms, ms != 0xFFFFFFFF
 }
 
 // Invalidate redraws everything on the next frame.
-func (u *UI) Invalidate() { C.bi_invalidate(u.ui) }
+func (u *UI) Invalidate() { C.hp_invalidate(u.ui) }
 
 // Key sends a key.
-func (u *UI) Key(k Key) { C.bi_key(u.ui, C.int(k)) }
+func (u *UI) Key(k Key) { C.hp_key(u.ui, C.int(k)) }
 
 // Turn sends encoder steps.
-func (u *UI) Turn(steps int) { C.bi_turn(u.ui, C.int(steps)) }
+func (u *UI) Turn(steps int) { C.hp_turn(u.ui, C.int(steps)) }
 
 // Button reports the only button: a short press moves, a long press is OK.
-func (u *UI) Button(down bool, now uint32) { C.bi_button(u.ui, C._Bool(down), C.uint32_t(now)) }
+func (u *UI) Button(down bool, now uint32) { C.hp_button(u.ui, C._Bool(down), C.uint32_t(now)) }
 
 // Touch reports a touch.
-func (u *UI) Touch(x, y int, down bool) { C.bi_touch(u.ui, C.int(x), C.int(y), C._Bool(down)) }
+func (u *UI) Touch(x, y int, down bool) { C.hp_touch(u.ui, C.int(x), C.int(y), C._Bool(down)) }
 
 // Type sends a key from a real keyboard to the Input in use: printable ASCII, 8 to delete or 13 to finish.
-func (u *UI) Type(character byte) { C.bi_type(u.ui, C.int(character)) }
+func (u *UI) Type(character byte) { C.hp_type(u.ui, C.int(character)) }
 
 func weights(w []int16) *C.int16_t {
 	if len(w) == 0 {
@@ -534,7 +534,7 @@ func (u *UI) Rows(n int, w ...int16) {
 	if len(w) != 0 {
 		n = len(w)
 	}
-	C.bi_rows(u.ui, C.int(n), weights(w))
+	C.hp_rows(u.ui, C.int(n), weights(w))
 }
 
 // Cols splits the cell. Weights are optional: positive shares space, negative is pixels.
@@ -542,55 +542,55 @@ func (u *UI) Cols(n int, w ...int16) {
 	if len(w) != 0 {
 		n = len(w)
 	}
-	C.bi_cols(u.ui, C.int(n), weights(w))
+	C.hp_cols(u.ui, C.int(n), weights(w))
 }
 
 // Auto picks a grid for n cells of at least this size, and pages if they do not fit.
-func (u *UI) Auto(n, minW, minH int) { C.bi_auto(u.ui, C.int(n), C.int(minW), C.int(minH)) }
+func (u *UI) Auto(n, minW, minH int) { C.hp_auto(u.ui, C.int(n), C.int(minW), C.int(minH)) }
 
 // Group frames one cell with a title when there is room.
 func (u *UI) Group(title string) {
-	C.bi_group(u.ui, u.text(title))
+	C.hp_group(u.ui, u.text(title))
 	u.call.end = 0
 }
 
 // Done closes a container.
-func (u *UI) Done() { C.bi_done(u.ui) }
+func (u *UI) Done() { C.hp_done(u.ui) }
 
 // Skip leaves a cell empty.
-func (u *UI) Skip() { C.bi_skip(u.ui) }
+func (u *UI) Skip() { C.hp_skip(u.ui) }
 
 // Peek is the next cell's area.
 func (u *UI) Peek() Rect {
-	var r C.bi_rect
+	var r C.hp_rect
 	C.glue_peek(u.g, &r)
 	return Rect{int(r.x), int(r.y), int(r.w), int(r.h)}
 }
 
 // Label is wrapped text.
 func (u *UI) Label(s string, o *Opt) {
-	C.bi_label(u.ui, u.text(s), u.opt(o))
+	C.hp_label(u.ui, u.text(s), u.opt(o))
 }
 
 // Title is one line, as large as fits.
 func (u *UI) Title(s string, o *Opt) {
-	C.bi_title(u.ui, u.text(s), u.opt(o))
+	C.hp_title(u.ui, u.text(s), u.opt(o))
 }
 
 // Icon is an icon as large as fits, with an optional name.
 func (u *UI) Icon(icon, label string, o *Opt) {
-	C.bi_icon(u.ui, u.text(icon), u.optional(label), u.opt(o))
+	C.hp_icon(u.ui, u.text(icon), u.optional(label), u.opt(o))
 }
 
 // Status is a title with badges on the right. The last badge is the last to go when space runs out.
 func (u *UI) Status(title string, badges []string, o *Opt) {
-	C.bi_status(u.ui, u.text(title), u.texts(badges), C.int(len(badges)), u.opt(o))
+	C.hp_status(u.ui, u.text(title), u.texts(badges), C.int(len(badges)), u.opt(o))
 }
 
 // Steps is a row of up to 32 steps. now is the step being played, or -1.
 func (u *UI) Steps(label string, bits *uint32, n, now int, o *Opt) Event {
 	v := u.number(int32(*bits))
-	e := Event(C.bi_steps(u.ui, u.text(label), (*C.uint32_t)(unsafe.Pointer(v)), C.int(n), C.int(now), u.opt(o)))
+	e := Event(C.hp_steps(u.ui, u.text(label), (*C.uint32_t)(unsafe.Pointer(v)), C.int(n), C.int(now), u.opt(o)))
 	*bits = uint32(*v)
 	return e
 }
@@ -607,7 +607,7 @@ const (
 
 // Picture is a picture for UI.Image. It keeps its own copy of the pixels.
 type Picture struct {
-	c  C.bi_picture
+	c  C.hp_picture
 	px unsafe.Pointer
 	n  int
 }
@@ -652,15 +652,15 @@ func (p Panel) Dither(from *Picture, w, h int) *Picture {
 	if w < 1 || h < 1 || w > 4096 || h > 4096 {
 		return nil
 	}
-	var panel C.bi_panel
+	var panel C.hp_panel
 	panel.format = C.uint8_t(p.Format)
 	if p.PaperIsOne {
-		panel.flags = C.BI_PAPER_IS_1
+		panel.flags = C.HP_PAPER_IS_1
 	}
 	out := &Picture{n: (w + 1) / 2 * h}
 	out.px = C.malloc(C.size_t(out.n))
 	work := C.malloc(C.size_t((w + 2) * 12))
-	ok := bool(C.bi_dither(&panel, &from.c, C.int(w), C.int(h), (*C.uint8_t)(out.px), (*C.int16_t)(work), &out.c))
+	ok := bool(C.hp_dither(&panel, &from.c, C.int(w), C.int(h), (*C.uint8_t)(out.px), (*C.int16_t)(work), &out.c))
 	C.free(work)
 	if !ok {
 		C.free(out.px)
@@ -671,57 +671,57 @@ func (p Panel) Dither(from *Picture, w, h int) *Picture {
 
 // Image is a picture, dithered for the panel. fill crops it to fill the space.
 func (u *UI) Image(label string, p *Picture, fill bool, o *Opt) {
-	c := (*C.bi_picture)(u.call.take(int(unsafe.Sizeof(p.c))))
+	c := (*C.hp_picture)(u.call.take(int(unsafe.Sizeof(p.c))))
 	*c = p.c
 	c.fill = C._Bool(fill)
-	C.bi_image(u.ui, u.optional(label), c, u.opt(o))
+	C.hp_image(u.ui, u.optional(label), c, u.opt(o))
 }
 
 // Horizon is an artificial horizon, in degrees. Nose up and right wing down are positive.
 func (u *UI) Horizon(label string, pitch, roll int, o *Opt) {
-	C.bi_horizon(u.ui, u.optional(label), C.int(pitch), C.int(roll), u.opt(o))
+	C.hp_horizon(u.ui, u.optional(label), C.int(pitch), C.int(roll), u.opt(o))
 }
 
 // Tape slides past a number. Opt.Step is the distance between numbers, 10 by default.
 func (u *UI) Tape(label string, v, lo, hi int32, o *Opt) {
-	C.bi_tape(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
+	C.hp_tape(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Compass is a compass card. bug marks a bearing, or is -1.
 func (u *UI) Compass(label string, heading, bug int, o *Opt) {
-	C.bi_compass(u.ui, u.text(label), C.int(heading), C.int(bug), u.opt(o))
+	C.hp_compass(u.ui, u.text(label), C.int(heading), C.int(bug), u.opt(o))
 }
 
 // Waterfall shows rows of readings from 0 to 255 as shades, newest at the top. data is a PictureGray with
 // one row for each moment, and newest is the row written last. Going down the screen, it reads backwards
 // from there and wraps.
 func (u *UI) Waterfall(label string, data *Picture, newest int, o *Opt) {
-	C.bi_waterfall(u.ui, u.optional(label), data.c.px, C.int(data.n/int(data.c.h)), C.int(data.c.h), C.int(newest), u.opt(o))
+	C.hp_waterfall(u.ui, u.optional(label), data.c.px, C.int(data.n/int(data.c.h)), C.int(data.c.h), C.int(newest), u.opt(o))
 }
 
 var (
-	_ [unsafe.Sizeof(C.bi_blip{})]byte  = [unsafe.Sizeof(Blip{})]byte{}
-	_ [unsafe.Sizeof(C.bi_event{})]byte = [unsafe.Sizeof(Moment{})]byte{}
+	_ [unsafe.Sizeof(C.hp_blip{})]byte  = [unsafe.Sizeof(Blip{})]byte{}
+	_ [unsafe.Sizeof(C.hp_event{})]byte = [unsafe.Sizeof(Moment{})]byte{}
 )
 
-func marks(blips []Blip) (*C.bi_blip, C.int) {
+func marks(blips []Blip) (*C.hp_blip, C.int) {
 	if len(blips) == 0 {
 		return nil, 0
 	}
-	return (*C.bi_blip)(unsafe.Pointer(&blips[0])), C.int(len(blips))
+	return (*C.hp_blip)(unsafe.Pointer(&blips[0])), C.int(len(blips))
 }
 
 // Trail is where something has been, from oldest to newest. Older parts fade.
 func (u *UI) Trail(label string, path []Blip, o *Opt) {
 	p, n := marks(path)
-	C.bi_trail(u.ui, u.optional(label), p, n, u.opt(o))
+	C.hp_trail(u.ui, u.optional(label), p, n, u.opt(o))
 }
 
 // Callout is names and values in a small box that points at a spot on the widget drawn just before.
 // It takes no cell. x and y go from -100 to 100.
 func (u *UI) Callout(x, y int, names, values []string, o *Opt) {
 	n := C.int(min(len(names), len(values)))
-	C.bi_callout(u.ui, C.int(x), C.int(y), u.texts(names), u.texts(values), n, u.opt(o))
+	C.hp_callout(u.ui, C.int(x), C.int(y), u.texts(names), u.texts(values), n, u.opt(o))
 }
 
 // Input is text the user can edit in place, up to limit bytes long. OK or a touch opens a keyboard, and
@@ -731,7 +731,7 @@ func (u *UI) Input(label string, s *string, limit int, o *Opt) Event {
 	block := u.call.take(size)
 	b := unsafe.Slice((*byte)(block), size)
 	b[copy(b, *s)] = 0
-	e := Event(C.bi_input(u.ui, u.text(label), (*C.char)(block), C.size_t(limit+1), u.opt(o)))
+	e := Event(C.hp_input(u.ui, u.text(label), (*C.char)(block), C.size_t(limit+1), u.opt(o)))
 	if e != None {
 		*s = C.GoString((*C.char)(block))
 	}
@@ -740,7 +740,7 @@ func (u *UI) Input(label string, s *string, limit int, o *Opt) Event {
 
 // Drawing is a picture in one ink for UI.Art. The built-in ones are named Art... in this package.
 type Drawing struct {
-	c   C.bi_drawing
+	c   C.hp_drawing
 	own unsafe.Pointer
 }
 
@@ -766,18 +766,18 @@ func (d *Drawing) Free() {
 
 // Art is a drawing at the largest whole size that fits.
 func (u *UI) Art(label string, d *Drawing, frame int, o *Opt) {
-	C.bi_art(u.ui, u.optional(label), &d.c, C.int(frame), u.opt(o))
+	C.hp_art(u.ui, u.optional(label), &d.c, C.int(frame), u.opt(o))
 }
 
 // QR is a QR code for up to 134 bytes of text. It is always dark on light. It returns false if the text is
 // too long or the cell too small.
 func (u *UI) QR(label, s string, o *Opt) bool {
-	return bool(C.bi_qr(u.ui, u.optional(label), u.text(s), u.opt(o)))
+	return bool(C.hp_qr(u.ui, u.optional(label), u.text(s), u.opt(o)))
 }
 
 // Plate is what is being edited: big in a solid block, with a name and a note beside it.
 func (u *UI) Plate(label, big, note string, o *Opt) {
-	C.bi_plate(u.ui, u.optional(label), u.text(big), u.optional(note), u.opt(o))
+	C.hp_plate(u.ui, u.optional(label), u.text(big), u.optional(note), u.opt(o))
 }
 
 // Levels is up to 32 upright meters side by side. names may be nil, and at marks one of them, or is -1.
@@ -790,24 +790,24 @@ func (u *UI) Levels(label string, names []string, values []int32, lo, hi int32, 
 	if len(names) == 0 {
 		list = nil
 	}
-	C.bi_levels(u.ui, u.optional(label), list, p, n, C.int32_t(lo), C.int32_t(hi), C.int(at), u.opt(o))
+	C.hp_levels(u.ui, u.optional(label), list, p, n, C.int32_t(lo), C.int32_t(hi), C.int(at), u.opt(o))
 }
 
 // Curve is a curve on a dotted grid with a fixed range, such as a filter or a heating plan.
 func (u *UI) Curve(label string, data []int32, lo, hi int32, o *Opt) {
 	p, n := numbers(data)
-	C.bi_curve(u.ui, u.optional(label), p, n, C.int32_t(lo), C.int32_t(hi), u.opt(o))
+	C.hp_curve(u.ui, u.optional(label), p, n, C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // VU is a needle meter.
 func (u *UI) VU(label string, v, lo, hi int32, o *Opt) {
-	C.bi_vu(u.ui, u.optional(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
+	C.hp_vu(u.ui, u.optional(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Wave is a recording as a waveform. The part from from up to to is solid, and the rest is faint.
 func (u *UI) Wave(label string, data []int32, from, to int, o *Opt) {
 	p, n := numbers(data)
-	C.bi_wave(u.ui, u.optional(label), p, n, C.int(from), C.int(to), u.opt(o))
+	C.hp_wave(u.ui, u.optional(label), p, n, C.int(from), C.int(to), u.opt(o))
 }
 
 // Hints is what the real knobs beside the screen do now, from top to bottom. values may be nil, or go from
@@ -818,22 +818,22 @@ func (u *UI) Hints(names []string, values []int32, o *Opt) {
 		n = min(n, len(values))
 	}
 	p, _ := numbers(values)
-	C.bi_hints(u.ui, u.texts(names), p, C.int(n), u.opt(o))
+	C.hp_hints(u.ui, u.texts(names), p, C.int(n), u.opt(o))
 }
 
 // Value is a number.
 func (u *UI) Value(label string, v int32, o *Opt) {
-	C.bi_value(u.ui, u.text(label), C.int32_t(v), u.opt(o))
+	C.hp_value(u.ui, u.text(label), C.int32_t(v), u.opt(o))
 }
 
 // Meter is a number with a bar.
 func (u *UI) Meter(label string, v, lo, hi int32, o *Opt) {
-	C.bi_meter(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
+	C.hp_meter(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Scale is a number on a ruler.
 func (u *UI) Scale(label string, v, lo, hi int32, o *Opt) {
-	C.bi_scale(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
+	C.hp_scale(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 func numbers(data []int32) (*C.int32_t, C.int) {
@@ -846,87 +846,87 @@ func numbers(data []int32) (*C.int32_t, C.int) {
 // Spark draws past values as a graph.
 func (u *UI) Spark(label string, data []int32, o *Opt) {
 	p, n := numbers(data)
-	C.bi_spark(u.ui, u.text(label), p, n, u.opt(o))
+	C.hp_spark(u.ui, u.text(label), p, n, u.opt(o))
 }
 
 // Bars draws values side by side as columns.
 func (u *UI) Bars(label string, data []int32, lo, hi int32, o *Opt) {
 	p, n := numbers(data)
-	C.bi_bars(u.ui, u.text(label), p, n, C.int32_t(lo), C.int32_t(hi), u.opt(o))
+	C.hp_bars(u.ui, u.text(label), p, n, C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Gauge is a number inside a dial.
 func (u *UI) Gauge(label string, v, lo, hi int32, o *Opt) {
-	C.bi_gauge(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
+	C.hp_gauge(u.ui, u.text(label), C.int32_t(v), C.int32_t(lo), C.int32_t(hi), u.opt(o))
 }
 
 // Time is a clock or a countdown, from seconds.
 func (u *UI) Time(label string, seconds int32, o *Opt) {
-	C.bi_time(u.ui, u.text(label), C.int32_t(seconds), u.opt(o))
+	C.hp_time(u.ui, u.text(label), C.int32_t(seconds), u.opt(o))
 }
 
 // Change is a number and how far it moved.
 func (u *UI) Change(label string, v, before int32, o *Opt) {
-	C.bi_change(u.ui, u.text(label), C.int32_t(v), C.int32_t(before), u.opt(o))
+	C.hp_change(u.ui, u.text(label), C.int32_t(v), C.int32_t(before), u.opt(o))
 }
 
 // Count is a number out of a total.
 func (u *UI) Count(label string, v, of int32, o *Opt) {
-	C.bi_count(u.ui, u.text(label), C.int32_t(v), C.int32_t(of), u.opt(o))
+	C.hp_count(u.ui, u.text(label), C.int32_t(v), C.int32_t(of), u.opt(o))
 }
 
 // Table is names with their values.
 func (u *UI) Table(names, values []string, o *Opt) {
 	n := C.int(min(len(names), len(values)))
-	C.bi_table(u.ui, u.texts(names), u.texts(values), n, u.opt(o))
+	C.hp_table(u.ui, u.texts(names), u.texts(values), n, u.opt(o))
 }
 
 // Log is the last lines that fit, newest at the bottom.
 func (u *UI) Log(lines []string, o *Opt) {
-	C.bi_log(u.ui, u.texts(lines), C.int(len(lines)), u.opt(o))
+	C.hp_log(u.ui, u.texts(lines), C.int(len(lines)), u.opt(o))
 }
 
 // Notice is a message with an icon.
 func (u *UI) Notice(icon, s string, o *Opt) {
-	C.bi_notice(u.ui, u.text(icon), u.text(s), u.opt(o))
+	C.hp_notice(u.ui, u.text(icon), u.text(s), u.opt(o))
 }
 
 // Keys is a piano from note low, where 0 is a C. Bit 0 of down is the first key.
 func (u *UI) Keys(label string, low, n int, down uint32, o *Opt) {
-	C.bi_keys(u.ui, u.text(label), C.int(low), C.int(n), C.uint32_t(down), u.opt(o))
+	C.hp_keys(u.ui, u.text(label), C.int(low), C.int(n), C.uint32_t(down), u.opt(o))
 }
 
 // Lamp is an indicator.
 func (u *UI) Lamp(label string, on bool, o *Opt) {
-	C.bi_lamp(u.ui, u.text(label), C._Bool(on), u.opt(o))
+	C.hp_lamp(u.ui, u.text(label), C._Bool(on), u.opt(o))
 }
 
 // Scope is a round plot. sweep is 0 to 255 around the circle, or -1 for none.
 func (u *UI) Scope(label string, blips []Blip, sweep int, o *Opt) {
 	p, n := marks(blips)
-	C.bi_scope(u.ui, u.text(label), p, n, C.int(sweep), u.opt(o))
+	C.hp_scope(u.ui, u.text(label), p, n, C.int(sweep), u.opt(o))
 }
 
 // Timeline draws moments on lanes.
 func (u *UI) Timeline(lanes []string, moments []Moment, from, to, now int32, o *Opt) {
-	var list *C.bi_event
+	var list *C.hp_event
 	if len(moments) != 0 {
-		list = (*C.bi_event)(unsafe.Pointer(&moments[0]))
+		list = (*C.hp_event)(unsafe.Pointer(&moments[0]))
 	}
-	C.bi_timeline(u.ui, u.texts(lanes), C.int(len(lanes)), list, C.int(len(moments)),
+	C.hp_timeline(u.ui, u.texts(lanes), C.int(len(lanes)), list, C.int(len(moments)),
 		C.int32_t(from), C.int32_t(to), C.int32_t(now), u.opt(o))
 }
 
 // Press is a button.
 func (u *UI) Press(label string, o *Opt) bool {
-	return C.bi_press(u.ui, u.text(label), u.opt(o)) == C.BI_COMMITTED
+	return C.hp_press(u.ui, u.text(label), u.opt(o)) == C.HP_COMMITTED
 }
 
 // Switch is an on/off switch.
 func (u *UI) Switch(label string, on *bool, o *Opt) Event {
 	v := (*C._Bool)(u.call.take(1))
 	*v = C._Bool(*on)
-	e := Event(C.bi_switch(u.ui, u.text(label), v, u.opt(o)))
+	e := Event(C.hp_switch(u.ui, u.text(label), v, u.opt(o)))
 	*on = bool(*v)
 	return e
 }
@@ -934,7 +934,7 @@ func (u *UI) Switch(label string, on *bool, o *Opt) Event {
 // Select picks one of the names.
 func (u *UI) Select(label string, names []string, index *int32, o *Opt) Event {
 	v := u.number(*index)
-	e := Event(C.bi_select(u.ui, u.text(label), u.texts(names), C.int(len(names)), v, u.opt(o)))
+	e := Event(C.hp_select(u.ui, u.text(label), u.texts(names), C.int(len(names)), v, u.opt(o)))
 	*index = int32(*v)
 	return e
 }
@@ -942,7 +942,7 @@ func (u *UI) Select(label string, names []string, index *int32, o *Opt) Event {
 // List is a list of names that scrolls.
 func (u *UI) List(label string, names []string, index *int32, o *Opt) Event {
 	v := u.number(*index)
-	e := Event(C.bi_list(u.ui, u.text(label), u.texts(names), C.int(len(names)), v, u.opt(o)))
+	e := Event(C.hp_list(u.ui, u.text(label), u.texts(names), C.int(len(names)), v, u.opt(o)))
 	*index = int32(*v)
 	return e
 }
@@ -950,13 +950,13 @@ func (u *UI) List(label string, names []string, index *int32, o *Opt) Event {
 // Pads is up to 32 buttons in a grid. It returns the one that was hit, or -1.
 func (u *UI) Pads(label string, names []string, across int, o *Opt) int {
 	n := C.int(min(len(names), 32))
-	return int(C.bi_pads(u.ui, u.text(label), u.texts(names), n, C.int(across), u.opt(o)))
+	return int(C.hp_pads(u.ui, u.text(label), u.texts(names), n, C.int(across), u.opt(o)))
 }
 
 // Range is the two ends of a range.
 func (u *UI) Range(label string, from, to *int32, lo, hi int32, o *Opt) Event {
 	a, b := u.number(*from), u.number(*to)
-	e := Event(C.bi_range(u.ui, u.text(label), a, b, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	e := Event(C.hp_range(u.ui, u.text(label), a, b, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
 	*from, *to = int32(*a), int32(*b)
 	return e
 }
@@ -964,7 +964,7 @@ func (u *UI) Range(label string, from, to *int32, lo, hi int32, o *Opt) Event {
 // Fader is a slider.
 func (u *UI) Fader(label string, value *int32, lo, hi int32, o *Opt) Event {
 	v := u.number(*value)
-	e := Event(C.bi_fader(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	e := Event(C.hp_fader(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
 	*value = int32(*v)
 	return e
 }
@@ -972,7 +972,7 @@ func (u *UI) Fader(label string, value *int32, lo, hi int32, o *Opt) Event {
 // Knob is a dial.
 func (u *UI) Knob(label string, value *int32, lo, hi int32, o *Opt) Event {
 	v := u.number(*value)
-	e := Event(C.bi_knob(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	e := Event(C.hp_knob(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
 	*value = int32(*v)
 	return e
 }
@@ -980,7 +980,7 @@ func (u *UI) Knob(label string, value *int32, lo, hi int32, o *Opt) Event {
 // Stepper is a number with minus and plus.
 func (u *UI) Stepper(label string, value *int32, lo, hi int32, o *Opt) Event {
 	v := u.number(*value)
-	e := Event(C.bi_stepper(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	e := Event(C.hp_stepper(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
 	*value = int32(*v)
 	return e
 }
@@ -988,7 +988,7 @@ func (u *UI) Stepper(label string, value *int32, lo, hi int32, o *Opt) Event {
 // XY is two values on a pad.
 func (u *UI) XY(label string, x, y *int32, lo, hi int32, o *Opt) Event {
 	cx, cy := u.number(*x), u.number(*y)
-	e := Event(C.bi_xy(u.ui, u.text(label), cx, cy, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	e := Event(C.hp_xy(u.ui, u.text(label), cx, cy, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
 	*x, *y = int32(*cx), int32(*cy)
 	return e
 }
@@ -996,7 +996,7 @@ func (u *UI) XY(label string, x, y *int32, lo, hi int32, o *Opt) Event {
 // Balance is a value with a middle, such as pan. low and high name the ends.
 func (u *UI) Balance(label, low, high string, value *int32, lo, hi int32, o *Opt) Event {
 	v := u.number(*value)
-	e := Event(C.bi_balance(u.ui, u.text(label), u.optional(low), u.optional(high), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	e := Event(C.hp_balance(u.ui, u.text(label), u.optional(low), u.optional(high), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
 	*value = int32(*v)
 	return e
 }
@@ -1004,7 +1004,7 @@ func (u *UI) Balance(label, low, high string, value *int32, lo, hi int32, o *Opt
 // Ruler is a tall ruler with a tag that carries the number.
 func (u *UI) Ruler(label string, value *int32, lo, hi int32, o *Opt) Event {
 	v := u.number(*value)
-	e := Event(C.bi_ruler(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
+	e := Event(C.hp_ruler(u.ui, u.text(label), v, C.int32_t(lo), C.int32_t(hi), u.opt(o)))
 	*value = int32(*v)
 	return e
 }

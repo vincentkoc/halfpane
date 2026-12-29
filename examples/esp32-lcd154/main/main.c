@@ -44,16 +44,16 @@ typedef struct {
 } key;
 
 static const page pages[] = {
-    {BOARD, 2, bi_theme_dark},        {DEMO_FLIGHT, 2, bi_theme_dark},   {DEMO_PHOTO, 2, bi_theme_dark},
-    {DEMO_HEALTH, 2, bi_theme_dark},  {DEMO_MONEY, 2, bi_theme_light},   {DEMO_TRIP, 2, bi_theme_dark},
-    {DEMO_WEATHER, 2, bi_theme_dark},  {DEMO_GROOVE, 2, bi_theme_dark},
-    {DEMO_LANGUAGE, 2, bi_theme_dark}, {DEMO_ROOM, 2, bi_theme_light},   {DEMO_RADAR, 2, bi_theme_amber},
-    {DEMO_POWER, 2, bi_theme_dark},   {DEMO_ICONS, 2, bi_theme_light},   {DEMO_CONSOLE, 1, bi_theme_dark},
-    {DEMO_PLAYER, 2, bi_theme_dark},  {DEMO_SERVER, 2, bi_theme_dark},   {DEMO_WATCH, 2, bi_theme_dark},
-    {DEMO_KEYS, 2, bi_theme_dark},    {DEMO_RADIO, 2, bi_theme_dark},    {DEMO_TRACK, 2, bi_theme_light},
-    {DEMO_SETUP, 2, bi_theme_dark},   {DEMO_MARKS, 2, bi_theme_light},   {WALL + 6, 1, bi_theme_dark},      {WALL + 18, 1, bi_theme_light},
-    {CARD + 2, 3, bi_theme_dark},     {CARD + 9, 3, bi_theme_dark},      {CARD + 12, 3, bi_theme_dark},
-    {CARD + 25, 3, bi_theme_amber},   {CARD + 33, 3, bi_theme_dark},
+    {BOARD, 2, hp_theme_dark},        {DEMO_FLIGHT, 2, hp_theme_dark},   {DEMO_PHOTO, 2, hp_theme_dark},
+    {DEMO_HEALTH, 2, hp_theme_dark},  {DEMO_MONEY, 2, hp_theme_light},   {DEMO_TRIP, 2, hp_theme_dark},
+    {DEMO_WEATHER, 2, hp_theme_dark},  {DEMO_GROOVE, 2, hp_theme_dark},
+    {DEMO_LANGUAGE, 2, hp_theme_dark}, {DEMO_ROOM, 2, hp_theme_light},   {DEMO_RADAR, 2, hp_theme_amber},
+    {DEMO_POWER, 2, hp_theme_dark},   {DEMO_ICONS, 2, hp_theme_light},   {DEMO_CONSOLE, 1, hp_theme_dark},
+    {DEMO_PLAYER, 2, hp_theme_dark},  {DEMO_SERVER, 2, hp_theme_dark},   {DEMO_WATCH, 2, hp_theme_dark},
+    {DEMO_KEYS, 2, hp_theme_dark},    {DEMO_RADIO, 2, hp_theme_dark},    {DEMO_TRACK, 2, hp_theme_light},
+    {DEMO_SETUP, 2, hp_theme_dark},   {DEMO_MARKS, 2, hp_theme_light},   {WALL + 6, 1, hp_theme_dark},      {WALL + 18, 1, hp_theme_light},
+    {CARD + 2, 3, hp_theme_dark},     {CARD + 9, 3, hp_theme_dark},      {CARD + 12, 3, hp_theme_dark},
+    {CARD + 25, 3, hp_theme_amber},   {CARD + 33, 3, hp_theme_dark},
 };
 enum { PAGES = sizeof pages / sizeof *pages };
 
@@ -73,7 +73,7 @@ static void finish(screen *s) {
   s->sending = false;
 }
 
-static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+static void flush(void *user, const hp_rect *r, const uint8_t *px, size_t len, int plane) {
   screen *s = user;
   finish(s);
   ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(s->lcd, r->x, r->y, r->x + r->w, r->y + r->h, px));
@@ -133,29 +133,29 @@ static int battery_percent(int raw) {
   return 100;
 }
 
-static void board_scene(bi_ui *ui, int battery, bool charging, int chip, const int32_t *history) {
+static void board_scene(hp_ui *ui, int battery, bool charging, int chip, const int32_t *history) {
   static const int16_t split[2] = {-10, 1};
   char clock[12];
   uint32_t s = now_ms() / 1000;
   snprintf(clock, sizeof clock, "%02u:%02u", (unsigned)(s / 60 % 100), (unsigned)(s % 60));
-  const char *badges[] = {clock, bi_icon_battery(battery, charging)};
-  bi_opt percent = {.unit = "%", .ink = BI_B};
-  bi_opt degrees = {.unit = "\xC2\xB0" "C", .decimals = 1, .history = history, .history_len = 48};
-  bi_opt kb = {.unit = "KB", .ink = BI_A};
-  bi_rows(ui, 2, split);
-  bi_status(ui, "BISTABLE", badges, 2, NULL);
-  bi_auto(ui, 4, 50, 30);
-  bi_meter(ui, "BATTERY", battery, 0, 100, &percent);
-  bi_value(ui, "CHIP", chip, &degrees);
-  bi_value(ui, "FREE", (int32_t)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), &kb);
-  bi_lamp(ui, charging ? BI_ICON_PLUG " CHARGE" : BI_ICON_PLUG " IDLE", charging, NULL);
-  bi_done(ui);
-  bi_done(ui);
+  const char *badges[] = {clock, hp_icon_battery(battery, charging)};
+  hp_opt percent = {.unit = "%", .ink = HP_B};
+  hp_opt degrees = {.unit = "\xC2\xB0" "C", .decimals = 1, .history = history, .history_len = 48};
+  hp_opt kb = {.unit = "KB", .ink = HP_A};
+  hp_rows(ui, 2, split);
+  hp_status(ui, "BISTABLE", badges, 2, NULL);
+  hp_auto(ui, 4, 50, 30);
+  hp_meter(ui, "BATTERY", battery, 0, 100, &percent);
+  hp_value(ui, "CHIP", chip, &degrees);
+  hp_value(ui, "FREE", (int32_t)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), &kb);
+  hp_lamp(ui, charging ? HP_ICON_PLUG " CHARGE" : HP_ICON_PLUG " IDLE", charging, NULL);
+  hp_done(ui);
+  hp_done(ui);
 }
 
-static int draw_page(bi_ui *ui, uint32_t now, int scene, demo_state *demo, pocket_state *cards, int battery, int chip,
+static int draw_page(hp_ui *ui, uint32_t now, int scene, demo_state *demo, pocket_state *cards, int battery, int chip,
                      const int32_t *warmth) {
-  bi_begin(ui, now);
+  hp_begin(ui, now);
   if (scene == BOARD)
     board_scene(ui, battery, gpio_get_level(PIN_CHARGING), chip, warmth);
   else if (scene >= WALL)
@@ -164,7 +164,7 @@ static int draw_page(bi_ui *ui, uint32_t now, int scene, demo_state *demo, pocke
     pocket_draw(ui, cards, scene - CARD);
   else
     demo_draw(ui, demo, scene);
-  return bi_end(ui);
+  return hp_end(ui);
 }
 
 static int pressed(key *k, int pin, uint32_t now) {
@@ -177,7 +177,7 @@ static int pressed(key *k, int pin, uint32_t now) {
 }
 
 void app_main(void) {
-  static bi_ui ui;
+  static hp_ui ui;
   static screen lcd;
   static demo_state demo;
   static pocket_state cards;
@@ -201,13 +201,13 @@ void app_main(void) {
   ESP_ERROR_CHECK(temperature_sensor_enable(sensor));
 
   uint8_t *strip = heap_caps_malloc(SIZE * ROWS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-  bi_panel panel = {.w = SIZE, .h = SIZE, .format = BI_FMT_565, .zoom = 2, .align = 1, .flags = BI_TWO_STRIPS, .flush = flush, .user = &lcd};
-  if (!strip || !bi_init(&ui, &panel, memory, sizeof memory, strip, SIZE * ROWS * 2)) return;
-  bi_font(&ui, bi_icons, BI_ICONS_SIZE);
-  bi_font(&ui, bi_smooth, BI_SMOOTH_SIZE);
-  bi_font(&ui, demo_zh, sizeof demo_zh);
-  bi_font(&ui, demo_ja, sizeof demo_ja);
-  bi_font(&ui, demo_ko, sizeof demo_ko);
+  hp_panel panel = {.w = SIZE, .h = SIZE, .format = HP_FMT_565, .zoom = 2, .align = 1, .flags = HP_TWO_STRIPS, .flush = flush, .user = &lcd};
+  if (!strip || !hp_init(&ui, &panel, memory, sizeof memory, strip, SIZE * ROWS * 2)) return;
+  hp_font(&ui, hp_icons, HP_ICONS_SIZE);
+  hp_font(&ui, hp_smooth, HP_SMOOTH_SIZE);
+  hp_font(&ui, demo_zh, sizeof demo_zh);
+  hp_font(&ui, demo_ja, sizeof demo_ja);
+  hp_font(&ui, demo_ko, sizeof demo_ko);
   demo_init(&demo);
   pocket_init(&cards);
 
@@ -226,10 +226,10 @@ void app_main(void) {
       at = (at + 1) % PAGES;
       turned = now;
     } else if (hit_ok) {
-      bi_key(&ui, BI_KEY_OK);
+      hp_key(&ui, HP_KEY_OK);
     }
-    if (hit_up) bi_key(&ui, hit_up == 2 ? BI_KEY_BACK : BI_KEY_PREV);
-    if (hit_down) bi_key(&ui, BI_KEY_NEXT);
+    if (hit_up) hp_key(&ui, hit_up == 2 ? HP_KEY_BACK : HP_KEY_PREV);
+    if (hit_down) hp_key(&ui, HP_KEY_NEXT);
 
     if (!measured || now - measured >= 1000) {
       float celsius = 0;
@@ -245,7 +245,7 @@ void app_main(void) {
       panel.palette = pages[at].palette;
       demo_init(&demo);
       pocket_init(&cards);
-      bi_invalidate(&ui);
+      hp_invalidate(&ui);
       stepped = now;
     }
     if (now - stepped >= 120) {
@@ -264,13 +264,13 @@ void app_main(void) {
       lcd.bytes = 0;
       lcd.hash = 2166136261u;
       lcd.checking = true;
-      bi_invalidate(&ui);
+      hp_invalidate(&ui);
       draw_page(&ui, now, pages[at].scene, &demo, &cards, battery, chip, warmth);
       lcd.checking = false;
       printf("page %d scene %d zoom %d result %d hash %08lx bytes %lu time %d us memory %u battery %d%% raw %d chip %d.%d\n", at,
              pages[at].scene, pages[at].zoom, result, (unsigned long)lcd.hash, (unsigned long)lcd.bytes, took,
-             (unsigned)bi_used(&ui), battery, raw, chip / 10, chip % 10);
-    } else if (result >= BI_ERR_MEMORY || (lcd.bytes && now / 1000 != (now - 40) / 1000)) {
+             (unsigned)hp_used(&ui), battery, raw, chip / 10, chip % 10);
+    } else if (result >= HP_ERR_MEMORY || (lcd.bytes && now / 1000 != (now - 40) / 1000)) {
       printf("update result %d bytes %lu time %d us\n", result, (unsigned long)lcd.bytes, took);
     }
     vTaskDelay(pdMS_TO_TICKS(20));

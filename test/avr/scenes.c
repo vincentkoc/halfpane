@@ -2,7 +2,7 @@
 #include "bistable_smooth.h"
 
 static uint8_t photo_px[64 * 48 * 2];
-static const bi_picture demo_lake = {photo_px, 64, 48, BI_PIC_565, false, 0};
+static const hp_picture demo_lake = {photo_px, 64, 48, HP_PIC_565, false, 0};
 #define DEMO_PHOTO_READY
 #include "../../examples/demo.h"
 #include "../../examples/pocket.h"
@@ -25,14 +25,14 @@ typedef struct {
 } shape;
 
 static const shape shapes[] = {
-    {128, 64, BI_FMT_1V, 1, 0, 0},
-    {296, 128, BI_FMT_1H, 1, 0, BI_BISTABLE | BI_OLD_PLANE | BI_PAPER_IS_1},
-    {800, 480, BI_FMT_1H, 1, 0, BI_BISTABLE},
-    {240, 240, BI_FMT_565, 2, 1, 0},
-    {320, 240, BI_FMT_565, 1, 0, 0},
-    {600, 448, BI_FMT_4I, 1, 0, BI_BISTABLE | BI_FULL_ONLY},
-    {48, 64, BI_FMT_1H, 1, 0, 0},
-    {296, 128, BI_FMT_1H, 1, 0, BI_BISTABLE | BI_OLD_PLANE | BI_PAPER_IS_1},
+    {128, 64, HP_FMT_1V, 1, 0, 0},
+    {296, 128, HP_FMT_1H, 1, 0, HP_BISTABLE | HP_OLD_PLANE | HP_PAPER_IS_1},
+    {800, 480, HP_FMT_1H, 1, 0, HP_BISTABLE},
+    {240, 240, HP_FMT_565, 2, 1, 0},
+    {320, 240, HP_FMT_565, 1, 0, 0},
+    {600, 448, HP_FMT_4I, 1, 0, HP_BISTABLE | HP_FULL_ONLY},
+    {48, 64, HP_FMT_1H, 1, 0, 0},
+    {296, 128, HP_FMT_1H, 1, 0, HP_BISTABLE | HP_OLD_PLANE | HP_PAPER_IS_1},
 };
 enum { CARDS_FROM = 6 };
 
@@ -40,16 +40,16 @@ static uint32_t memory[2304], hash;
 static uint8_t strip[5120];
 static demo_state state;
 static pocket_state cards;
-static bi_ui ui;
+static hp_ui ui;
 
-static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+static void flush(void *user, const hp_rect *r, const uint8_t *px, size_t len, int plane) {
   (void)user;
   (void)plane;
   hash = (hash ^ (uint16_t)r->x ^ (uint32_t)(uint16_t)r->y << 16) * 16777619u;
   for (size_t i = 0; i < len; i++) hash = (hash ^ px[i]) * 16777619u;
 }
 
-static void refresh(void *user, const bi_rect *r, int mode) {
+static void refresh(void *user, const hp_rect *r, int mode) {
   (void)user;
   hash = (hash ^ (uint16_t)r->w ^ (uint32_t)(uint16_t)r->h << 16 ^ (uint32_t)mode << 8) * 16777619u;
 }
@@ -65,13 +65,13 @@ static void number(uint32_t v, int digits) {
 }
 
 static void draw(int at, int scene) {
-  bi_panel p = {0};
+  hp_panel p = {0};
   p.w = shapes[at].w;
   p.h = shapes[at].h;
   p.format = shapes[at].format;
   p.zoom = shapes[at].zoom;
   p.flags = shapes[at].flags;
-  p.align = p.flags & BI_BISTABLE ? 8 : 1;
+  p.align = p.flags & HP_BISTABLE ? 8 : 1;
   p.settle_ms = 400;
   p.partial_limit = 3;
   p.live_every_ms = 30000;
@@ -81,18 +81,18 @@ static void draw(int at, int scene) {
   demo_init(&state);
   pocket_init(&cards);
   hash = 2166136261u;
-  if (!bi_init(&ui, &p, memory, sizeof memory, strip, sizeof strip)) return;
-  bi_font(&ui, bi_icons, BI_ICONS_SIZE);
-  if (shapes[at].smooth) bi_font(&ui, bi_smooth, BI_SMOOTH_SIZE);
+  if (!hp_init(&ui, &p, memory, sizeof memory, strip, sizeof strip)) return;
+  hp_font(&ui, hp_icons, HP_ICONS_SIZE);
+  if (shapes[at].smooth) hp_font(&ui, hp_smooth, HP_SMOOTH_SIZE);
   int result = 0;
   for (int i = 0; i < 4; i++) {
-    if (i) bi_touch(&ui, p.w - p.w / 5, p.h - p.h / 4, i < 3);
-    bi_begin(&ui, (uint32_t)i * 40000);
+    if (i) hp_touch(&ui, p.w - p.w / 5, p.h - p.h / 4, i < 3);
+    hp_begin(&ui, (uint32_t)i * 40000);
     if (at >= CARDS_FROM)
       pocket_draw(&ui, &cards, scene);
     else
       demo_draw(&ui, &state, scene);
-    result = bi_end(&ui);
+    result = hp_end(&ui);
     demo_step(&state);
     pocket_step(&cards, 1);
   }

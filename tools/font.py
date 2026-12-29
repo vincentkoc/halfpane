@@ -89,24 +89,24 @@ ICON_HEADER = """#ifndef BISTABLE_ICONS_H
 extern "C" {
 #endif
 
-#define BI_ICONS_SIZE @SIZE@
+#define HP_ICONS_SIZE @SIZE@
 
-extern const uint8_t bi_icons[BI_ICONS_SIZE];
+extern const uint8_t hp_icons[HP_ICONS_SIZE];
 
 @NAMES@
 
-static inline const char *bi_icon_wifi(int level) {
-  static const char *const names[4] = {BI_ICON_WIFI_OFF, BI_ICON_WIFI_1, BI_ICON_WIFI_2, BI_ICON_WIFI_3};
+static inline const char *hp_icon_wifi(int level) {
+  static const char *const names[4] = {HP_ICON_WIFI_OFF, HP_ICON_WIFI_1, HP_ICON_WIFI_2, HP_ICON_WIFI_3};
   return names[level < 0 ? 0 : level > 3 ? 3 : level];
 }
 
-static inline const char *bi_icon_battery(int percent, bool charging) {
-  if (charging) return BI_ICON_BATTERY_CHARGING;
-  return percent < 10   ? BI_ICON_BATTERY_0
-         : percent < 35 ? BI_ICON_BATTERY_1
-         : percent < 65 ? BI_ICON_BATTERY_2
-         : percent < 90 ? BI_ICON_BATTERY_3
-                        : BI_ICON_BATTERY_FULL;
+static inline const char *hp_icon_battery(int percent, bool charging) {
+  if (charging) return HP_ICON_BATTERY_CHARGING;
+  return percent < 10   ? HP_ICON_BATTERY_0
+         : percent < 35 ? HP_ICON_BATTERY_1
+         : percent < 65 ? HP_ICON_BATTERY_2
+         : percent < 90 ? HP_ICON_BATTERY_3
+                        : HP_ICON_BATTERY_FULL;
 }
 
 #ifdef __cplusplus
@@ -126,7 +126,7 @@ use core::ffi::CStr;
 /// The icon font.
 pub fn font() -> &'static [u8] {
     // SAFETY: constant data in the C core.
-    unsafe { &crate::sys::bi_icons }
+    unsafe { &crate::sys::hp_icons }
 }
 
 """
@@ -136,7 +136,7 @@ def make_icons():
     icons = read_icons()
     data = blob({code: art for code, _, art in icons})
     names = "\n".join(
-        f'#define BI_ICON_{name} "' + "".join(f"\\x{b:02X}" for b in chr(code).encode()) + '"'
+        f'#define HP_ICON_{name} "' + "".join(f"\\x{b:02X}" for b in chr(code).encode()) + '"'
         for code, name, _ in icons
     )
     src = ROOT / "src"
@@ -144,7 +144,7 @@ def make_icons():
         LICENCE + ICON_HEADER.replace("@SIZE@", str(len(data))).replace("@NAMES@", names)
     )
     (src / "bistable_icons.c").write_text(
-        LICENCE + f'#include "bistable_icons.h"\n\nconst uint8_t bi_icons[BI_ICONS_SIZE] = {{\n{c_bytes(data)}\n}};\n'
+        LICENCE + f'#include "bistable_icons.h"\n\nconst uint8_t hp_icons[HP_ICONS_SIZE] = {{\n{c_bytes(data)}\n}};\n'
     )
     rust = "\n".join(
         f'/// {name.replace("_", " ").capitalize()}.\npub const {name}: &CStr = c"\\u{{{code:X}}}";'
@@ -246,8 +246,8 @@ SMOOTH_HEADER = """#ifndef BISTABLE_SMOOTH_H
 extern "C" {
 #endif
 
-#define BI_SMOOTH_SIZE %d
-extern const uint8_t bi_smooth[BI_SMOOTH_SIZE];
+#define HP_SMOOTH_SIZE %d
+extern const uint8_t hp_smooth[HP_SMOOTH_SIZE];
 
 #ifdef __cplusplus
 }
@@ -357,7 +357,7 @@ def make_smooth(path):
         " * see fonts/OFL-JetBrainsMono.txt. SPDX-License-Identifier: MIT AND OFL-1.1"
     )
     (ROOT / "src" / "bistable_smooth.c").write_text(
-        f'/* {notice} */\n#include "bistable_smooth.h"\n\nconst uint8_t bi_smooth[BI_SMOOTH_SIZE] = {{\n{c_bytes(data)}\n}};\n'
+        f'/* {notice} */\n#include "bistable_smooth.h"\n\nconst uint8_t hp_smooth[HP_SMOOTH_SIZE] = {{\n{c_bytes(data)}\n}};\n'
     )
     print(f"{len(data):,} bytes")
 

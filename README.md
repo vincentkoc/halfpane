@@ -11,36 +11,36 @@ The core is one C99 file with no dependencies, no heap and no floats. Rust, Go, 
 ```c
 #include "bistable_icons.h"
 
-static bi_ui ui;
-static bi_panel panel;
+static hp_ui ui;
+static hp_panel panel;
 static uint32_t memory[512];
 static uint8_t strip[128 * 8 / 8];
 static int32_t target = 21;
 
-static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane) {
+static void flush(void *user, const hp_rect *r, const uint8_t *px, size_t len, int plane) {
   /* send len bytes to the rectangle r on your screen */
 }
 
 void setup(void) {
-  panel = bi_panel_oled_128x64();
+  panel = hp_panel_oled_128x64();
   panel.flush = flush;
-  bi_init(&ui, &panel, memory, sizeof memory, strip, sizeof strip);
-  bi_font(&ui, bi_icons, BI_ICONS_SIZE);
+  hp_init(&ui, &panel, memory, sizeof memory, strip, sizeof strip);
+  hp_font(&ui, hp_icons, HP_ICONS_SIZE);
 }
 
 void draw(uint32_t now_ms, int32_t battery) {
-  bi_begin(&ui, now_ms);
-  bi_rows(&ui, 2, NULL);
-  bi_meter(&ui, BI_ICON_BATTERY_2 " BATTERY", battery, 0, 100, NULL);
-  if (bi_fader(&ui, "TARGET", &target, 10, 30, NULL) == BI_COMMITTED) {
+  hp_begin(&ui, now_ms);
+  hp_rows(&ui, 2, NULL);
+  hp_meter(&ui, HP_ICON_BATTERY_2 " BATTERY", battery, 0, 100, NULL);
+  if (hp_fader(&ui, "TARGET", &target, 10, 30, NULL) == HP_COMMITTED) {
     /* the user has finished, so save it */
   }
-  bi_done(&ui);
-  bi_end(&ui);
+  hp_done(&ui);
+  hp_end(&ui);
 }
 ```
 
-Call `draw` as often as you like. It returns quickly when nothing changed. `bi_wake_ms` tells you how long you can sleep.
+Call `draw` as often as you like. It returns quickly when nothing changed. `hp_wake_ms` tells you how long you can sleep.
 
 ![Speed and altitude tapes, an artificial horizon and a compass](docs/flight.png)
 

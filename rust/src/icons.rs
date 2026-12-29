@@ -7,7 +7,7 @@ use core::ffi::CStr;
 /// The icon font.
 pub fn font() -> &'static [u8] {
     // SAFETY: constant data in the C core.
-    unsafe { &crate::sys::bi_icons }
+    unsafe { &crate::sys::hp_icons }
 }
 
 /// Wifi off.

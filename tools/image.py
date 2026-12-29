@@ -1,4 +1,4 @@
-"""Turns a PNG or JPEG into a picture for bi_image.
+"""Turns a PNG or JPEG into a picture for hp_image.
 
 uv run --with pillow tools/image.py photo.jpg photo.h --size 200x150
 uv run --with pillow tools/image.py photo.jpg photo.h --size 800x480 --fill --for six
@@ -50,12 +50,12 @@ def main():
             picture = ImageEnhance.Color(picture).enhance(1.35)
     w, h = picture.size
     if a.use == "any":
-        kind, data = "BI_PIC_565", bytearray()
+        kind, data = "HP_PIC_565", bytearray()
         for r, g, b in picture.get_flattened_data() if hasattr(picture, "get_flattened_data") else picture.getdata():
             c = r >> 3 << 11 | g >> 2 << 5 | b >> 3
             data += bytes((c >> 8, c & 255))
     elif a.use == "gray":
-        kind, data = "BI_PIC_GRAY", picture.convert("L").tobytes()
+        kind, data = "HP_PIC_GRAY", picture.convert("L").tobytes()
     else:
         codes = USES[a.use]
         if a.use in ("epaper", "gray4"):
@@ -65,7 +65,7 @@ def main():
         palette.putpalette([v for i in codes for v in REAL[i]] + list(REAL[codes[0]]) * (256 - len(codes)))
         dots = picture.quantize(palette=palette, dither=Image.Dither.FLOYDSTEINBERG).tobytes()
         dots = [codes[d] if d < len(codes) else codes[0] for d in dots]
-        kind, data = "BI_PIC_CODES", bytearray((w + 1) // 2 * h)
+        kind, data = "HP_PIC_CODES", bytearray((w + 1) // 2 * h)
         for i, code in enumerate(dots):
             x, y = i % w, i // w
             data[y * ((w + 1) // 2) + x // 2] |= code << (0 if x & 1 else 4)
@@ -79,7 +79,7 @@ def main():
     else:
         rows = ",\n    ".join(",".join(map(str, data[i : i + 40])) for i in range(0, len(data), 40))
         out.write_text(f"static const uint8_t {name}_px[{len(data)}] = {{\n    {rows}}};\n"
-                       f"static const bi_picture {name} = {{{name}_px, {w}, {h}, {kind}, false, 0}};\n")
+                       f"static const hp_picture {name} = {{{name}_px, {w}, {h}, {kind}, false, 0}};\n")
     print(f"{out}: {w}x{h}, {len(data)} bytes")
 
 

@@ -481,12 +481,12 @@ def main():
         shots = [draw(i).image for i in range(frames)]
         w, h = shots[0].size
         data = b"".join(s.tobytes() for s in shots)
-        code += f"\nstatic const uint8_t {name}_dots[] = {{\n{c_rows(data)}\n}};\nconst bi_drawing bi_art_{name} = {{{name}_dots, {w}, {h}, {frames}}};\n"
-        names += f"/** {name.capitalize()}, {frames} frame{'s' * (frames > 1)}. */\nextern const bi_drawing bi_art_{name};\n"
+        code += f"\nstatic const uint8_t {name}_dots[] = {{\n{c_rows(data)}\n}};\nconst hp_drawing hp_art_{name} = {{{name}_dots, {w}, {h}, {frames}}};\n"
+        names += f"/** {name.capitalize()}, {frames} frame{'s' * (frames > 1)}. */\nextern const hp_drawing hp_art_{name};\n"
         title, count = name.capitalize(), f"{frames} frame{'s' * (frames > 1)}"
-        go += f"\n// Art{title} has {count}.\nfunc Art{title}() *Drawing {{ return &Drawing{{c: C.bi_art_{name}}} }}\n"
-        statics += f"    static bi_art_{name}: sys::Drawing;\n"
-        rust += f"\n/// {title}, {count}.\npub fn {name}() -> Drawing<'static> {{\n    // SAFETY: constant data in the C core.\n    unsafe {{ built_in(&bi_art_{name}) }}\n}}\n"
+        go += f"\n// Art{title} has {count}.\nfunc Art{title}() *Drawing {{ return &Drawing{{c: C.hp_art_{name}}} }}\n"
+        statics += f"    static hp_art_{name}: sys::Drawing;\n"
+        rust += f"\n/// {title}, {count}.\npub fn {name}() -> Drawing<'static> {{\n    // SAFETY: constant data in the C core.\n    unsafe {{ built_in(&hp_art_{name}) }}\n}}\n"
         python += f"{name.upper()} = ({data!r}, {w}, {h}, {frames})\n"
         sheet.append(shots)
         total += len(data)
@@ -495,11 +495,11 @@ def main():
         image = draw(0).image
         (w, h), data = image.size, image.tobytes()
         rule = "Only show it on a product that has earned it."
-        code += f"\nstatic const uint8_t {name}_dots[] = {{\n{c_rows(data)}\n}};\nconst bi_drawing bi_cert_{name} = {{{name}_dots, {w}, {h}, 1}};\n"
-        marks += f"/** {about}. */\nextern const bi_drawing bi_cert_{name};\n"
-        go += f"\n// Cert{name.upper()} is {about}. {rule}\nfunc Cert{name.upper()}() *Drawing {{ return &Drawing{{c: C.bi_cert_{name}}} }}\n"
-        statics += f"    static bi_cert_{name}: sys::Drawing;\n"
-        rust += f"\n/// {about}. {rule}\npub fn cert_{name}() -> Drawing<'static> {{\n    // SAFETY: constant data in the C core.\n    unsafe {{ built_in(&bi_cert_{name}) }}\n}}\n"
+        code += f"\nstatic const uint8_t {name}_dots[] = {{\n{c_rows(data)}\n}};\nconst hp_drawing hp_cert_{name} = {{{name}_dots, {w}, {h}, 1}};\n"
+        marks += f"/** {about}. */\nextern const hp_drawing hp_cert_{name};\n"
+        go += f"\n// Cert{name.upper()} is {about}. {rule}\nfunc Cert{name.upper()}() *Drawing {{ return &Drawing{{c: C.hp_cert_{name}}} }}\n"
+        statics += f"    static hp_cert_{name}: sys::Drawing;\n"
+        rust += f"\n/// {about}. {rule}\npub fn cert_{name}() -> Drawing<'static> {{\n    // SAFETY: constant data in the C core.\n    unsafe {{ built_in(&hp_cert_{name}) }}\n}}\n"
         marks_python += f"{name.upper()} = ({data!r}, {w}, {h}, 1)\n"
         sheet.append([image])
         marks_total += len(data)

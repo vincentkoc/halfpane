@@ -15,14 +15,14 @@ void delay(uint32_t ms) { now_ms += ms; }
 void pinMode(int, int) {}
 int digitalRead(int pin) { return pin == held ? LOW : HIGH; }
 
-static void draw_plain(void *, const bi_rect *r, const uint8_t *px, size_t, int plane) {
-  if (plane != BI_PLANE_NEW) return;
+static void draw_plain(void *, const hp_rect *r, const uint8_t *px, size_t, int plane) {
+  if (plane != HP_PLANE_NEW) return;
   for (int y = 0; y < r->h; y++)
     for (int x = 0; x < r->w; x++) {
       int v;
-      if (panel.format == BI_FMT_1V)
+      if (panel.format == HP_FMT_1V)
         v = px[y / 8 * r->w + x] >> (y & 7) & 1;
-      else if (panel.format == BI_FMT_1H)
+      else if (panel.format == HP_FMT_1H)
         v = px[y * ((r->w + 7) / 8) + x / 8] >> (7 - (x & 7)) & 1;
       else
         v = px[(y * r->w + x) * 2] << 8 | px[(y * r->w + x) * 2 + 1];
@@ -53,9 +53,9 @@ int main() {
   setup();
   run(500);
   drive();
-  void (*real)(void *, const bi_rect *, const uint8_t *, size_t, int) = panel.flush;
+  void (*real)(void *, const hp_rect *, const uint8_t *, size_t, int) = panel.flush;
   panel.flush = draw_plain;
-  bi_invalidate(&ui);
+  hp_invalidate(&ui);
   loop();
   panel.flush = real;
   int marks = 0;

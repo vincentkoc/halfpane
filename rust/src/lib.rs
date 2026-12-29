@@ -17,7 +17,7 @@ pub mod icons;
 /// Smooth letters and icons for colour screens. Add it with [`Ui::font`].
 pub fn smooth() -> &'static [u8] {
     // SAFETY: constant data in the C core.
-    unsafe { &sys::bi_smooth }
+    unsafe { &sys::hp_smooth }
 }
 
 mod sys;
@@ -333,8 +333,8 @@ impl Panel<'_> {
     /// Checks e-paper settings you have changed against what panel makers usually ask for.
     /// Your panel's data sheet has the last word.
     pub fn risks(&self) -> Risks {
-        // SAFETY: `bi_risks` only reads the settings.
-        let found = unsafe { sys::bi_risks(&self.settings()) };
+        // SAFETY: `hp_risks` only reads the settings.
+        let found = unsafe { sys::hp_risks(&self.settings()) };
         Risks {
             rest: found & 1 != 0,
             renew: found & 2 != 0,
@@ -528,7 +528,7 @@ impl<'a> About<'a> {
     /// Writes what it says, such as `FAN, ON`, and returns it.
     pub fn say<'b>(&self, out: &'b mut [u8]) -> &'b str {
         // SAFETY: the core writes at most `out.len()` bytes and returns how many come before the 0.
-        let len = unsafe { sys::bi_say(self.raw, out.as_mut_ptr().cast(), out.len()) };
+        let len = unsafe { sys::hp_say(self.raw, out.as_mut_ptr().cast(), out.len()) };
         core::str::from_utf8(&out[..len]).unwrap_or_default()
     }
 }
@@ -737,7 +737,7 @@ pub fn dither<'p>(
     // SAFETY: the source length was checked by `Picture::new` and both buffers were checked above.
     // The core only reads the panel's format and flags here.
     let ok = unsafe {
-        sys::bi_dither(
+        sys::hp_dither(
             &c_panel,
             &from.raw,
             width.into(),
@@ -826,16 +826,16 @@ impl<'a, D: Device> Ui<'a, D> {
         device: &'a mut D,
     ) -> Result<Self, Error> {
         // SAFETY: takes no arguments and reads no state.
-        assert!(unsafe { sys::bi_ui_size() } <= core::mem::size_of::<sys::Ui>());
+        assert!(unsafe { sys::hp_ui_size() } <= core::mem::size_of::<sys::Ui>());
         let device: *mut D = device;
         // SAFETY: the palettes are constant data in the C core.
         let palette: *const u16 = unsafe {
             match (panel.format, panel.colors) {
                 (_, Colors::Custom(p)) => p.as_ptr(),
-                (Format::Index2, _) => sys::bi_colors_bwry.as_ptr(),
-                (Format::Index4, _) => sys::bi_colors_e6.as_ptr(),
-                (_, Colors::Light) => sys::bi_theme_light.as_ptr(),
-                (_, Colors::Amber) => sys::bi_theme_amber.as_ptr(),
+                (Format::Index2, _) => sys::hp_colors_bwry.as_ptr(),
+                (Format::Index4, _) => sys::hp_colors_e6.as_ptr(),
+                (_, Colors::Light) => sys::hp_theme_light.as_ptr(),
+                (_, Colors::Amber) => sys::hp_theme_amber.as_ptr(),
                 (_, Colors::Dark) => ptr::null(),
             }
         };
@@ -850,9 +850,9 @@ impl<'a, D: Device> Ui<'a, D> {
         });
         let raw = memory.ui.as_mut_ptr();
         // SAFETY: every pointer comes from a borrow that lives for 'a, and `raw` is large enough
-        // for `bi_ui` as asserted above. `bi_init` writes all of it before returning true.
+        // for `hp_ui` as asserted above. `hp_init` writes all of it before returning true.
         let ok = unsafe {
-            sys::bi_init(
+            sys::hp_init(
                 raw,
                 c_panel,
                 memory.words.as_mut_ptr().cast(),
@@ -879,20 +879,20 @@ impl<'a, D: Device> Ui<'a, D> {
     /// Returns false if the data is not a font or there is no room.
     pub fn font(&mut self, font: &'a [u8]) -> bool {
         // SAFETY: the core checks the length and the data is borrowed for 'a.
-        unsafe { sys::bi_font(self.raw, font.as_ptr(), font.len()) }
+        unsafe { sys::hp_font(self.raw, font.as_ptr(), font.len()) }
     }
 
     /// Lays the screen out from right to left. Numbers and Latin words still read from left
     /// to right. Graphs, dials, maps and keyboards keep their direction.
     pub fn rtl(&mut self, on: bool) {
         // SAFETY: `raw` is initialised and exclusively borrowed.
-        unsafe { sys::bi_rtl(self.raw, on) }
+        unsafe { sys::hp_rtl(self.raw, on) }
     }
 
     /// Selects a control by its [`About::id`], for a screen reader that moves by itself.
     pub fn pick(&mut self, id: u32) {
         // SAFETY: as above.
-        unsafe { sys::bi_pick(self.raw, id) }
+        unsafe { sys::hp_pick(self.raw, id) }
     }
 
     /// Draws one frame. `now_ms` may wrap.
@@ -902,13 +902,13 @@ impl<'a, D: Device> Ui<'a, D> {
         draw: impl FnOnce(&mut Frame<'a>),
     ) -> Result<Outcome, Error> {
         // SAFETY: `raw` was initialised by `new` and is exclusively borrowed.
-        unsafe { sys::bi_begin(self.raw, now_ms) };
+        unsafe { sys::hp_begin(self.raw, now_ms) };
         draw(&mut Frame {
             raw: self.raw,
             borrow: PhantomData,
         });
         // SAFETY: as above.
-        match unsafe { sys::bi_end(self.raw) } {
+        match unsafe { sys::hp_end(self.raw) } {
             0 => Ok(Outcome::Idle),
             1 => Ok(Outcome::Drew),
             2 => Ok(Outcome::Waiting),
@@ -921,45 +921,45 @@ impl<'a, D: Device> Ui<'a, D> {
     /// Milliseconds until the next frame is needed, or `None` if only input can change the screen.
     pub fn wake_ms(&self) -> Option<u32> {
         // SAFETY: `raw` is initialised.
-        let ms = unsafe { sys::bi_wake_ms(self.raw) };
+        let ms = unsafe { sys::hp_wake_ms(self.raw) };
         (ms != u32::MAX).then_some(ms)
     }
 
     /// Redraws everything on the next frame.
     pub fn invalidate(&mut self) {
         // SAFETY: `raw` is initialised and exclusively borrowed.
-        unsafe { sys::bi_invalidate(self.raw) }
+        unsafe { sys::hp_invalidate(self.raw) }
     }
 
     /// Sends a key.
     pub fn key(&mut self, key: Key) {
         // SAFETY: as above.
-        unsafe { sys::bi_key(self.raw, key as c_int) }
+        unsafe { sys::hp_key(self.raw, key as c_int) }
     }
 
     /// Sends encoder steps.
     pub fn turn(&mut self, steps: i32) {
         // SAFETY: as above.
-        unsafe { sys::bi_turn(self.raw, steps) }
+        unsafe { sys::hp_turn(self.raw, steps) }
     }
 
     /// Reports the only button: a short press moves, a long press is OK.
     pub fn button(&mut self, down: bool, now_ms: u32) {
         // SAFETY: as above.
-        unsafe { sys::bi_button(self.raw, down, now_ms) }
+        unsafe { sys::hp_button(self.raw, down, now_ms) }
     }
 
     /// Reports a touch.
     pub fn touch(&mut self, x: i32, y: i32, down: bool) {
         // SAFETY: as above.
-        unsafe { sys::bi_touch(self.raw, x, y, down) }
+        unsafe { sys::hp_touch(self.raw, x, y, down) }
     }
 
     /// Sends a key from a real keyboard to the [`Frame::input`] in use: printable ASCII, 8 to delete or 13
     /// to finish.
     pub fn type_key(&mut self, character: u8) {
         // SAFETY: as above.
-        unsafe { sys::bi_type(self.raw, character.into()) }
+        unsafe { sys::hp_type(self.raw, character.into()) }
     }
 
     /// The device.
@@ -1001,61 +1001,61 @@ impl<'f> Frame<'f> {
     /// Splits the cell into equal rows.
     pub fn rows(&mut self, n: u8, draw: impl FnOnce(&mut Self)) {
         // SAFETY: a null weight list means equal shares.
-        unsafe { sys::bi_rows(self.raw, n.into(), ptr::null()) };
+        unsafe { sys::hp_rows(self.raw, n.into(), ptr::null()) };
         self.inside(draw);
     }
 
     /// Splits the cell into rows. Positive shares space, negative is a size in pixels.
     pub fn rows_by(&mut self, weights: &[i16], draw: impl FnOnce(&mut Self)) {
         // SAFETY: the core copies the weights during the call.
-        unsafe { sys::bi_rows(self.raw, weights.len() as c_int, weights.as_ptr()) };
+        unsafe { sys::hp_rows(self.raw, weights.len() as c_int, weights.as_ptr()) };
         self.inside(draw);
     }
 
     /// Splits the cell into equal columns.
     pub fn cols(&mut self, n: u8, draw: impl FnOnce(&mut Self)) {
         // SAFETY: a null weight list means equal shares.
-        unsafe { sys::bi_cols(self.raw, n.into(), ptr::null()) };
+        unsafe { sys::hp_cols(self.raw, n.into(), ptr::null()) };
         self.inside(draw);
     }
 
     /// Splits the cell into columns. Positive shares space, negative is a size in pixels.
     pub fn cols_by(&mut self, weights: &[i16], draw: impl FnOnce(&mut Self)) {
         // SAFETY: the core copies the weights during the call.
-        unsafe { sys::bi_cols(self.raw, weights.len() as c_int, weights.as_ptr()) };
+        unsafe { sys::hp_cols(self.raw, weights.len() as c_int, weights.as_ptr()) };
         self.inside(draw);
     }
 
     /// Picks a grid for `n` cells of at least this size, and pages if they do not fit.
     pub fn auto(&mut self, n: u8, min_w: i16, min_h: i16, draw: impl FnOnce(&mut Self)) {
         // SAFETY: `raw` is valid during a frame.
-        unsafe { sys::bi_auto(self.raw, n.into(), min_w.into(), min_h.into()) };
+        unsafe { sys::hp_auto(self.raw, n.into(), min_w.into(), min_h.into()) };
         self.inside(draw);
     }
 
     /// Frames one cell with a title when there is room.
     pub fn group(&mut self, title: &CStr, draw: impl FnOnce(&mut Self)) {
         // SAFETY: the title is only read during the call.
-        unsafe { sys::bi_group(self.raw, title.as_ptr()) };
+        unsafe { sys::hp_group(self.raw, title.as_ptr()) };
         self.inside(draw);
     }
 
     fn inside(&mut self, draw: impl FnOnce(&mut Self)) {
         draw(self);
         // SAFETY: `raw` is valid during a frame.
-        unsafe { sys::bi_done(self.raw) }
+        unsafe { sys::hp_done(self.raw) }
     }
 
     /// Leaves a cell empty.
     pub fn skip(&mut self) {
         // SAFETY: `raw` is valid during a frame.
-        unsafe { sys::bi_skip(self.raw) }
+        unsafe { sys::hp_skip(self.raw) }
     }
 
     /// The next cell's area.
     pub fn peek(&self) -> Area {
         // SAFETY: `raw` is valid during a frame.
-        let r = unsafe { sys::bi_peek(self.raw) };
+        let r = unsafe { sys::hp_peek(self.raw) };
         Area {
             x: r.x,
             y: r.y,
@@ -1067,33 +1067,33 @@ impl<'f> Frame<'f> {
     /// Bits for the parts the last widget showed.
     pub fn parts(&self) -> i32 {
         // SAFETY: `raw` is valid during a frame.
-        unsafe { sys::bi_parts(self.raw) }
+        unsafe { sys::hp_parts(self.raw) }
     }
 
     /// Wrapped text.
     pub fn label(&mut self, text: &CStr, opt: Opt<'_>) {
         // SAFETY: the core copies what it needs during the call.
-        unsafe { sys::bi_label(self.raw, text.as_ptr(), &opt.to_c()) }
+        unsafe { sys::hp_label(self.raw, text.as_ptr(), &opt.to_c()) }
     }
 
     /// One line, as large as fits.
     pub fn title(&mut self, text: &CStr, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_title(self.raw, text.as_ptr(), &opt.to_c()) }
+        unsafe { sys::hp_title(self.raw, text.as_ptr(), &opt.to_c()) }
     }
 
     /// An icon as large as fits, with an optional name.
     pub fn icon(&mut self, icon: &CStr, label: Option<&CStr>, opt: Opt<'_>) {
         let label = optional(label);
         // SAFETY: as for `label`.
-        unsafe { sys::bi_icon(self.raw, icon.as_ptr(), label, &opt.to_c()) }
+        unsafe { sys::hp_icon(self.raw, icon.as_ptr(), label, &opt.to_c()) }
     }
 
     /// A title with badges on the right. The last badge is the last to go when space runs out.
     pub fn status(&mut self, title: &CStr, badges: &[&CStr], opt: Opt<'_>) {
         let (list, n) = pointers(badges);
         // SAFETY: as for `label`.
-        unsafe { sys::bi_status(self.raw, title.as_ptr(), list.as_ptr(), n, &opt.to_c()) }
+        unsafe { sys::hp_status(self.raw, title.as_ptr(), list.as_ptr(), n, &opt.to_c()) }
     }
 
     /// A row of up to 32 steps. `now` is the step being played.
@@ -1108,7 +1108,7 @@ impl<'f> Frame<'f> {
         let now = now.map_or(-1, c_int::from);
         // SAFETY: as for `label`.
         Event::from_c(unsafe {
-            sys::bi_steps(self.raw, label.as_ptr(), bits, n.into(), now, &opt.to_c())
+            sys::hp_steps(self.raw, label.as_ptr(), bits, n.into(), now, &opt.to_c())
         })
     }
 
@@ -1117,27 +1117,27 @@ impl<'f> Frame<'f> {
         let label = optional(label);
         // SAFETY: the core copies the description, and the pixels are borrowed for as long as the
         // `Ui` that will read them.
-        unsafe { sys::bi_image(self.raw, label, &picture.raw, &opt.to_c()) }
+        unsafe { sys::hp_image(self.raw, label, &picture.raw, &opt.to_c()) }
     }
 
     /// An artificial horizon, in degrees. Nose up and right wing down are positive.
     pub fn horizon(&mut self, label: Option<&CStr>, pitch: i32, roll: i32, opt: Opt<'_>) {
         let label = optional(label);
         // SAFETY: as for `label`.
-        unsafe { sys::bi_horizon(self.raw, label, pitch, roll, &opt.to_c()) }
+        unsafe { sys::hp_horizon(self.raw, label, pitch, roll, &opt.to_c()) }
     }
 
     /// A tape that slides past a number. `opt.step` is the distance between numbers, 10 by default.
     pub fn tape(&mut self, label: &CStr, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_tape(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
+        unsafe { sys::hp_tape(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
     }
 
     /// A compass card. `bug` marks a bearing.
     pub fn compass(&mut self, label: &CStr, heading: i32, bug: Option<u16>, opt: Opt<'_>) {
         let bug = bug.map_or(-1, c_int::from);
         // SAFETY: as for `label`.
-        unsafe { sys::bi_compass(self.raw, label.as_ptr(), heading, bug, &opt.to_c()) }
+        unsafe { sys::hp_compass(self.raw, label.as_ptr(), heading, bug, &opt.to_c()) }
     }
 
     /// Rows of readings from 0 to 255 as shades, newest at the top. `data` holds rows of `across` bytes,
@@ -1159,7 +1159,7 @@ impl<'f> Frame<'f> {
         // SAFETY: `Cell<u8>` has the layout of `u8`, `data` holds at least `across * rows` of them for as
         // long as the `Ui` that reads them, and cells cannot be written from another thread meanwhile.
         unsafe {
-            sys::bi_waterfall(
+            sys::hp_waterfall(
                 self.raw,
                 label,
                 data.as_ptr().cast(),
@@ -1176,7 +1176,7 @@ impl<'f> Frame<'f> {
         let label = optional(label);
         // SAFETY: as for `label`.
         unsafe {
-            sys::bi_trail(
+            sys::hp_trail(
                 self.raw,
                 label,
                 path.as_ptr(),
@@ -1192,7 +1192,7 @@ impl<'f> Frame<'f> {
         let ((left, n), (right, m)) = (pointers(names), pointers(values));
         // SAFETY: as for `table`.
         unsafe {
-            sys::bi_callout(
+            sys::hp_callout(
                 self.raw,
                 x.into(),
                 y.into(),
@@ -1214,7 +1214,7 @@ impl<'f> Frame<'f> {
         }
         // SAFETY: `text` ends with a 0 inside its length, and the core keeps it that way.
         Event::from_c(unsafe {
-            sys::bi_input(
+            sys::hp_input(
                 self.raw,
                 label.as_ptr(),
                 text.as_mut_ptr().cast(),
@@ -1229,7 +1229,7 @@ impl<'f> Frame<'f> {
         let label = optional(label);
         // SAFETY: the core copies the description, and the bits are borrowed for as long as the `Ui` that
         // will read them.
-        unsafe { sys::bi_art(self.raw, label, &art.raw, frame, &opt.to_c()) }
+        unsafe { sys::hp_art(self.raw, label, &art.raw, frame, &opt.to_c()) }
     }
 
     /// A QR code for up to 134 bytes of text. It is always dark on light. Returns false if the text is too
@@ -1237,7 +1237,7 @@ impl<'f> Frame<'f> {
     pub fn qr(&mut self, label: Option<&CStr>, text: &CStr, opt: Opt<'_>) -> bool {
         let label = optional(label);
         // SAFETY: as for `label`.
-        unsafe { sys::bi_qr(self.raw, label, text.as_ptr(), &opt.to_c()) }
+        unsafe { sys::hp_qr(self.raw, label, text.as_ptr(), &opt.to_c()) }
     }
 
     /// What is being edited: `big` in a solid block, with a name and a note beside it.
@@ -1245,7 +1245,7 @@ impl<'f> Frame<'f> {
         let label = optional(label);
         let note = optional(note);
         // SAFETY: as for `label`.
-        unsafe { sys::bi_plate(self.raw, label, big.as_ptr(), note, &opt.to_c()) }
+        unsafe { sys::hp_plate(self.raw, label, big.as_ptr(), note, &opt.to_c()) }
     }
 
     /// Up to 32 upright meters side by side. `names` may be empty, and `at` marks one of them.
@@ -1266,7 +1266,7 @@ impl<'f> Frame<'f> {
         };
         // SAFETY: as for `label`, and both lists hold at least `n` items.
         unsafe {
-            sys::bi_levels(
+            sys::hp_levels(
                 self.raw,
                 label,
                 list,
@@ -1285,14 +1285,14 @@ impl<'f> Frame<'f> {
         let label = optional(label);
         let n = data.len() as c_int;
         // SAFETY: as for `label`.
-        unsafe { sys::bi_curve(self.raw, label, data.as_ptr(), n, lo, hi, &opt.to_c()) }
+        unsafe { sys::hp_curve(self.raw, label, data.as_ptr(), n, lo, hi, &opt.to_c()) }
     }
 
     /// A needle meter.
     pub fn vu(&mut self, label: Option<&CStr>, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
         let label = optional(label);
         // SAFETY: as for `label`.
-        unsafe { sys::bi_vu(self.raw, label, value, lo, hi, &opt.to_c()) }
+        unsafe { sys::hp_vu(self.raw, label, value, lo, hi, &opt.to_c()) }
     }
 
     /// A recording as a waveform. The part inside `solid` is solid, and the rest is faint.
@@ -1306,7 +1306,7 @@ impl<'f> Frame<'f> {
         let label = optional(label);
         // SAFETY: as for `label`.
         unsafe {
-            sys::bi_wave(
+            sys::hp_wave(
                 self.raw,
                 label,
                 data.as_ptr(),
@@ -1326,7 +1326,7 @@ impl<'f> Frame<'f> {
             None => (ptr::null(), n),
         };
         // SAFETY: as for `label`, and both lists hold at least `n` items.
-        unsafe { sys::bi_hints(self.raw, list.as_ptr(), values, n, &opt.to_c()) }
+        unsafe { sys::hp_hints(self.raw, list.as_ptr(), values, n, &opt.to_c()) }
     }
 
     /// A value with a middle, such as pan. `ends` names the low and the high end.
@@ -1341,7 +1341,7 @@ impl<'f> Frame<'f> {
     ) -> Event {
         // SAFETY: as for `label`.
         Event::from_c(unsafe {
-            sys::bi_balance(
+            sys::hp_balance(
                 self.raw,
                 label.as_ptr(),
                 ends.0.as_ptr(),
@@ -1357,26 +1357,26 @@ impl<'f> Frame<'f> {
     /// A number.
     pub fn value(&mut self, label: &CStr, value: i32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_value(self.raw, label.as_ptr(), value, &opt.to_c()) }
+        unsafe { sys::hp_value(self.raw, label.as_ptr(), value, &opt.to_c()) }
     }
 
     /// A number with a bar.
     pub fn meter(&mut self, label: &CStr, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_meter(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
+        unsafe { sys::hp_meter(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
     }
 
     /// A number on a ruler.
     pub fn scale(&mut self, label: &CStr, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_scale(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
+        unsafe { sys::hp_scale(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
     }
 
     /// Past values as a graph.
     pub fn spark(&mut self, label: &CStr, data: &[i32], opt: Opt<'_>) {
         // SAFETY: as for `label`.
         unsafe {
-            sys::bi_spark(
+            sys::hp_spark(
                 self.raw,
                 label.as_ptr(),
                 data.as_ptr(),
@@ -1389,7 +1389,7 @@ impl<'f> Frame<'f> {
     /// An indicator.
     pub fn lamp(&mut self, label: &CStr, on: bool, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_lamp(self.raw, label.as_ptr(), on, &opt.to_c()) }
+        unsafe { sys::hp_lamp(self.raw, label.as_ptr(), on, &opt.to_c()) }
     }
 
     /// A round plot. `sweep` is 0 to 255 around the circle.
@@ -1397,7 +1397,7 @@ impl<'f> Frame<'f> {
         let sweep = sweep.map_or(-1, c_int::from);
         // SAFETY: as for `label`.
         unsafe {
-            sys::bi_scope(
+            sys::hp_scope(
                 self.raw,
                 label.as_ptr(),
                 blips.as_ptr(),
@@ -1420,7 +1420,7 @@ impl<'f> Frame<'f> {
         let (names, n) = pointers(lanes);
         // SAFETY: as for `label`.
         unsafe {
-            sys::bi_timeline(
+            sys::hp_timeline(
                 self.raw,
                 names.as_ptr(),
                 n,
@@ -1437,7 +1437,7 @@ impl<'f> Frame<'f> {
     /// A number inside a dial.
     pub fn gauge(&mut self, label: &CStr, value: i32, lo: i32, hi: i32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_gauge(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
+        unsafe { sys::hp_gauge(self.raw, label.as_ptr(), value, lo, hi, &opt.to_c()) }
     }
 
     /// Values side by side as columns.
@@ -1445,7 +1445,7 @@ impl<'f> Frame<'f> {
         let n = data.len() as c_int;
         // SAFETY: as for `label`.
         unsafe {
-            sys::bi_bars(
+            sys::hp_bars(
                 self.raw,
                 label.as_ptr(),
                 data.as_ptr(),
@@ -1460,19 +1460,19 @@ impl<'f> Frame<'f> {
     /// A clock or a countdown, from seconds.
     pub fn time(&mut self, label: &CStr, seconds: i32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_time(self.raw, label.as_ptr(), seconds, &opt.to_c()) }
+        unsafe { sys::hp_time(self.raw, label.as_ptr(), seconds, &opt.to_c()) }
     }
 
     /// A number and how far it moved.
     pub fn change(&mut self, label: &CStr, value: i32, before: i32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_change(self.raw, label.as_ptr(), value, before, &opt.to_c()) }
+        unsafe { sys::hp_change(self.raw, label.as_ptr(), value, before, &opt.to_c()) }
     }
 
     /// A number out of a total.
     pub fn count(&mut self, label: &CStr, value: i32, of: i32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_count(self.raw, label.as_ptr(), value, of, &opt.to_c()) }
+        unsafe { sys::hp_count(self.raw, label.as_ptr(), value, of, &opt.to_c()) }
     }
 
     /// Up to 32 names with their values.
@@ -1480,7 +1480,7 @@ impl<'f> Frame<'f> {
         let ((left, n), (right, m)) = (pointers(names), pointers(values));
         // SAFETY: as for `label`, and both lists hold at least the smaller count.
         unsafe {
-            sys::bi_table(
+            sys::hp_table(
                 self.raw,
                 left.as_ptr(),
                 right.as_ptr(),
@@ -1494,20 +1494,20 @@ impl<'f> Frame<'f> {
     pub fn log(&mut self, lines: &[&CStr], opt: Opt<'_>) {
         let (list, n) = pointers(&lines[lines.len().saturating_sub(MAX_NAMES)..]);
         // SAFETY: as for `label`.
-        unsafe { sys::bi_log(self.raw, list.as_ptr(), n, &opt.to_c()) }
+        unsafe { sys::hp_log(self.raw, list.as_ptr(), n, &opt.to_c()) }
     }
 
     /// A message with an icon.
     pub fn notice(&mut self, icon: &CStr, text: &CStr, opt: Opt<'_>) {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_notice(self.raw, icon.as_ptr(), text.as_ptr(), &opt.to_c()) }
+        unsafe { sys::hp_notice(self.raw, icon.as_ptr(), text.as_ptr(), &opt.to_c()) }
     }
 
     /// Piano keys from note `low`, where 0 is a C. Bit 0 of `down` is the first key.
     pub fn keys(&mut self, label: &CStr, low: u8, n: u8, down: u32, opt: Opt<'_>) {
         // SAFETY: as for `label`.
         unsafe {
-            sys::bi_keys(
+            sys::hp_keys(
                 self.raw,
                 label.as_ptr(),
                 low.into(),
@@ -1523,7 +1523,7 @@ impl<'f> Frame<'f> {
         let (list, n) = pointers(names);
         // SAFETY: as for `label`.
         Event::from_c(unsafe {
-            sys::bi_list(
+            sys::hp_list(
                 self.raw,
                 label.as_ptr(),
                 list.as_ptr(),
@@ -1545,7 +1545,7 @@ impl<'f> Frame<'f> {
         let (list, n) = pointers(names);
         // SAFETY: as for `label`.
         let hit = unsafe {
-            sys::bi_pads(
+            sys::hp_pads(
                 self.raw,
                 label.as_ptr(),
                 list.as_ptr(),
@@ -1569,20 +1569,20 @@ impl<'f> Frame<'f> {
     ) -> Event {
         // SAFETY: as for `label`.
         Event::from_c(unsafe {
-            sys::bi_range(self.raw, label.as_ptr(), from, to, lo, hi, &opt.to_c())
+            sys::hp_range(self.raw, label.as_ptr(), from, to, lo, hi, &opt.to_c())
         })
     }
 
     /// A button.
     pub fn press(&mut self, label: &CStr, opt: Opt<'_>) -> bool {
         // SAFETY: as for `label`.
-        unsafe { sys::bi_press(self.raw, label.as_ptr(), &opt.to_c()) == 2 }
+        unsafe { sys::hp_press(self.raw, label.as_ptr(), &opt.to_c()) == 2 }
     }
 
     /// An on/off switch.
     pub fn switch(&mut self, label: &CStr, on: &mut bool, opt: Opt<'_>) -> Event {
         // SAFETY: as for `label`.
-        Event::from_c(unsafe { sys::bi_switch(self.raw, label.as_ptr(), on, &opt.to_c()) })
+        Event::from_c(unsafe { sys::hp_switch(self.raw, label.as_ptr(), on, &opt.to_c()) })
     }
 
     /// One of up to 32 names.
@@ -1596,7 +1596,7 @@ impl<'f> Frame<'f> {
         let (list, n) = pointers(names);
         // SAFETY: as for `label`.
         Event::from_c(unsafe {
-            sys::bi_select(
+            sys::hp_select(
                 self.raw,
                 label.as_ptr(),
                 list.as_ptr(),
@@ -1609,19 +1609,19 @@ impl<'f> Frame<'f> {
 
     control!(
         /// A slider.
-        fader, bi_fader
+        fader, hp_fader
     );
     control!(
         /// A tall ruler with a tag that carries the number.
-        ruler, bi_ruler
+        ruler, hp_ruler
     );
     control!(
         /// A dial.
-        knob, bi_knob
+        knob, hp_knob
     );
     control!(
         /// A number with minus and plus.
-        stepper, bi_stepper
+        stepper, hp_stepper
     );
 
     /// Two values on a pad.
@@ -1635,6 +1635,6 @@ impl<'f> Frame<'f> {
         opt: Opt<'_>,
     ) -> Event {
         // SAFETY: as for `label`.
-        Event::from_c(unsafe { sys::bi_xy(self.raw, label.as_ptr(), x, y, lo, hi, &opt.to_c()) })
+        Event::from_c(unsafe { sys::hp_xy(self.raw, label.as_ptr(), x, y, lo, hi, &opt.to_c()) })
     }
 }

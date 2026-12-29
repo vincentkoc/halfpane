@@ -9,50 +9,50 @@ extern "C" {
 #endif
 
 /** Metronome, 3 frames. */
-extern const bi_drawing bi_art_metronome;
+extern const hp_drawing hp_art_metronome;
 /** Tape, 4 frames. */
-extern const bi_drawing bi_art_tape;
+extern const hp_drawing hp_art_tape;
 /** Plug, 1 frame. */
-extern const bi_drawing bi_art_plug;
+extern const hp_drawing hp_art_plug;
 /** Cup, 3 frames. */
-extern const bi_drawing bi_art_cup;
+extern const hp_drawing hp_art_cup;
 /** Plant, 3 frames. */
-extern const bi_drawing bi_art_plant;
+extern const hp_drawing hp_art_plant;
 /** Hourglass, 4 frames. */
-extern const bi_drawing bi_art_hourglass;
+extern const hp_drawing hp_art_hourglass;
 /** Bulb, 2 frames. */
-extern const bi_drawing bi_art_bulb;
+extern const hp_drawing hp_art_bulb;
 /** Fan, 3 frames. */
-extern const bi_drawing bi_art_fan;
+extern const hp_drawing hp_art_fan;
 /** Dice, 6 frames. */
-extern const bi_drawing bi_art_dice;
+extern const hp_drawing hp_art_dice;
 /** Speaker, 3 frames. */
-extern const bi_drawing bi_art_speaker;
+extern const hp_drawing hp_art_speaker;
 /** Moon, 8 frames. */
-extern const bi_drawing bi_art_moon;
+extern const hp_drawing hp_art_moon;
 /** Cat, 2 frames. */
-extern const bi_drawing bi_art_cat;
+extern const hp_drawing hp_art_cat;
 /** Printer, 3 frames. */
-extern const bi_drawing bi_art_printer;
+extern const hp_drawing hp_art_printer;
 /** Camera, 2 frames. */
-extern const bi_drawing bi_art_camera;
+extern const hp_drawing hp_art_camera;
 
 /*
  * Certification marks for a settings page. A mark is a legal claim about the finished product, and Bistable
  * itself is not certified. Only show one your product has earned, and see "Certification marks" in the guide.
  */
 /** CE, for the European Union. */
-extern const bi_drawing bi_cert_ce;
+extern const hp_drawing hp_cert_ce;
 /** UKCA, for Great Britain. */
-extern const bi_drawing bi_cert_ukca;
+extern const hp_drawing hp_cert_ukca;
 /** FCC, for the United States. */
-extern const bi_drawing bi_cert_fcc;
+extern const hp_drawing hp_cert_fcc;
 /** CCC, for China. */
-extern const bi_drawing bi_cert_ccc;
+extern const hp_drawing hp_cert_ccc;
 /** KC, for South Korea. */
-extern const bi_drawing bi_cert_kc;
+extern const hp_drawing hp_cert_kc;
 /** Do not put in the bin, for the European Union. */
-extern const bi_drawing bi_cert_weee;
+extern const hp_drawing hp_cert_weee;
 
 #ifdef __cplusplus
 }
