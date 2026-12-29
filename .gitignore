@@ -8,3 +8,5 @@ node_modules/
 dependencies.lock
 .mpy_ld_cache/
 .wrangler/
+sdkconfig
+sdkconfig.old

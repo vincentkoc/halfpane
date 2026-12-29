@@ -92,9 +92,10 @@ Every control works by touch, keys, an encoder or a single button. Your program 
 | Where | Result |
 |---|---|
 | ESP32-S3, 240×240 ST7789 color screen | Runs. 28 test screens match the desktop build pixel for pixel |
-| ESP-IDF 5.4.2 | Both examples build |
+| ESP-IDF 5.4.2 | All three examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
-| E-paper panels | Simulator only |
+| Adafruit MagTag, the version before 2025, with a 296×128 e-paper screen | Runs. 8 pages match the desktop build pixel for pixel. A full refresh takes 2.8 seconds, a part of the screen 0.6 |
+| Other e-paper panels | Simulator only |
 | Arduino Mega 2560 | 224 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
 | Raspberry Pi Pico | All three Arduino sketches build, and so does the TinyGo test. Not yet run on a board |
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
@@ -120,6 +121,7 @@ This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and
 
 ## Examples
 
+- [`examples/magtag`](examples/magtag): the Adafruit MagTag from before 2025, with its four buttons. Newer ones have a different display chip
 - [`examples/esp32-lcd154`](examples/esp32-lcd154): ESP32-S3 with a 1.54-inch color screen, three buttons and a battery
 - [`examples/idf`](examples/idf): the smallest ESP-IDF project
 - [`examples/OledSynth`](examples/OledSynth), [`EpaperPower`](examples/EpaperPower), [`TftRoom`](examples/TftRoom): Arduino sketches. `TftRoom` needs more memory than a Mega has
