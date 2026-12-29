@@ -111,11 +111,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: Bistable
+          path: Halfpane
       - uses: arduino/setup-arduino-cli@v2
       - run: arduino-cli core update-index && arduino-cli core install "${{ matrix.core }}"
       - run: arduino-cli lib install "${{ matrix.libs }}"
-      - run: arduino-cli compile --warnings default -b "${{ matrix.board }}" --library Bistable "Bistable/examples/${{ matrix.sketch }}"
+      - run: arduino-cli compile --warnings default -b "${{ matrix.board }}" --library Halfpane "Halfpane/examples/${{ matrix.sketch }}"
 
   avr:
     runs-on: ubuntu-24.04
@@ -142,5 +142,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq clang lld
-      - run: OUT=build/bistable.wasm tools/wasm.sh
-      - run: node test/web.mjs build/bistable.wasm && node test/web.mjs site/bistable.wasm
+      - run: OUT=build/halfpane.wasm tools/wasm.sh
+      - run: node test/web.mjs build/halfpane.wasm && node test/web.mjs site/bistable.wasm
