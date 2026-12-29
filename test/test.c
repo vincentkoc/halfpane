@@ -586,7 +586,7 @@ static void test_refresh_plan(void) {
   single(r, 2, &m, 10);
   CHECK(r->ui.refreshing && bi_wake_ms(&r->ui) == 0, "still busy");
   for (uint32_t t = 20; t < 60; t += 10) single(r, 2, &m, t);
-  CHECK(bi_wake_ms(&r->ui) == 3600000u || bi_wake_ms(&r->ui) == BI_NEVER, "idle wake %u", bi_wake_ms(&r->ui));
+  CHECK(bi_wake_ms(&r->ui) == RENEW_MS - 50, "idle wake %u", bi_wake_ms(&r->ui));
   uint32_t t = 100;
   for (int i = 0; i < 4; i++) {
     m.v[0]++;
@@ -603,6 +603,91 @@ static void test_refresh_plan(void) {
   single(r, 3, &m, 1000);
   CHECK(r->dev.partials == 1, "live is due");
   free(r);
+}
+
+static int show_title(rig *r, const char *text, uint32_t now) {
+  bi_begin(&r->ui, now);
+  bi_title(&r->ui, text, NULL);
+  return bi_end(&r->ui);
+}
+
+static void test_care(void) {
+  bi_panel slow[] = {bi_panel_epd_bwr_296x128(), bi_panel_epd_bwry_250x122(), bi_panel_epd_e6_800x480()};
+  slow[2].w = 320;
+  slow[2].h = 160;
+  for (int i = 0; i < 3; i++) {
+    rig *r = make(slow[i], 0);
+    r->dev.panel.busy = NULL;
+    uint32_t from = i ? 0xFFFFF000u : 5;
+    CHECK(show_title(r, "ONE", from) == BI_DREW, "the first picture shows at once");
+    CHECK(show_title(r, "TWO", from + 1000) == BI_WAITING, "the panel must rest");
+    CHECK(bi_wake_ms(&r->ui) == REST_MS - 1000, "wake %u", bi_wake_ms(&r->ui));
+    bi_invalidate(&r->ui);
+    CHECK(show_title(r, "TWO", from + REST_MS - 1) == BI_WAITING && bi_wake_ms(&r->ui) == 1, "invalidate must rest too");
+    CHECK(show_title(r, "TWO", from + REST_MS) == BI_DREW, "the rest is over");
+    CHECK(show_title(r, "TWO", from + REST_MS + 1) == BI_IDLE, "nothing is left to show");
+    CHECK(r->dev.fulls == 2 && r->dev.partials == 0, "%d full, %d partial", r->dev.fulls, r->dev.partials);
+    r->dev.panel.rest_ms = 0;
+    CHECK(show_title(r, "THREE", from + REST_MS + 2) == BI_DREW, "the rest can be turned off");
+    free(r);
+  }
+
+  rig *r = make(bi_panel_epd_296x128(), 0);
+  r->dev.panel.busy = NULL;
+  show_title(r, "STILL", 0);
+  CHECK(show_title(r, "STILL", 10) == BI_IDLE && bi_wake_ms(&r->ui) == RENEW_MS - 10, "wake %u", bi_wake_ms(&r->ui));
+  CHECK(show_title(r, "STILL", RENEW_MS - 1) == BI_IDLE && bi_wake_ms(&r->ui) == 1, "too soon to renew");
+  CHECK(show_title(r, "STILL", RENEW_MS) == BI_DREW && r->dev.fulls == 2, "a still picture is renewed each day");
+  CHECK(bi_wake_ms(&r->ui) == RENEW_MS, "wake after renewing %u", bi_wake_ms(&r->ui));
+  r->dev.panel.renew_ms = 0;
+  CHECK(show_title(r, "STILL", RENEW_MS * 3) == BI_IDLE && bi_wake_ms(&r->ui) == BI_NEVER, "renewing can be turned off");
+  free(r);
+
+  bi_panel safe[] = {bi_panel_epd_212x104(), bi_panel_epd_250x122(), bi_panel_epd_296x128(), bi_panel_epd_400x300(),
+                     bi_panel_epd_800x480(), slow[0], slow[1], slow[2], bi_panel_oled_128x64(), bi_panel_tft_320x240(),
+                     bi_panel_web(100, 100, 1)};
+  for (size_t i = 0; i < sizeof safe / sizeof *safe; i++) CHECK(!bi_risks(&safe[i]), "preset %d has risks", (int)i);
+  bi_panel p = slow[0];
+  p.rest_ms = REST_MS - 1;
+  CHECK(bi_risks(&p) == BI_RISK_REST, "short rest");
+  p = slow[0];
+  p.flags &= (uint8_t)~BI_FULL_ONLY;
+  CHECK(bi_risks(&p) == BI_RISK_PARTIAL, "part refreshes on three colors");
+  p = safe[2];
+  p.renew_ms = RENEW_MS + 1;
+  CHECK(bi_risks(&p) == BI_RISK_RENEW, "a day without a refresh");
+  p = safe[2];
+  p.partial_limit = 0;
+  CHECK(!bi_risks(&p), "a full refresh each hour is enough");
+  p.full_every_ms = 0;
+  CHECK(bi_risks(&p) == BI_RISK_PARTIAL, "ghosts are never cleared");
+}
+
+static double light_of(uint16_t color) {
+  double part[3] = {(color >> 11) / 31.0, (color >> 5 & 63) / 63.0, (color & 31) / 31.0};
+  for (int i = 0; i < 3; i++) {
+    double v = part[i], base = (v + 0.055) / 1.055, root = 1;
+    for (int k = 0; k < 40; k++) root = (4 * root + base / (root * root * root * root)) / 5;
+    part[i] = v <= 0.04045 ? v / 12.92 : base * base * root * root;
+  }
+  return 0.2126 * part[0] + 0.7152 * part[1] + 0.0722 * part[2];
+}
+
+static double contrast(uint16_t a, uint16_t b) {
+  double x = light_of(a) + 0.05, y = light_of(b) + 0.05;
+  return x > y ? x / y : y / x;
+}
+
+static void test_contrast(void) {
+  CHECK(contrast(0, 0xFFFF) > 20.99 && contrast(0, 0xFFFF) < 21.01, "black on white is 21");
+  CHECK(contrast(BI_RGB(128, 128, 128), 0xFFFF) > 3.7 && contrast(BI_RGB(128, 128, 128), 0xFFFF) < 4, "gray on white is 3.9");
+  const uint16_t *themes[] = {bi_theme_dark, bi_theme_light, bi_theme_amber};
+  for (int t = 0; t < 3; t++)
+    for (int ink = BI_INK; ink < BI_INKS; ink++)
+      for (int on = 0; on < 2 && ink != BI_GROUND; on++) {
+        double c = contrast(themes[t][ink], themes[t][on ? BI_GROUND : BI_PAPER]);
+        CHECK(c >= 4.5, "theme %d ink %d on %s is %.2f", t, ink, on ? "ground" : "paper", c);
+      }
 }
 
 static void test_limits(void) {
@@ -718,7 +803,7 @@ static void test_colors(void) {
     red.ink = BI_C;
     int counts[16] = {0};
     for (uint32_t t = 0; t < 3; t++) {
-      bi_begin(&r->ui, t);
+      bi_begin(&r->ui, t * REST_MS);
       bi_title(&r->ui, t ? "HOT!" : "HOT", &red);
       CHECK(bi_end(&r->ui) == BI_DREW || t == 2, "draw %u", t);
     }
@@ -1131,7 +1216,8 @@ int main(int argc, char **argv) {
     void (*run)(void);
   } tests[] = {{"strips", test_strips}, {"pair", test_two_strips},       {"detail", test_detail},   {"button", test_one_button},
                {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
-               {"limits", test_limits},       {"paging", test_paging},
+               {"limits", test_limits},       {"care", test_care},           {"contrast", test_contrast},
+                     {"paging", test_paging},
                {"fonts", test_fonts},         {"colors", test_colors}, {"qr", test_qr}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures}, {"input", test_input}, {"callout", test_callout},
                {"golden", test_golden},       {"parity", test_parity}};
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {

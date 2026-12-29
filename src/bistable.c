@@ -1,3 +1,4 @@
+/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
 #include "bistable.h"
 
 #ifndef BI_FORMATS
@@ -20,6 +21,8 @@ enum { BUTTON_UP, BUTTON_DOWN, BUTTON_HELD };
 #define TH 7
 #define ROW 9
 #define LONG_PRESS_MS 500u
+#define REST_MS 180000u
+#define RENEW_MS 86400000u
 
 #ifdef __GNUC__
 #define SHARED static __attribute__((noinline))
@@ -755,7 +758,7 @@ static void op_art(const void *at, const bi_cmd *c, const uint8_t *data) {
   draw_bits(r, borrowed(data), c->w, c->h, (c->w + 7) & ~7, r->x, r->y, c->a * r->zoom, c->ink);
 }
 
-enum { QR_EDGE = 2 };
+enum { QR_EDGE = 4 };
 
 static void op_qr(const void *at, const bi_cmd *c, const uint8_t *data) {
   const raster *r = at;
@@ -1983,6 +1986,17 @@ SHARED uint32_t until(uint32_t now, uint32_t since, uint32_t wait) {
   return gone >= wait ? 0 : wait - gone;
 }
 
+static uint32_t cleaning_in(const bi_ui *ui) {
+  const bi_panel *p = ui->panel;
+  uint32_t due = BI_NEVER;
+  if (p->full_every_ms && ui->partials) due = until(ui->now, ui->last_full, p->full_every_ms);
+  if (p->renew_ms && ui->lit) {
+    uint32_t renew = until(ui->now, ui->last_refresh, p->renew_ms);
+    if (renew < due) due = renew;
+  }
+  return due;
+}
+
 static int show(bi_ui *ui) {
   const bi_panel *p = ui->panel;
   bool holds = BI_EPAPER && p->flags & BI_BISTABLE;
@@ -2018,14 +2032,15 @@ static int show(bi_ui *ui) {
     remember(ui);
     return BI_DREW;
   }
-  bool clean = ui->redraw;
-  if (p->full_every_ms && ui->partials) {
-    uint32_t due = until(ui->now, ui->last_full, p->full_every_ms);
-    if (!due) clean = true;
-    if (due < wait) wait = due;
+  uint32_t cleaning = cleaning_in(ui), rest = ui->lit ? until(ui->now, ui->last_refresh, p->rest_ms) : 0;
+  bool clean = ui->redraw || !cleaning;
+  if (rest) {
+    if (clean || wait < rest) wait = rest;
+    if (cleaning < rest) cleaning = rest;
+    clean = false;
   }
   if (!clean && wait) {
-    ui->wake = wait;
+    ui->wake = wait < cleaning ? wait : cleaning;
     return wait == BI_NEVER ? BI_IDLE : BI_WAITING;
   }
   if (p->flags & BI_FULL_ONLY || (p->partial_limit && ui->partials >= p->partial_limit)) clean = true;
@@ -2033,6 +2048,7 @@ static int show(bi_ui *ui) {
   paint_new(ui, ui->refresh_rect);
   if (p->refresh) p->refresh(p->user, &ui->refresh_rect, clean ? BI_REFRESH_FULL : BI_REFRESH_PARTIAL);
   ui->last_refresh = ui->now;
+  ui->lit = true;
   if (clean) {
     ui->last_full = ui->now;
     ui->partials = 0;
@@ -2043,7 +2059,7 @@ static int show(bi_ui *ui) {
   ui->refreshing = true;
   remember(ui);
   bi_poll(ui, ui->now);
-  ui->wake = ui->refreshing ? 0 : BI_NEVER;
+  ui->wake = ui->refreshing ? 0 : cleaning_in(ui);
   return BI_DREW;
 }
 
@@ -2087,6 +2103,16 @@ void bi_invalidate(bi_ui *ui) { ui->redraw = true; }
 int bi_parts(const bi_ui *ui) { return ui->parts; }
 
 size_t bi_ui_size(void) { return sizeof(bi_ui); }
+
+int bi_risks(const bi_panel *p) {
+  if (!(p->flags & BI_BISTABLE)) return 0;
+  bool whole = p->flags & BI_FULL_ONLY, three = p->format == BI_FMT_BWR, slow = whole || three || by_code(p->format);
+  int risks = 0;
+  if (slow && p->rest_ms < REST_MS) risks |= BI_RISK_REST;
+  if (!p->renew_ms || p->renew_ms > RENEW_MS) risks |= BI_RISK_RENEW;
+  if (!whole && (three || (!p->partial_limit && !p->full_every_ms))) risks |= BI_RISK_PARTIAL;
+  return risks;
+}
 
 size_t bi_used(const bi_ui *ui) {
   return (size_t)ui->item_n * (sizeof(bi_item) + sizeof(bi_shown)) +
@@ -3973,6 +3999,8 @@ SHARED bi_panel make_panel(int w, int h, int format, int flags) {
   p.settle_ms = 0;
   p.full_every_ms = 0;
   p.live_every_ms = 0;
+  p.rest_ms = 0;
+  p.renew_ms = 0;
   p.palette = NULL;
   p.flush = NULL;
   p.refresh = NULL;
@@ -3989,6 +4017,7 @@ SHARED bi_panel make_epd(int w, int h, int zoom) {
   p.settle_ms = 400;
   p.full_every_ms = 3600000u;
   p.live_every_ms = 30000u;
+  p.renew_ms = RENEW_MS;
   return p;
 }
 
@@ -4005,9 +4034,9 @@ bi_panel bi_panel_epd_800x480(void) { return make_epd(800, 480, 2); }
 bi_panel bi_panel_epd_bwr_296x128(void) {
   bi_panel p = make_epd(296, 128, 1);
   p.format = BI_FMT_BWR;
-  p.flags = BI_PAPER_IS_1 | BI_BISTABLE;
-  p.partial_limit = 1;
+  p.flags = BI_PAPER_IS_1 | BI_BISTABLE | BI_FULL_ONLY;
   p.live_every_ms = 300000u;
+  p.rest_ms = REST_MS;
   return p;
 }
 
@@ -4026,6 +4055,7 @@ bi_panel bi_panel_epd_bwry_250x122(void) {
   p.flags = BI_BISTABLE | BI_FULL_ONLY;
   p.palette = bi_colors_bwry;
   p.live_every_ms = 600000u;
+  p.rest_ms = REST_MS;
   return p;
 }
 
@@ -4041,9 +4071,9 @@ bi_panel bi_panel_epd_e6_800x480(void) {
 
 const uint16_t bi_colors_bwry[BI_INKS] = {1, 0, BI_DITHER, 1, BI_DITHER, 2, 3, BI_DITHER};
 const uint16_t bi_colors_e6[BI_INKS] = {1, 0, BI_DITHER, 1, 5, 6, 3, 3};
-const uint16_t bi_theme_light[BI_INKS] = {BI_RGB(244, 244, 240), BI_RGB(18, 20, 24),    BI_RGB(98, 102, 112),
-                                          BI_RGB(222, 223, 220), BI_RGB(52, 96, 220),   BI_RGB(18, 140, 92),
-                                          BI_RGB(208, 60, 48),   BI_RGB(178, 70, 150)};
+const uint16_t bi_theme_light[BI_INKS] = {BI_RGB(244, 244, 240), BI_RGB(18, 20, 24),    BI_RGB(92, 96, 106),
+                                          BI_RGB(222, 223, 220), BI_RGB(44, 84, 204),   BI_RGB(8, 108, 70),
+                                          BI_RGB(176, 40, 32),   BI_RGB(156, 52, 130)};
 const uint16_t bi_theme_amber[BI_INKS] = {BI_RGB(12, 8, 2),     BI_RGB(255, 190, 80), BI_RGB(176, 122, 48),
                                           BI_RGB(38, 26, 8),    BI_RGB(255, 160, 40), BI_RGB(255, 214, 130),
                                           BI_RGB(255, 96, 48),  BI_RGB(255, 236, 190)};

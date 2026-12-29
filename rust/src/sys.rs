@@ -21,6 +21,8 @@ pub struct Panel {
     pub settle_ms: u16,
     pub full_every_ms: u32,
     pub live_every_ms: u32,
+    pub rest_ms: u32,
+    pub renew_ms: u32,
     pub palette: *const u16,
     pub flush: Option<unsafe extern "C" fn(*mut c_void, *const Rect, *const u8, usize, c_int)>,
     pub refresh: Option<unsafe extern "C" fn(*mut c_void, *const Rect, c_int)>,
@@ -326,6 +328,7 @@ extern "C" {
         n: c_int,
         o: *const Opt,
     );
+    pub fn bi_risks(panel: *const Panel) -> c_int;
     pub fn bi_art(ui: *mut Ui, s: *const c_char, art: *const Drawing, frame: c_int, o: *const Opt);
     pub fn bi_qr(ui: *mut Ui, s: *const c_char, text: *const c_char, o: *const Opt) -> bool;
     pub fn bi_balance(

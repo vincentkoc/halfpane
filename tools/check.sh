@@ -5,7 +5,7 @@ mkdir -p build
 ${CC:-cc} -std=c99 -g -O1 -Wall -Wextra -Wpedantic -Wshadow -fsanitize=address,undefined \
   -fno-sanitize-recover=all test/test.c -o build/test || exit 1
 pids=()
-names=(strips pair detail button edit touch refresh limits paging fonts qr colors steps cut more pictures input callout golden parity live epaper)
+names=(strips pair detail button edit touch refresh care contrast limits paging fonts qr colors steps cut more pictures input callout golden parity live epaper)
 for t in "${names[@]}"; do
   ./build/test "$t" >"build/$t.log" 2>&1 &
   pids+=($!)

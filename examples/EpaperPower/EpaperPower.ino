@@ -33,6 +33,7 @@ void refresh(void *, const bi_rect *r, int mode) {
     epd.refresh(false);
   else
     epd.refresh(128 - r->y - r->h, r->x, r->h, r->w);
+  epd.powerOff();
 }
 
 int32_t readBattery() { return 82; }

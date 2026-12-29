@@ -1,3 +1,4 @@
+/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
 #ifndef BISTABLE_H
 #define BISTABLE_H
 
@@ -52,6 +53,9 @@ enum { BI_DEFAULT, BI_STATIC, BI_SETTLE, BI_LIVE };
 
 enum { BI_NONE, BI_CHANGED, BI_COMMITTED };
 
+/** What bi_risks can find. */
+enum { BI_RISK_REST = 1, BI_RISK_RENEW = 2, BI_RISK_PARTIAL = 4 };
+
 enum { BI_KEY_NEXT, BI_KEY_PREV, BI_KEY_OK, BI_KEY_BACK };
 
 enum {
@@ -81,6 +85,13 @@ typedef struct {
   uint16_t settle_ms;
   uint32_t full_every_ms;
   uint32_t live_every_ms;
+  /**
+   * The shortest time between two refreshes. Refreshing a color panel sooner than its maker allows can
+   * damage it. Even bi_invalidate waits for this.
+   */
+  uint32_t rest_ms;
+  /** The longest time without a refresh. Panels that hold one picture for days can keep a trace of it. */
+  uint32_t renew_ms;
   const uint16_t *palette;
   void (*flush)(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane);
   void (*refresh)(void *user, const bi_rect *r, int mode);
@@ -190,7 +201,7 @@ typedef struct {
   uint8_t pager_n;
   uint8_t error;
   uint8_t parts;
-  bool recording, redraw, again, refreshing, refresh_full, second;
+  bool recording, redraw, again, refreshing, refresh_full, second, lit;
   bi_rect refresh_rect;
 
   uint32_t now, last_refresh, last_full, wake;
@@ -227,6 +238,13 @@ void bi_invalidate(bi_ui *ui);
 int bi_parts(const bi_ui *ui);
 size_t bi_used(const bi_ui *ui);
 size_t bi_ui_size(void);
+/**
+ * Checks e-paper settings you have changed against what panel makers usually ask for. Returns 0 or a mix of:
+ * BI_RISK_REST when a color or full-refresh panel may refresh again within 180 seconds, BI_RISK_RENEW when a
+ * day can pass without a refresh, and BI_RISK_PARTIAL when ghosts are never cleared or a three-color panel
+ * gets part refreshes. Your panel's data sheet has the last word.
+ */
+int bi_risks(const bi_panel *panel);
 
 void bi_key(bi_ui *ui, int key);
 void bi_turn(bi_ui *ui, int steps);

@@ -18,10 +18,11 @@ class GxEPD2_290_GDEY029T94 {
     if (partial)
       refresh(0, 0, 128, 296);
     else
-      memcpy(shown, next, sizeof shown), fulls++;
+      memcpy(shown, next, sizeof shown), fulls++, powered = false;
   }
   void refresh(int16_t x, int16_t y, int16_t w, int16_t h) {
     partials++;
+    powered = true;
     for (int row = y; row < y + h; row++)
       for (int i = x / 8; i < (x + w + 7) / 8; i++) {
         uint8_t moved = next[row][i] ^ before[row][i];
@@ -29,7 +30,9 @@ class GxEPD2_290_GDEY029T94 {
       }
   }
   int seen(int x, int y) const { return shown[x][(127 - y) / 8] >> (7 - (127 - y) % 8) & 1; }
+  void powerOff() { powered = false; }
   int fulls = 0, partials = 0;
+  bool powered = false;
 
  private:
   static void write(uint8_t to[296][16], const uint8_t *px, int x, int y, int w, int h) {

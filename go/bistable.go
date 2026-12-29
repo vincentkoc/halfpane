@@ -137,6 +137,8 @@ type Panel struct {
 	SettleMs      int
 	FullEveryMs   int
 	LiveEveryMs   int
+	RestMs        int // shortest time between refreshes; see Risks before lowering it
+	RenewMs       int // longest time without a refresh
 	FullOnly      bool
 	Colors        Colors
 	Palette       *[8]uint16 // your own colours, RGB565 or panel codes
@@ -146,13 +148,56 @@ type Panel struct {
 // The timings are starting points for your panel.
 func EPaper(w, h int) Panel {
 	return Panel{Width: w, Height: h, PaperIsOne: true, Bistable: true, OldPlane: true,
-		PartialLimit: 20, SettleMs: 400, FullEveryMs: 3600000, LiveEveryMs: 30000}
+		PartialLimit: 20, SettleMs: 400, FullEveryMs: 3600000, LiveEveryMs: 30000, RenewMs: 86400000}
 }
 
 // ColorEPaper returns settings for colour e-paper: Index2 for four colours, Index4 for six.
 func ColorEPaper(w, h int, f Format) Panel {
 	return Panel{Width: w, Height: h, Format: f, Bistable: true, FullOnly: true,
-		SettleMs: 400, FullEveryMs: 3600000, LiveEveryMs: 600000}
+		SettleMs: 400, FullEveryMs: 3600000, LiveEveryMs: 600000, RestMs: 180000, RenewMs: 86400000}
+}
+
+// Risk says what Panel.Risks found.
+type Risk int
+
+const (
+	RiskRest    Risk = C.BI_RISK_REST    // a colour or full-refresh panel may refresh again within 180 seconds
+	RiskRenew   Risk = C.BI_RISK_RENEW   // a day can pass without a refresh
+	RiskPartial Risk = C.BI_RISK_PARTIAL // ghosts are never cleared, or a three-colour panel gets part refreshes
+)
+
+// Risks checks e-paper settings you have changed against what panel makers usually ask for.
+// It returns 0 or a mix of risks. Your panel's data sheet has the last word.
+func (p Panel) Risks() Risk {
+	c := p.settings()
+	return Risk(C.bi_risks(&c))
+}
+
+func (p Panel) settings() C.bi_panel {
+	flags := 0
+	if p.PaperIsOne {
+		flags |= C.BI_PAPER_IS_1
+	}
+	if p.Bistable {
+		flags |= C.BI_BISTABLE
+	}
+	if p.OldPlane {
+		flags |= C.BI_OLD_PLANE
+	}
+	if p.FullOnly {
+		flags |= C.BI_FULL_ONLY
+	}
+	var c C.bi_panel
+	c.w, c.h = C.int16_t(p.Width), C.int16_t(p.Height)
+	c.format, c.flags = C.uint8_t(p.Format), C.uint8_t(flags)
+	c.zoom, c.align = C.uint8_t(p.Zoom), 1
+	if p.Bistable {
+		c.align = 8
+	}
+	c.partial_limit, c.settle_ms = C.uint16_t(p.PartialLimit), C.uint16_t(p.SettleMs)
+	c.full_every_ms, c.live_every_ms = C.uint32_t(p.FullEveryMs), C.uint32_t(p.LiveEveryMs)
+	c.rest_ms, c.renew_ms = C.uint32_t(p.RestMs), C.uint32_t(p.RenewMs)
+	return c
 }
 
 // Opt holds optional extras for a widget. A nil *Opt is fine.
@@ -196,28 +241,7 @@ var devices []Device
 
 // NewUI binds a device. memory suits about ten widgets at 2048; strip must hold at least one row.
 func NewUI(p Panel, d Device, memory, strip int) (*UI, error) {
-	flags := 0
-	if p.PaperIsOne {
-		flags |= C.BI_PAPER_IS_1
-	}
-	if p.Bistable {
-		flags |= C.BI_BISTABLE
-	}
-	if p.OldPlane {
-		flags |= C.BI_OLD_PLANE
-	}
-	if p.FullOnly {
-		flags |= C.BI_FULL_ONLY
-	}
-	var c C.bi_panel
-	c.w, c.h = C.int16_t(p.Width), C.int16_t(p.Height)
-	c.format, c.flags = C.uint8_t(p.Format), C.uint8_t(flags)
-	c.zoom, c.align = C.uint8_t(p.Zoom), 1
-	if p.Bistable {
-		c.align = 8
-	}
-	c.partial_limit, c.settle_ms = C.uint16_t(p.PartialLimit), C.uint16_t(p.SettleMs)
-	c.full_every_ms, c.live_every_ms = C.uint32_t(p.FullEveryMs), C.uint32_t(p.LiveEveryMs)
+	c := p.settings()
 	id := uintptr(len(devices))
 	for i, used := range devices {
 		if used == nil {

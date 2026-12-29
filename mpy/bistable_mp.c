@@ -74,7 +74,7 @@ static mp_obj_t init(size_t n, const mp_obj_t *a) {
   mp_obj_t *v;
   size_t count;
   mp_obj_get_array(a[1], &count, &v);
-  if (count != 10) mp_raise_ValueError(MP_ERROR_TEXT("panel needs 10 numbers"));
+  if (count != 12) mp_raise_ValueError(MP_ERROR_TEXT("panel needs 12 numbers"));
   mp_buffer_info_t mem, strip;
   mp_get_buffer_raise(a[2], &mem, MP_BUFFER_RW);
   mp_get_buffer_raise(a[3], &strip, MP_BUFFER_RW);
@@ -88,7 +88,9 @@ static mp_obj_t init(size_t n, const mp_obj_t *a) {
   s->panel.settle_ms = (uint16_t)mp_obj_get_int(v[6]);
   s->panel.full_every_ms = (uint32_t)mp_obj_get_int(v[7]);
   s->panel.live_every_ms = (uint32_t)mp_obj_get_int(v[8]);
-  switch (mp_obj_get_int(v[9])) {
+  s->panel.rest_ms = (uint32_t)mp_obj_get_int(v[9]);
+  s->panel.renew_ms = (uint32_t)mp_obj_get_int(v[10]);
+  switch (mp_obj_get_int(v[11])) {
     case 1: s->panel.palette = bi_theme_light; break;
     case 2: s->panel.palette = bi_theme_amber; break;
     default: s->panel.palette = NULL; break;
@@ -104,7 +106,7 @@ static mp_obj_t init(size_t n, const mp_obj_t *a) {
   s->panel.user = s;
   if (!bi_init(&s->ui, &s->panel, mem.buf, mem.len, strip.buf, strip.len))
     mp_raise_ValueError(MP_ERROR_TEXT("memory or strip too small"));
-  return mp_const_none;
+  return MP_OBJ_NEW_SMALL_INT(bi_risks(&s->panel));
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(init_obj, 7, 7, init);
 

@@ -259,6 +259,11 @@ pub struct Panel<'a> {
     pub full_every_ms: u32,
     /// Shortest time between refreshes for live values.
     pub live_every_ms: u32,
+    /// Shortest time between two refreshes. Refreshing a colour panel sooner than its maker allows
+    /// can damage it. Check changes with [`Panel::risks`].
+    pub rest_ms: u32,
+    /// Longest time without a refresh. Panels that hold one picture for days can keep a trace of it.
+    pub renew_ms: u32,
     /// True when the panel can only refresh as a whole.
     pub full_only: bool,
     /// Colours for colour screens.
@@ -280,6 +285,8 @@ impl Panel<'_> {
             settle_ms: 0,
             full_every_ms: 0,
             live_every_ms: 0,
+            rest_ms: 0,
+            renew_ms: 0,
             full_only: false,
             colors: Colors::Dark,
         }
@@ -295,6 +302,7 @@ impl Panel<'_> {
             settle_ms: 400,
             full_every_ms: 3_600_000,
             live_every_ms: 30_000,
+            renew_ms: 86_400_000,
             ..Panel::live(width, height, Format::Mono)
         }
     }
@@ -316,9 +324,59 @@ impl Panel<'_> {
             settle_ms: 400,
             full_every_ms: 3_600_000,
             live_every_ms: 600_000,
+            rest_ms: 180_000,
+            renew_ms: 86_400_000,
             ..Panel::live(width, height, format)
         }
     }
+
+    /// Checks e-paper settings you have changed against what panel makers usually ask for.
+    /// Your panel's data sheet has the last word.
+    pub fn risks(&self) -> Risks {
+        // SAFETY: `bi_risks` only reads the settings.
+        let found = unsafe { sys::bi_risks(&self.settings()) };
+        Risks {
+            rest: found & 1 != 0,
+            renew: found & 2 != 0,
+            partial: found & 4 != 0,
+        }
+    }
+
+    fn settings(&self) -> sys::Panel {
+        sys::Panel {
+            w: self.width,
+            h: self.height,
+            format: self.format as u8,
+            flags: u8::from(self.paper_is_one)
+                | u8::from(self.bistable) << 1
+                | u8::from(self.old_plane) << 2
+                | u8::from(self.full_only) << 3,
+            zoom: self.zoom,
+            align: if self.bistable { 8 } else { 1 },
+            partial_limit: self.partial_limit,
+            settle_ms: self.settle_ms,
+            full_every_ms: self.full_every_ms,
+            live_every_ms: self.live_every_ms,
+            rest_ms: self.rest_ms,
+            renew_ms: self.renew_ms,
+            palette: ptr::null(),
+            flush: None,
+            refresh: None,
+            busy: None,
+            user: ptr::null_mut(),
+        }
+    }
+}
+
+/// What [`Panel::risks`] found.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Risks {
+    /// A colour or full-refresh panel may refresh again within 180 seconds.
+    pub rest: bool,
+    /// A day can pass without a refresh.
+    pub renew: bool,
+    /// Ghosts are never cleared, or a three-colour panel gets part refreshes.
+    pub partial: bool,
 }
 
 /// Your display.
@@ -528,21 +586,10 @@ pub fn dither<'p>(
         return None;
     }
     let c_panel = sys::Panel {
-        w: panel.width,
-        h: panel.height,
-        format: panel.format as u8,
         flags: u8::from(panel.paper_is_one),
         zoom: 1,
         align: 1,
-        partial_limit: 0,
-        settle_ms: 0,
-        full_every_ms: 0,
-        live_every_ms: 0,
-        palette: ptr::null(),
-        flush: None,
-        refresh: None,
-        busy: None,
-        user: ptr::null_mut(),
+        ..panel.settings()
     };
     let mut raw = from.raw;
     // SAFETY: the source length was checked by `Picture::new` and both buffers were checked above.
@@ -634,10 +681,6 @@ impl<'a, D: Device> Ui<'a, D> {
         // SAFETY: takes no arguments and reads no state.
         assert!(unsafe { sys::bi_ui_size() } <= core::mem::size_of::<sys::Ui>());
         let device: *mut D = device;
-        let flags = u8::from(panel.paper_is_one)
-            | u8::from(panel.bistable) << 1
-            | u8::from(panel.old_plane) << 2
-            | u8::from(panel.full_only) << 3;
         // SAFETY: the palettes are constant data in the C core.
         let palette: *const u16 = unsafe {
             match (panel.format, panel.colors) {
@@ -650,21 +693,12 @@ impl<'a, D: Device> Ui<'a, D> {
             }
         };
         let c_panel = memory.panel.write(sys::Panel {
-            w: panel.width,
-            h: panel.height,
-            format: panel.format as u8,
-            flags,
-            zoom: panel.zoom,
-            align: if panel.bistable { 8 } else { 1 },
-            partial_limit: panel.partial_limit,
-            settle_ms: panel.settle_ms,
-            full_every_ms: panel.full_every_ms,
-            live_every_ms: panel.live_every_ms,
             palette,
             flush: Some(flush::<D>),
             refresh: Some(refresh::<D>),
             busy: Some(busy::<D>),
             user: device.cast(),
+            ..panel.settings()
         });
         let raw = memory.ui.as_mut_ptr();
         // SAFETY: every pointer comes from a borrow that lives for 'a, and `raw` is large enough

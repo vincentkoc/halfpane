@@ -62,12 +62,16 @@ class UI:
     ``device`` needs ``flush(x, y, w, h, pixels, plane)``. E-paper also needs
     ``refresh(x, y, w, h, full)`` and may have ``busy()``. Color screens get smooth letters
     when Bistable is built into the firmware.
+
+    Color e-paper refreshes as a whole and rests 180 seconds between refreshes. All e-paper refreshes
+    once a day. ``full_only``, ``rest_ms`` and ``renew_ms`` change that, and a warning is printed when
+    your settings may harm the panel.
     """
 
     def __init__(self, device, width, height, format=MONO, paper_is_one=False, bistable=False,
                  old_plane=False, zoom=1, partial_limit=20, settle_ms=400, full_every_ms=3600000,
-                 live_every_ms=30000, memory=2048, rows=16, full_only=False, colors=DARK, icons=True,
-                 smooth=None):
+                 live_every_ms=30000, memory=2048, rows=16, full_only=None, colors=DARK, icons=True,
+                 smooth=None, rest_ms=None, renew_ms=86400000):
         per_row = {MONO: (width + 7) // 8, BLACK_RED: (width + 7) // 8, GRAY2: (width + 3) // 4,
                    INDEX2: (width + 3) // 4, INDEX4: (width + 1) // 2,
                    RGB565: width * 2}.get(format, width)
@@ -82,10 +86,19 @@ class UI:
         if hasattr(device, "refresh"):
             self._refresh = lambda x, y, w, h, mode: device.refresh(x, y, w, h, bool(mode))
         self._busy = getattr(device, "busy", None)
+        slow = format in (BLACK_RED, INDEX2, INDEX4)
+        full_only = slow if full_only is None else full_only
+        if rest_ms is None:
+            rest_ms = 180000 if bistable and (slow or full_only) else 0
         flags = int(paper_is_one) | int(bistable) << 1 | int(old_plane) << 2 | int(full_only) << 3
         panel = (width, height, format, flags, zoom, partial_limit, settle_ms, full_every_ms, live_every_ms,
-                 colors)
-        _b.init(self._s, panel, self._mem, self._strip, self._flush, self._refresh, self._busy)
+                 rest_ms, renew_ms, colors)
+        risks = _b.init(self._s, panel, self._mem, self._strip, self._flush, self._refresh, self._busy)
+        for bit, about in ((1, "this panel should rest 180 seconds between refreshes (rest_ms)"),
+                           (2, "e-paper should refresh at least once a day (renew_ms)"),
+                           (4, "ghosts are never cleared, or this panel should only refresh as a whole (full_only)")):
+            if risks & bit:
+                print("bistable: check your panel's data sheet,", about)
         self._fonts = []
         self._drawn = []
         self._drawing = []
