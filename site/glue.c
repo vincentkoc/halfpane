@@ -3,6 +3,7 @@
 #include "../examples/demo_ko.h"
 #include "../examples/demo_zh.h"
 #include "../examples/pocket.h"
+#include "bistable_hebrew.h"
 #include "bistable_smooth.h"
 
 enum { SCREENS = 192, MEMORY = 9216, STRIP = 65536 };
@@ -13,6 +14,7 @@ typedef struct {
   demo_state demo;
   pocket_state cards;
   uint32_t memory[MEMORY / 4];
+  char said[96];
 } screen;
 
 static screen screens[SCREENS];
@@ -45,6 +47,14 @@ static void on_refresh(void *user, const bi_rect *r, int mode) {
 }
 static bool on_busy(void *user) { return js_busy((int)((screen *)user - screens)) != 0; }
 
+static void on_tell(void *user, const bi_about *about) {
+  static const char changing[] = ", changing";
+  screen *s = user;
+  if (!about->selected) return;
+  size_t n = bi_say(about, s->said, sizeof s->said - sizeof changing);
+  for (size_t i = 0; about->editing && i < sizeof changing; i++) s->said[n + i] = changing[i];
+}
+
 EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zoom, int live_ms, int keep, int look) {
   screen *s = &screens[id];
   s->panel = bi_panel_web(w, h, zoom);
@@ -57,6 +67,7 @@ EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zo
   s->panel.flush = on_flush;
   s->panel.refresh = on_refresh;
   s->panel.busy = on_busy;
+  s->panel.tell = on_tell;
   s->panel.user = s;
   s->panel.palette = look == 1 ? bi_theme_light : look == 2 ? bi_theme_amber : bi_theme_dark;
   if (format == BI_FMT_2I) s->panel.palette = bi_colors_bwry;
@@ -67,7 +78,7 @@ EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zo
   }
   return bi_init(&s->ui, &s->panel, s->memory, sizeof s->memory, strip, sizeof strip) &&
          bi_font(&s->ui, bi_icons, BI_ICONS_SIZE) && bi_font(&s->ui, bi_smooth, BI_SMOOTH_SIZE) && bi_font(&s->ui, demo_zh, sizeof demo_zh) &&
-         bi_font(&s->ui, demo_ja, sizeof demo_ja) && bi_font(&s->ui, demo_ko, sizeof demo_ko);
+         bi_font(&s->ui, demo_ja, sizeof demo_ja) && bi_font(&s->ui, demo_ko, sizeof demo_ko) && bi_font(&s->ui, bi_hebrew, sizeof bi_hebrew);
 }
 
 EXPORT(expand) const uint32_t *expand(const uint8_t *px, int n) {
@@ -272,6 +283,8 @@ static void one(bi_ui *ui, demo_state *d, pocket_state *p, int which) {
 
 EXPORT(frame) int frame(int id, int which, uint32_t now) {
   screen *s = &screens[id];
+  s->said[0] = 0;
+  bi_rtl(&s->ui, which == DEMO_HEBREW);
   bi_begin(&s->ui, now);
   if (which < DEMO_COUNT)
     demo_draw(&s->ui, &s->demo, which);
@@ -287,6 +300,7 @@ EXPORT(frame) int frame(int id, int which, uint32_t now) {
 EXPORT(wake) uint32_t wake(int id) { return bi_wake_ms(&screens[id].ui); }
 EXPORT(parts) int parts(int id) { return bi_parts(&screens[id].ui); }
 EXPORT(used) int used(int id) { return (int)bi_used(&screens[id].ui); }
+EXPORT(said) const char *said(int id) { return screens[id].said; }
 EXPORT(key) void key(int id, int k) { bi_key(&screens[id].ui, k); }
 EXPORT(button) void button(int id, int down, uint32_t now) { bi_button(&screens[id].ui, down != 0, now); }
 EXPORT(touch) void touch(int id, int x, int y, int down) { bi_touch(&screens[id].ui, x, y, down != 0); }

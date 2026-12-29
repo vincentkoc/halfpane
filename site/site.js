@@ -1,5 +1,7 @@
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const screens = [];
+const say = document.querySelector("#say");
+let speaker = null;
 const time = () => performance.now() >>> 0;
 const rgba = ([r, g, b]) => (255 << 24) | (b << 16) | (g << 8) | r;
 
@@ -193,10 +195,23 @@ class Screen {
 
   poke() {
     this.due = 0;
+    this.asked = true;
+  }
+
+  speak() {
+    this.asked = false;
+    if (document.activeElement !== this.canvas) return;
+    const at = ui.said(this.id), bytes = new Uint8Array(ui.memory.buffer, at, 96);
+    const text = new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(0)));
+    if (!text || (text === say.textContent && this === speaker)) return;
+    speaker = this;
+    say.lang = this.canvas.lang;
+    say.textContent = text;
   }
 
   draw(now) {
     this.result = ui.frame(this.id, this.scene, now >>> 0);
+    if (this.asked) this.speak();
     if (this.stale) {
       this.stale = false;
       this.paint();
@@ -224,6 +239,8 @@ function arrange(list, mode) {
 
 function touchable(screen) {
   const { canvas } = screen;
+  canvas.setAttribute("aria-describedby", "keys");
+  canvas.addEventListener("focus", () => screen.poke());
   const send = (e, down) => {
     const box = canvas.getBoundingClientRect();
     ui.touch(screen.id, Math.floor(((e.clientX - box.left) / box.width) * screen.w), Math.floor(((e.clientY - box.top) / box.height) * screen.h), down ? 1 : 0);
@@ -468,6 +485,7 @@ const RECIPES = [
   ["Battery box", "oled", 128, 64, 0, "128×64 OLED"],
   ["Beat maker", "light", 160, 120, 5, "320×240 color"],
   ["Four languages", "color", 160, 120, 6, "320×240 color"],
+  ["Right to left", "color", 160, 120, 24, "Hebrew, 320×240 color"],
   ["Picture frame", "six", 240, 160, 19, "240×160 six-color e-paper"],
   ["Every icon", "epaper", 296, 128, 7, "296×128 e-paper"],
   ["Pocket synth", "oled", 128, 64, 1, "128×64 OLED"],
@@ -477,6 +495,7 @@ const recipes = document.querySelector("#recipe-list");
 for (const [name, kind, w, h, scene, note] of RECIPES) {
   const figure = make(`<figure><div class="device"><canvas tabindex="0" role="application" aria-label="${name}"></canvas></div><figcaption><b>${name}</b><span>${note}</span></figcaption></figure>`);
   recipes.append(figure);
+  if (scene === 24) figure.querySelector("canvas").lang = "he";
   touchable(new Screen(figure.querySelector("canvas"), kind, scene, () => [w, h, Math.min((room(figure) - BEZEL) / w, 340 / h)], { zoom: 2 }));
 }
 
