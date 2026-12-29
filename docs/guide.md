@@ -2,7 +2,7 @@
 
 ## Set up
 
-Bistable needs three things from you.
+Halfpane needs three things from you.
 
 1. **Memory.** A block for the screen description. 2 kB suits about ten widgets. `hp_used` tells you how much a screen took. Also allow 136 bytes for every widget, counting those on other pages, or `hp_end` returns `HP_ERR_MEMORY`.
 2. **A strip.** A buffer for at least one row of pixels. A bigger strip means fewer, larger transfers.
@@ -60,7 +60,7 @@ If your device has a real keyboard, pass each character to `hp_type` while the f
 
 ## Speech and screen readers
 
-Give the panel a `tell` function and Bistable calls it for each widget on the screen, in order, while you draw. `hp_say` turns that into words, such as `MIX, 40 %` or `FAN, ON`. This speaks the selected control when you move to it or change it:
+Give the panel a `tell` function and Halfpane calls it for each widget on the screen, in order, while you draw. `hp_say` turns that into words, such as `MIX, 40 %` or `FAN, ON`. This speaks the selected control when you move to it or change it:
 
 ```c
 static void tell(void *user, const hp_about *about) {
@@ -84,7 +84,7 @@ For people with low vision, raise `zoom`, use a theme with strong contrast, and 
 
 ## Send while drawing
 
-If your board can send pixels in the background, for example with DMA, set `HP_TWO_STRIPS`. Bistable then splits the strip in two, and draws into one half while you send the other. Each half must hold at least one row.
+If your board can send pixels in the background, for example with DMA, set `HP_TWO_STRIPS`. Halfpane then splits the strip in two, and draws into one half while you send the other. Each half must hold at least one row.
 
 `flush` may then return before its pixels are sent. It must first wait for the pixels from the call before. On an e-paper panel, `refresh` must wait too.
 
@@ -99,9 +99,9 @@ Before you change the screen in any other way, or put it to sleep, wait for the 
 
 ## Use e-paper
 
-Give the panel `refresh` and `busy` functions as well as `flush`, and set `HP_BISTABLE`. Add `HP_OLD_PLANE` if your controller compares against the previous image, and `HP_FULL_ONLY` if it can't refresh part of the screen.
+Give the panel `refresh` and `busy` functions as well as `flush`, and set `HP_BISTABLE`, which means the screen keeps its picture without power. Add `HP_OLD_PLANE` if your controller compares against the previous image, and `HP_FULL_ONLY` if it can't refresh part of the screen.
 
-Bistable then decides when to refresh:
+Halfpane then decides when to refresh:
 
 - Text and switches show at once.
 - A control shows after it has been still for `settle_ms`.
@@ -151,7 +151,7 @@ uv run --with pillow tools/image.py photo.jpg photo.h --size 200x150
 hp_image(&ui, NULL, &photo, NULL);
 ```
 
-Bistable scales the picture to its cell and dithers it for the panel as it draws. Set `fill` in the picture to crop it to the whole cell. The pixels are read from where they are, so they can live in flash.
+Halfpane scales the picture to its cell and dithers it for the panel as it draws. Set `fill` in the picture to crop it to the whole cell. The pixels are read from where they are, so they can live in flash.
 
 For the best result on e-paper, prepare the picture for that panel. It is then shown dot for dot, so give the size of the space it will have:
 
@@ -161,7 +161,7 @@ uv run --with pillow tools/image.py photo.jpg photo.h --size 400x300 --fill --fo
 
 `--for` is `epaper`, `gray4`, `red`, `four` or `six`. Leave it out to keep full color, or use `gray` for half the size.
 
-For photos that arrive while the device is running, `hp_dither` does the same job. It needs memory for the result, half a byte per pixel. When you change the pixels of a picture, change its `stamp` too, so Bistable knows to draw it again.
+For photos that arrive while the device is running, `hp_dither` does the same job. It needs memory for the result, half a byte per pixel. When you change the pixels of a picture, change its `stamp` too, so Halfpane knows to draw it again.
 
 ## Waterfalls, trails and callouts
 
@@ -217,7 +217,7 @@ hp_art(&ui, NULL, &hp_cert_ce, 0, NULL);
 
 For a settings page, there are drawings of the CE, UKCA, FCC, CCC and KC marks, and the crossed-out bin: `hp_cert_ce`, `hp_cert_ukca`, `hp_cert_fcc`, `hp_cert_ccc`, `hp_cert_kc` and `hp_cert_weee`. `demo_marks` in `examples/demo.h` is a sample page that fits any screen.
 
-**Only show a mark your finished product has earned.** Bistable is not certified, and using it or a certified radio module doesn't certify your product. The marks belong to the bodies behind them. Ours are redrawn in dots, so compare them with the official artwork before you sell anything.
+**Only show a mark your finished product has earned.** Halfpane is not certified, and using it or a certified radio module doesn't certify your product. The marks belong to the bodies behind them. Ours are redrawn in dots, so compare them with the official artwork before you sell anything.
 
 Showing marks on the screen doesn't always replace printing them. As of December 2026:
 
@@ -298,7 +298,7 @@ hp_rtl(&ui, true);
 
 This turns the whole layout around: columns, labels, faders, meters, switches and touch. Numbers and Latin words still read from left to right. Graphs, dials, maps, step rows and keyboards keep their direction. You can switch at any time between frames.
 
-Text in a right-to-left script is put in reading order, but Bistable has no letters for one. It doesn't join letters either, so Arabic script won't look right even with your own font.
+Text in a right-to-left script is put in reading order, but Halfpane has no letters for one. It doesn't join letters either, so Arabic script won't look right even with your own font.
 
 ## Make it smaller
 
@@ -315,11 +315,11 @@ Two settings remove more. Give them to the compiler when it builds `halfpane.c`:
 
 ## Other languages
 
-**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(bistable::icons::font())` for icons and `ui.font(bistable::smooth())` for smooth letters. Implement `Device::tell` for speech. Wrap pixels with `Picture::new`.
+**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(halfpane::icons::font())` for icons and `ui.font(halfpane::smooth())` for smooth letters. Implement `Device::tell` for speech. Wrap pixels with `Picture::new`.
 
-**Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons and `ui.Smooth()` for smooth letters. Add a `Tell` method to your device for speech. `NewPicture` copies its pixels, so free it when you are done.
+**Go and TinyGo:** import `github.com/vincentkoc/halfpane/go`. Call `ui.Icons()` for icons and `ui.Smooth()` for smooth letters. Add a `Tell` method to your device for speech. `NewPicture` copies its pixels, so free it when you are done.
 
-**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. Add `bistable_art.py` for drawings and `bistable_certs.py` for certification marks. Give your device a `tell` method for speech. RGB565 screens then get smooth letters on their own. `tools/image.py` writes a picture as a Python module when the output ends in `.py`. The native module leaves them out to save memory.
+**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `halfpane.py` and `halfpane_icons.py` to the board. Add `halfpane_art.py` for drawings and `halfpane_certs.py` for certification marks. Give your device a `tell` method for speech. RGB565 screens then get smooth letters on their own. `tools/image.py` writes a picture as a Python module when the output ends in `.py`. The native module leaves them out to save memory.
 
 **Arduino:** copy this folder into your libraries folder.
 

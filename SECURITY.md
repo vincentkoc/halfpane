@@ -4,6 +4,6 @@ Report security problems in private. On GitHub, open the **Security** tab and ch
 
 Tell us the version or commit, the board or computer, and the smallest program that shows the problem.
 
-Most useful to us are ways that text, fonts, pictures or input can make Bistable read or write outside its memory. Bistable has no network code and stores nothing.
+Most useful to us are ways that text, fonts, pictures or input can make Halfpane read or write outside its memory. Halfpane has no network code and stores nothing.
 
 Fixes go into the latest version. Older versions don't get them.

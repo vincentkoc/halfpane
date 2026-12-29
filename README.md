@@ -1,6 +1,6 @@
-# Bistable
+# Halfpane
 
-An interface kit for e-paper, OLED and TFT screens. You say what to show. Bistable works out how much detail fits, which pixels changed, and when an e-paper panel should refresh.
+An interface kit for e-paper, OLED and TFT screens. You say what to show. Halfpane works out how much detail fits, which pixels changed, and when an e-paper panel should refresh.
 
 ![A console with faders, meters, a scope and a step sequencer](docs/console.png)
 
@@ -124,7 +124,7 @@ tools/speed.sh
 
 ## Safety
 
-Bistable is not certified for anything. Don't use it where a wrong, late or missing reading could hurt someone, such as in aircraft, vehicles, medical devices or alarms. The flight and health widgets are for simulators, models and hobby projects.
+Halfpane is not certified for anything. Don't use it where a wrong, late or missing reading could hurt someone, such as in aircraft, vehicles, medical devices or alarms. The flight and health widgets are for simulators, models and hobby projects.
 
 To report a security problem, see [SECURITY.md](SECURITY.md).
 
