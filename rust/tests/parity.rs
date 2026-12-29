@@ -1,4 +1,4 @@
-use bistable::{About, Area, Device, Event, Format, Key, Memory, Opt, Outcome, Panel, Plane, Ui};
+use halfpane::{About, Area, Device, Event, Format, Key, Memory, Opt, Outcome, Panel, Plane, Ui};
 
 struct Hash(u32);
 
@@ -104,8 +104,8 @@ fn draws_every_other_widget() {
         &mut hash,
     )
     .unwrap();
-    assert!(ui.font(bistable::icons::font()));
-    assert!(ui.font(bistable::smooth()));
+    assert!(ui.font(halfpane::icons::font()));
+    assert!(ui.font(halfpane::smooth()));
     let (mut index, mut from, mut to) = (1, 20, 80);
     let o = Opt::default();
     let outcome = ui.frame(0, |f| {
@@ -117,7 +117,7 @@ fn draws_every_other_widget() {
             f.count(c"STEPS", 700, 1000, o);
             f.table(&[c"IP", c"UP"], &[c"10.0.0.2", c"3 D"], o);
             f.log(&[c"BOOT", c"READY"], o);
-            f.notice(bistable::icons::ALERT, c"DOOR OPEN", o);
+            f.notice(halfpane::icons::ALERT, c"DOOR OPEN", o);
             f.keys(c"KEYS", 0, 12, 0b1001_0001, o);
             f.list(c"MODE", &[c"A", c"B", c"C"], &mut index, o);
             assert_eq!(f.pads(c"PADS", &[c"1", c"2", c"3", c"4"], 2, o), None);
@@ -130,7 +130,7 @@ fn draws_every_other_widget() {
 
 #[test]
 fn draws_a_waterfall_and_edits_text() {
-    use bistable::{Blip, Ink, Mark};
+    use halfpane::{Blip, Ink, Mark};
     use std::cell::Cell;
     let band: Vec<Cell<u8>> = (0..=255).map(Cell::new).collect();
     let path = [(-50, -50), (0, 20), (60, 40)].map(|(x, y)| Blip {
@@ -190,7 +190,7 @@ fn draws_a_waterfall_and_edits_text() {
 
 #[test]
 fn draws_pictures_and_instruments() {
-    use bistable::{dither, dither_bytes, dither_work, Picture, PictureFormat};
+    use halfpane::{dither, dither_bytes, dither_work, Picture, PictureFormat};
     let gray = [90u8; 40 * 30];
     assert!(Picture::new(&gray, 41, 30, PictureFormat::Gray).is_none());
     assert!(Picture::new(&gray, 0, 30, PictureFormat::Gray).is_none());
@@ -217,7 +217,7 @@ fn draws_pictures_and_instruments() {
 
 #[test]
 fn draws_the_studio_widgets() {
-    use bistable::{art, Drawing};
+    use halfpane::{art, Drawing};
     let bits = [0xF0, 0x90, 0x90, 0xF0, 0x00, 0x60, 0x60, 0x00];
     assert!(Drawing::new(&bits, 4, 4, 3).is_none());
     assert!(Drawing::new(&bits, 0, 4, 1).is_none());

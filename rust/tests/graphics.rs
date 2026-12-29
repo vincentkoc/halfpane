@@ -1,11 +1,11 @@
 #![cfg(feature = "embedded-graphics")]
 
-use bistable::graphics::{Color, Mono};
-use bistable::{Format, Memory, Opt, Panel, Ui};
 use embedded_graphics_core::draw_target::DrawTarget;
 use embedded_graphics_core::geometry::{OriginDimensions, Size};
 use embedded_graphics_core::pixelcolor::{BinaryColor, Rgb565};
 use embedded_graphics_core::Pixel;
+use halfpane::graphics::{Color, Mono};
+use halfpane::{Format, Memory, Opt, Panel, Ui};
 
 struct Screen<C>(Vec<C>);
 

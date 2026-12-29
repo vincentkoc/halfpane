@@ -15,5 +15,5 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("none") {
         build.flag_if_supported("-ffreestanding");
     }
-    build.compile("bistable");
+    build.compile("halfpane");
 }
