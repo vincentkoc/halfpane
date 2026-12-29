@@ -274,6 +274,9 @@ func NewUI(p Panel, d Device, memory, strip int) (*UI, error) {
 	case p.Colors == Amber:
 		g.panel.palette = &C.bi_theme_amber[0]
 	}
+	if _, ok := d.(Listener); ok {
+		C.glue_listen(g)
+	}
 	return &UI{g: g, ui: &g.ui, id: id}, nil
 }
 
@@ -308,6 +311,58 @@ func bistableBusy(id C.uintptr_t) C.int {
 		return 1
 	}
 	return 0
+}
+
+// Kind is what a widget is.
+type Kind uint8
+
+const (
+	KindText    Kind = C.BI_IS_TEXT
+	KindReading Kind = C.BI_IS_READING // a number
+	KindGraph   Kind = C.BI_IS_GRAPH
+	KindPicture Kind = C.BI_IS_PICTURE
+	KindLamp    Kind = C.BI_IS_LAMP
+	KindTilt    Kind = C.BI_IS_TILT // pitch, and roll as the second number
+	KindButton  Kind = C.BI_IS_BUTTON
+	KindSwitch  Kind = C.BI_IS_SWITCH
+	KindSlider  Kind = C.BI_IS_SLIDER
+	KindPair    Kind = C.BI_IS_PAIR // two numbers to change
+	KindChoice  Kind = C.BI_IS_CHOICE
+	KindField   Kind = C.BI_IS_FIELD
+	KindGrid    Kind = C.BI_IS_GRID // steps or pads
+)
+
+// Control is true for widgets that can be selected and changed.
+func (k Kind) Control() bool { return k >= KindButton }
+
+// About is what one widget shows.
+type About struct {
+	Said          string // all of it in words, such as "FAN, ON"
+	ID            uint32 // stays the same from frame to frame; give it to UI.Pick
+	Kind          Kind
+	Area          Rect // in pixels
+	Value, Second int32
+	Low, High     int32
+	Decimals      int
+	Selected      bool
+	Editing       bool // the keys change its value
+}
+
+// Listener is a Device that also wants to know what each widget shows, for speech or a screen reader.
+// Tell is called for each widget on the screen, in order, while you draw.
+type Listener interface {
+	Tell(About)
+}
+
+//export bistableTell
+func bistableTell(id C.uintptr_t, p unsafe.Pointer, said *C.char, n C.int) {
+	a := (*C.bi_about)(p)
+	devices[id].(Listener).Tell(About{
+		Said: C.GoStringN(said, n), ID: uint32(a.id), Kind: Kind(a.kind),
+		Area:  Rect{int(a.r.x), int(a.r.y), int(a.r.w), int(a.r.h)},
+		Value: int32(a.value), Second: int32(a.second), Low: int32(a.lo), High: int32(a.hi),
+		Decimals: int(a.decimals), Selected: bool(a.selected), Editing: a.editing != 0,
+	})
 }
 
 // scratch is C memory for the text, options and values of one call. Each call uses it again.
@@ -396,7 +451,7 @@ func (u *UI) opt(o *Opt) *C.bi_opt {
 	return c
 }
 
-// Font adds a font made by tools/font.py. Up to four fit, and the data is copied.
+// Font adds a font made by tools/font.py. Up to five fit, and the data is copied.
 func (u *UI) Font(font []byte) bool {
 	if len(font) == 0 {
 		return false
@@ -416,10 +471,22 @@ func (u *UI) Icons() bool {
 	return bool(C.bi_font(u.ui, &C.bi_icons[0], C.BI_ICONS_SIZE))
 }
 
+// Hebrew adds Hebrew letters. Use them with RTL.
+func (u *UI) Hebrew() bool {
+	return bool(C.bi_font(u.ui, &C.bi_hebrew[0], C.BI_HEBREW_SIZE))
+}
+
 // Smooth adds smooth letters and icons for colour screens.
 func (u *UI) Smooth() bool {
 	return bool(C.bi_font(u.ui, &C.bi_smooth[0], C.BI_SMOOTH_SIZE))
 }
+
+// RTL lays the screen out from right to left, for Hebrew and Arabic. Numbers and Latin words still read from
+// left to right. Graphs, dials, maps and keyboards keep their direction.
+func (u *UI) RTL(on bool) { C.bi_rtl(u.ui, C._Bool(on)) }
+
+// Pick selects a control by its About.ID, for a screen reader that moves by itself.
+func (u *UI) Pick(id uint32) { C.bi_pick(u.ui, C.uint32_t(id)) }
 
 // Begin starts a frame. now is in milliseconds and may wrap.
 func (u *UI) Begin(now uint32) { C.bi_begin(u.ui, C.uint32_t(now)) }

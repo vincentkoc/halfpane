@@ -31,7 +31,7 @@ static void flush(void *user, const bi_rect *r, const uint8_t *px, size_t len, i
 int main(int argc, char **argv) {
   static const uint16_t *const themes[] = {bi_theme_dark, bi_theme_light, bi_theme_amber};
   static uint32_t memory[8192];
-  if (argc < 7) return fprintf(stderr, "usage: snap SCENE WIDTH HEIGHT ZOOM THEME OUT.ppm\n"), 2;
+  if (argc < 7) return fprintf(stderr, "usage: snap SCENE WIDTH HEIGHT ZOOM THEME OUT.ppm [rtl]\n"), 2;
   int w = atoi(argv[2]), h = atoi(argv[3]);
   shot s = {calloc((size_t)w * (size_t)h, 2), w, 2166136261u};
   size_t strip_len = (size_t)w * 24 * 2;
@@ -52,6 +52,7 @@ int main(int argc, char **argv) {
   bi_font(&ui, demo_zh, sizeof demo_zh);
   bi_font(&ui, demo_ja, sizeof demo_ja);
   bi_font(&ui, demo_ko, sizeof demo_ko);
+  bi_rtl(&ui, argc > 7);
   bi_begin(&ui, 0);
   int scene = atoi(argv[1]);
   if (scene >= WALL)

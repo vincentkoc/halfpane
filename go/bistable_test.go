@@ -52,3 +52,45 @@ func BenchmarkFrame(b *testing.B) {
 		frame()
 	}
 }
+
+type ear struct {
+	nowhere
+	heard []About
+}
+
+func (e *ear) Tell(a About) { e.heard = append(e.heard, a) }
+
+func TestTellsWhatTheScreenShows(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		e := &ear{}
+		ui, err := NewUI(Panel{Width: 128, Height: 64, Format: MonoPages}, e, 2048, 1024)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ui.Hebrew() {
+			t.Fatal("no room for the Hebrew letters")
+		}
+		ui.RTL(rtl)
+		level, fan := int32(40), true
+		for pass := 0; pass < 2; pass++ {
+			e.heard = nil
+			ui.Begin(uint32(pass))
+			ui.Rows(3)
+			ui.Value("\u05d0", 7, nil)
+			ui.Fader("MIX", &level, 0, 100, nil)
+			ui.Switch("FAN", &fan, nil)
+			ui.Done()
+			if _, err := ui.End(); err != nil {
+				t.Fatal(err)
+			}
+			for i, want := range []string{"\u05d0, 7", "MIX, 40", "FAN, ON"} {
+				a := e.heard[i]
+				if a.Said != want || a.Kind.Control() != (i > 0) || a.Selected != (pass == 1 && i == 2) {
+					t.Errorf("pass %d: %+v, want %q", pass, a, want)
+				}
+			}
+			ui.Pick(e.heard[2].ID)
+		}
+		ui.Close()
+	}
+}

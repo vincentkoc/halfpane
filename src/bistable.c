@@ -144,6 +144,12 @@ SHARED int32_t scale_from(int p, int len, int32_t lo, int32_t hi, int32_t step) 
   return (int32_t)((uint32_t)lo + d);
 }
 
+static int length_of(const char *s) {
+  int n = 0;
+  while (s[n]) n++;
+  return n;
+}
+
 static uint32_t next_code(const char **p) {
   const uint8_t *s = (const uint8_t *)*p;
   uint32_t c = *s;
@@ -1259,6 +1265,7 @@ SHARED uint8_t *emit(bi_ui *ui, int op, bi_draw draw, uint32_t style, int x, int
     return NULL;
   }
   bi_cmd *c = &((bi_cmd *)(void *)ui->arena)[ui->cmd_n++];
+  if (ui->mirror && op != OP_LINE && op != OP_TEXT) x = ui->mirror - x - (op == OP_ARC || op == OP_MARK ? 1 : w);
   ui->draw[op] = draw;
   ui->bytes = bytes;
   c->op = (uint8_t)op;
@@ -1324,6 +1331,7 @@ SHARED void arc(bi_ui *ui, int x, int y, int radius, int sweep, int thick, int i
 
 static void needle(bi_ui *ui, int x, int y, int angle, int from, int to, int width, int ink) {
   int dx = sine(angle + 64), dy = sine(angle);
+  if (ui->mirror) x = ui->mirror - 1 - x;
   emit(ui, OP_LINE, op_line, look(ink, 0, width), x * 4 + 2 + part_of(dx, from * 4, 255),
        y * 4 + 2 + part_of(dy, from * 4, 255), x * 4 + 2 + part_of(dx, to * 4, 255),
        y * 4 + 2 + part_of(dy, to * 4, 255), 0);
@@ -1359,14 +1367,49 @@ static int fitting(const bi_ui *ui, const char *s, int size, int max_w, int *byt
   return imax(w - space, 0);
 }
 
+static int put_glyph(uint8_t *out, int g) {
+  int wide = g >= GLYPHS;
+  if (wide) *out++ = (uint8_t)(0x80 | g >> 8);
+  *out = (uint8_t)g;
+  return 1 + wide;
+}
+
+static bool rightward(uint32_t c) {
+  return (c >= 0x590 && c < 0x900) || (c >= 0xFB1D && c < 0xFE00) || (c >= 0xFE70 && c < 0xFF00);
+}
+
+static void face(bi_ui *ui, bi_rect r) {
+  ui->mirror = (int16_t)(ui->order ? 2 * r.x + r.w : 0);
+  ui->tx = ui->mirror ? (int16_t)(ui->mirror - 1 - ui->touch_x) : ui->touch_x;
+}
+
+SHARED bi_rect placed(const bi_ui *ui, bi_rect r) {
+  if (ui->mirror) r.x = (int16_t)(ui->mirror - r.x - r.w);
+  return r;
+}
+
+static bi_rect steady(bi_ui *ui, bi_rect r) {
+  r = placed(ui, r);
+  ui->mirror = 0;
+  ui->tx = ui->touch_x;
+  return r;
+}
+
+SHARED int together(bi_ui *ui, int x, int w, const char *tail) {
+  if (!ui->mirror || rightward(next_code(&tail))) return x;
+  x = ui->mirror - x - w;
+  ui->mirror = 0;
+  return x;
+}
+
 static void glyphs(bi_ui *ui, int x, int y, int size, int ink, const char *s, int n) {
   if (n <= 0) return;
   uint8_t *out = emit(ui, OP_TEXT, draw_text, look(ink, size, 0), x, y, 0, 0, n);
-  for (int i = 0; out && i < n; i++) {
-    int g = next_glyph(ui, &s);
-    if (g >= GLYPHS) out[i++] = (uint8_t)(0x80 | g >> 8);
-    out[i] = (uint8_t)g;
-  }
+  if (!out) return;
+  if (ui->order)
+    ui->order(ui, out, s, n);
+  else
+    for (int i = 0; i < n;) i += put_glyph(out + i, next_glyph(ui, &s));
 }
 
 SHARED void text(bi_ui *ui, int x, int y, int size, int ink, const char *s, int max_w) {
@@ -1474,7 +1517,7 @@ static bi_rect cell(const bi_ui *ui, const bi_box *b) {
       right = imin(right, to);
     }
   }
-  bi_rect r = rect(b->r.x + x, b->r.y + y, right - x, low - y);
+  bi_rect r = rect(b->r.x + (ui->order ? b->r.w - right : x), b->r.y + y, right - x, low - y);
   return empty(r) ? none : r;
 }
 
@@ -1536,6 +1579,8 @@ typedef struct {
   uint32_t id;
   const bi_opt *o;
   bool focus, hot, edit, tap;
+  const char *label, *tail;
+  int32_t second;
 } widget;
 
 static bool take_focus(bi_ui *ui, uint32_t id, bool interactive) {
@@ -1570,6 +1615,10 @@ static widget open(bi_ui *ui, const char *label, bool interactive, const bi_opt 
   if (w.o->motion) motion = w.o->motion;
   ui->plot = ui->field = w.area = w.r = take(ui);
   w.id = make_id(ui, label);
+  w.label = label;
+  w.tail = NULL;
+  w.second = 0;
+  face(ui, w.r);
   if (ui->press && interactive && inside(w.r, ui->tx, ui->ty)) {
     ui->active_id = w.id;
     ui->focus_id = w.id;
@@ -1589,6 +1638,48 @@ static widget open(bi_ui *ui, const char *label, bool interactive, const bi_opt 
     box(ui, w.area.x, w.area.y, imax(gutter / 2, 1), imin(w.area.h, 24), 2, BI_INK, 0);
   return w;
 }
+
+static void announce(const bi_ui *ui, bi_about *a, bi_rect r) {
+  const bi_panel *p = ui->panel;
+  int z = zoom_of(p);
+  if (!p->tell || empty(r)) return;
+  a->r = rect(r.x * z, r.y * z, r.w * z, r.h * z);
+  p->tell(p->user, a);
+}
+
+SHARED void tell(const bi_ui *ui, const widget *w, int kind, const char *text, int32_t v, int32_t lo, int32_t hi) {
+  bi_about a;
+  a.label = w->label;
+  a.text = text;
+  a.unit = w->tail ? w->tail : w->o->unit;
+  a.value = v;
+  a.second = w->second;
+  a.lo = lo;
+  a.hi = hi;
+  a.id = w->id;
+  a.kind = (uint8_t)kind;
+  a.decimals = w->o->decimals;
+  a.selected = w->focus && ui->focus_on;
+  a.editing = a.selected && w->edit ? ui->edit : 0;
+  announce(ui, &a, w->area);
+}
+
+static void tell_text(const bi_ui *ui, uint32_t id, bi_rect r, const char *label, const char *text) {
+  bi_about a = {NULL, NULL, NULL, 0, 0, 0, 0, 0, {0, 0, 0, 0}, BI_IS_TEXT, 0, 0, false};
+  a.label = label;
+  a.text = text;
+  a.id = id;
+  announce(ui, &a, r);
+}
+
+SHARED void finish(bi_ui *ui, const widget *w, int kind, const char *text, int32_t v, int32_t lo, int32_t hi) {
+  tell(ui, w, kind, text, v, lo, hi);
+  close_item(ui);
+}
+
+static void finish_plain(bi_ui *ui, const widget *w, int kind) { finish(ui, w, kind, NULL, 0, 0, 0); }
+
+static const char *on_name(bool on) { return on ? "ON" : "OFF"; }
 
 static int capped(const bi_opt *o, int level) { return o->max_parts ? imin(level, o->max_parts) : level; }
 
@@ -1740,11 +1831,14 @@ static void draw_value(bi_ui *ui, int x, int y, int w, int size, const char *num
   int uw = unit ? 3 + (size ? text_w(ui, unit) : tiny_w(unit)) : 0;
   if (nw + uw > w) uw = 0;
   if (right) x += w - nw - uw;
+  int mirror = ui->mirror;
+  if (uw) x = together(ui, x, nw + uw, unit);
   number(ui, x, y, size, num, right ? nw : w);
   if (uw && size)
     text(ui, x + nw + 3, y + TH * (size - 1), 1, BI_MUTED, unit, uw);
   else if (uw)
     text(ui, x + nw + 3, y, 0, BI_MUTED, unit, uw);
+  ui->mirror = (int16_t)mirror;
 }
 
 SHARED bool granted(int *room, int *more, int need, bool wide) {
@@ -1957,7 +2051,7 @@ void bi_begin(bi_ui *ui, uint32_t now_ms) {
   int z = zoom_of(p), w = p->w / z, h = p->h / z, least = imin(w, h);
   int pad = least < 80 ? 0 : least < 200 ? 4 : 10;
   int left = imax(pad - 4, 0);
-  push(ui, rect(left, pad, w - pad - left, h - 2 * pad), BOX_ONE, 1, 2166136261u);
+  push(ui, rect(ui->order ? pad : left, pad, w - pad - left, h - 2 * pad), BOX_ONE, 1, 2166136261u);
 }
 
 static bool changed(const bi_ui *ui, int i) {
@@ -2168,7 +2262,7 @@ void bi_type(bi_ui *ui, int character) {
 void bi_touch(bi_ui *ui, int x, int y, bool down) {
   int z = zoom_of(ui->panel);
   if (down || ui->t_down) {
-    ui->tx = (int16_t)(x / z);
+    ui->touch_x = ui->tx = (int16_t)(x / z);
     ui->ty = (int16_t)(y / z);
   }
   if (down && !ui->t_down) {
@@ -2179,12 +2273,124 @@ void bi_touch(bi_ui *ui, int x, int y, bool down) {
   ui->t_down = down;
 }
 
+void bi_pick(bi_ui *ui, uint32_t id) {
+  ui->focus_id = id;
+  ui->focus_want = -1;
+  ui->focus_on = true;
+  ui->edit = 0;
+  ui->nav = ui->adjust = 0;
+}
+
+static bool drawn_only(uint32_t c) { return c >= 0xE000 && c < 0xF900; }
+
+static size_t speak(char *out, size_t size, size_t n, const char *between, const char *s) {
+  bool first = n > 0;
+  while (s && *s) {
+    const char *from = s;
+    if (drawn_only(next_code(&s)) || (first && *from == ' ')) continue;
+    size_t gap = first ? (size_t)length_of(between) : 0, len = (size_t)(s - from);
+    if (n + gap + len + 1 > size) break;
+    for (size_t i = 0; i < gap; i++) out[n++] = between[i];
+    for (size_t i = 0; i < len; i++) out[n++] = from[i];
+    first = false;
+  }
+  out[n] = 0;
+  return n;
+}
+
+size_t bi_say(const bi_about *a, char *out, size_t size) {
+  char num[16];
+  int kind = a->kind;
+  bool two = kind == BI_IS_PAIR || kind == BI_IS_TILT, counts = two || kind == BI_IS_READING || kind == BI_IS_SLIDER;
+  if (!size) return 0;
+  size_t n = speak(out, size, 0, "", a->label);
+  if (!a->text ? counts : kind == BI_IS_GRID && a->value) {
+    format_number(num, a->value, kind == BI_IS_GRID ? 0 : a->decimals);
+    n = speak(out, size, n, ", ", num);
+  }
+  if (two) {
+    format_number(num, a->second, a->decimals);
+    n = speak(out, size, n, ", ", num);
+  }
+  n = speak(out, size, n, ", ", a->text);
+  return counts || kind == BI_IS_FIELD ? speak(out, size, n, counts ? " " : ", ", a->unit) : n;
+}
+
+static bool counted(uint32_t c) { return c >= '0' && c <= '9'; }
+
+static bool leftward(uint32_t c) {
+  if (c < 128) return counted(c) || ((c | 32) >= 'a' && (c | 32) <= 'z');
+  return c != 0xB0 && !rightward(c) && !drawn_only(c) && (c < 0x2000 || c >= 0x2E80);
+}
+
+static bool one_of(uint32_t c, const char *set) {
+  while (*set && (uint8_t)*set != c) set++;
+  return *set != 0;
+}
+
+static bool money(uint32_t c) { return c == '$' || (c >= 0x20A0 && c < 0x20D0); }
+
+static int left_run(const bi_ui *ui, const char *s, int n, uint32_t before) {
+  const char *p = s, *look = s;
+  uint32_t c = next_code(&look);
+  int run = 0;
+  bool sign = (money(c) || (!rightward(before) && one_of(c, "-+/."))) && counted(next_code(&look));
+  if (!sign && !leftward(c)) return 0;
+  look = s;
+  for (int k = 0; k < n; before = c) {
+    k += next_glyph(ui, &p) < GLYPHS ? 1 : 2;
+    c = next_code(&look);
+    if (rightward(c)) break;
+    if (leftward(c) || (counted(before) && (money(c) || c == 0xB0 || one_of(c, "%+")))) run = k;
+  }
+  return run;
+}
+
+static void order_right(void *at, uint8_t *out, const char *s, int n) {
+  bi_ui *ui = at;
+  bi_cmd *cmd = &((bi_cmd *)(void *)ui->arena)[ui->cmd_n - 1];
+  const char *end = s, *look = s;
+  bool any = false;
+  int size = cmd->a, w = -imax(size, 1);
+  for (int i = 0; i < n;) {
+    any |= rightward(next_code(&look));
+    int g = next_glyph(ui, &end);
+    i += g < GLYPHS ? 1 : 2;
+    w += size ? advance_of(g) * size : 4;
+  }
+  if (ui->mirror) cmd->x = (int16_t)(ui->mirror - cmd->x - w);
+  for (uint32_t before = 0; n > 0;) {
+    int run = any ? left_run(ui, s, n, before) : n;
+    before = 0;
+    if (run) {
+      for (int i = n - run; i < n;) i += put_glyph(out + i, next_glyph(ui, &s));
+      n -= run;
+      continue;
+    }
+    look = s;
+    before = next_code(&look);
+    int g = next_glyph(ui, &s);
+    if (one_of(before, "([{<"))
+      g += before == '(' ? 1 : 2;
+    else if (one_of(before, ")]}>"))
+      g -= before == ')' ? 1 : 2;
+    n -= g < GLYPHS ? 1 : 2;
+    put_glyph(out + n, g);
+  }
+}
+
+void bi_rtl(bi_ui *ui, bool on) {
+  if (on == (ui->order != NULL)) return;
+  ui->order = on ? order_right : NULL;
+  ui->redraw = true;
+}
+
 SHARED void set_parts(bi_ui *ui, int level, int first, int second, int third) {
   ui->parts = (uint8_t)((level >= 1 ? first : 0) | (level >= 2 ? second : 0) | (level >= 3 ? third : 0));
 }
 
 SHARED void on_off(bi_ui *ui, int right, int y, bool on) {
-  text(ui, right - (on ? 11 : 17), y, 1, on ? BI_B : BI_MUTED, on ? "ON" : "OFF", 17);
+  text(ui, right - (on ? 11 : 17), y, 1, on ? BI_B : BI_MUTED, on_name(on), 17);
 }
 
 static void split(bi_ui *ui, int kind, int n, const int16_t *weights) {
@@ -2257,8 +2463,9 @@ void bi_auto(bi_ui *ui, int n, int min_w, int min_h) {
   if (r.h <= 12) return;
   b->r.h = (int16_t)(r.h - 4);
   open_item(ui, rect(r.x, r.y + r.h - 2, r.w, 2), BI_STATIC);
+  face(ui, r);
   for (int i = 0; i < pages; i++) {
-    int x = r.x + i * W / pages;
+    int x = r.x + imin(i * W / pages, r.w - 1);
     fill(ui, x, r.y + r.h - 2, imax(W / pages - g, 1), i == ui->pages[pager] ? 2 : 1, BI_INK);
   }
   close_item(ui);
@@ -2269,6 +2476,7 @@ void bi_group(bi_ui *ui, const char *title) {
   uint32_t id = make_id(ui, title);
   if (r.w >= 60 && r.h >= 30) {
     open_item(ui, r, BI_STATIC);
+    face(ui, r);
     int tw = imin(text_w(ui, title), r.w - 12);
     box(ui, r.x, r.y + 3, r.w, r.h - 3, 5, NO_INK, BI_MUTED);
     if (tw > 0) {
@@ -2278,6 +2486,7 @@ void bi_group(bi_ui *ui, const char *title) {
     close_item(ui);
     r = rect(r.x + 6, r.y + 11, r.w - 12, r.h - 16);
   }
+  if (title) tell_text(ui, id, r, title, NULL);
   push(ui, r, BOX_ONE, 1, id);
 }
 
@@ -2299,7 +2508,7 @@ void bi_title(bi_ui *ui, const char *s, const bi_opt *o) {
     text(ui, w.r.x, w.r.y, size, accent(o, BI_INK), s, w.r.w);
     ui->parts = BI_PART_LABEL;
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_TEXT);
 }
 
 static bool clings(const char *s) {
@@ -2346,7 +2555,7 @@ static void wrap(bi_ui *ui, bi_rect r, const char *s, int ink) {
 void bi_label(bi_ui *ui, const char *s, const bi_opt *o) {
   widget w = open(ui, s, false, o, BI_STATIC);
   wrap(ui, w.r, s, accent(w.o, BI_INK));
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_TEXT);
 }
 
 void bi_notice(bi_ui *ui, const char *icon, const char *s, const bi_opt *o) {
@@ -2366,7 +2575,7 @@ void bi_notice(bi_ui *ui, const char *icon, const char *s, const bi_opt *o) {
     }
     wrap(ui, rect(x, r.y + 3, r.x + r.w - 3 - x, r.h - 6), s, BI_INK);
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_TEXT);
 }
 
 static void figure(bi_ui *ui, const char *label, const char *main, const char *tail, int ink, const bi_opt *o, int motion) {
@@ -2384,15 +2593,19 @@ static void figure(bi_ui *ui, const char *label, const char *main, const char *t
       x += r.w - big - (tailed ? tw : 0);
     else if (named)
       y += ROW + (size > 1);
+    int mirror = ui->mirror;
+    if (tailed) x = together(ui, x, big + tw, tail);
     text(ui, x, y, size, accent(w.o, BI_INK), main, big);
     if (tailed) text(ui, x + big + 4, y + TH * (size - 1), 1, ink, tail, tw);
+    ui->mirror = (int16_t)mirror;
     parts = BI_PART_VALUE | (named ? BI_PART_LABEL : 0) | (tailed ? BI_PART_SCALE : 0);
   } else if (r.h >= 5 && tiny_w(main) <= r.w) {
     text(ui, r.x, r.y, 0, accent(w.o, BI_INK), main, r.w);
     parts = BI_PART_VALUE;
   }
   ui->parts = (uint8_t)parts;
-  close_item(ui);
+  w.tail = tail;
+  finish(ui, &w, BI_IS_READING, main, 0, 0, 0);
 }
 
 void bi_time(bi_ui *ui, const char *label, int32_t seconds, const bi_opt *o) {
@@ -2447,6 +2660,7 @@ void bi_table(bi_ui *ui, const char *const *names, const char *const *values, in
     }
     if (pitch >= 12 && i + 1 < rows) hair(ui, r.x, y + pitch - 3, r.w, 1);
   }
+  for (int i = 0; names && values && i < rows; i++) tell_text(ui, w.id + (uint32_t)i, w.area, names[i], values[i]);
   close_item(ui);
 }
 
@@ -2458,6 +2672,7 @@ void bi_log(bi_ui *ui, const char *const *lines, int n, const bi_opt *o) {
     text(ui, r.x, r.y + i * ROW, 1, i == rows - 1 ? accent(w.o, BI_INK) : BI_MUTED, lines[n - rows + i], r.w);
     ui->parts = BI_PART_LABEL;
   }
+  for (int i = 0; i < rows; i++) tell_text(ui, w.id + (uint32_t)i, w.area, lines[n - rows + i], NULL);
   close_item(ui);
 }
 
@@ -2465,21 +2680,21 @@ void bi_value(bi_ui *ui, const char *label, int32_t v, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_STATIC);
   o = w.o;
   read_out(ui, w.r, label, v, 0, 0, o, KIND_VALUE, false);
-  close_item(ui);
+  finish(ui, &w, BI_IS_READING, NULL, v, 0, 0);
 }
 
 void bi_meter(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_LIVE);
   o = w.o;
   read_out(ui, w.r, label, v, lo, hi, o, KIND_METER, false);
-  close_item(ui);
+  finish(ui, &w, BI_IS_READING, NULL, v, lo, hi);
 }
 
 void bi_scale(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_LIVE);
   o = w.o;
   read_out(ui, w.r, label, v, lo, hi, o, KIND_SCALE, false);
-  close_item(ui);
+  finish(ui, &w, BI_IS_READING, NULL, v, lo, hi);
 }
 
 void bi_spark(bi_ui *ui, const char *label, const int32_t *data, int n, const bi_opt *o) {
@@ -2505,7 +2720,7 @@ void bi_spark(bi_ui *ui, const char *label, const int32_t *data, int n, const bi
     draw_history(ui, r.x, r.y + head, r.w, r.h - head, data, n, accent(o, BI_A));
     set_parts(ui, level, BI_PART_GRAPHIC, BI_PART_VALUE, BI_PART_LABEL);
   }
-  close_item(ui);
+  finish(ui, &w, data && n > 0 ? BI_IS_READING : BI_IS_GRAPH, NULL, data && n > 0 ? data[n - 1] : 0, 0, 0);
 }
 
 void bi_bars(bi_ui *ui, const char *label, const int32_t *data, int n, int32_t lo, int32_t hi, const bi_opt *o) {
@@ -2521,7 +2736,7 @@ void bi_bars(bi_ui *ui, const char *label, const int32_t *data, int n, int32_t l
     for (int i = 0; out && i < count; i++) out[i] = (uint8_t)scale_to(data[n - count + i], lo, hi, 255);
     set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_GRAPH);
 }
 
 void bi_gauge(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, const bi_opt *o) {
@@ -2554,7 +2769,7 @@ void bi_gauge(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, c
     parts = BI_PART_VALUE;
   }
   ui->parts = (uint8_t)parts;
-  close_item(ui);
+  finish(ui, &w, BI_IS_READING, NULL, v, lo, hi);
 }
 
 void bi_keys(bi_ui *ui, const char *label, int low, int n, uint32_t down, const bi_opt *o) {
@@ -2570,6 +2785,7 @@ void bi_keys(bi_ui *ui, const char *label, int low, int n, uint32_t down, const 
     if (named) {
       r = titled(ui, r, label);
     }
+    r = steady(ui, r);
     int h = imin(r.h, 48);
     for (int pass = 0; pass < 2; pass++) {
       at = 0;
@@ -2588,7 +2804,7 @@ void bi_keys(bi_ui *ui, const char *label, int low, int n, uint32_t down, const 
     }
     set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_GRAPH);
 }
 
 void bi_lamp(bi_ui *ui, const char *label, bool on, const bi_opt *o) {
@@ -2605,7 +2821,7 @@ void bi_lamp(bi_ui *ui, const char *label, bool on, const bi_opt *o) {
     if (level >= 3) on_off(ui, r.x + r.w, r.y, on);
     set_parts(ui, level, BI_PART_GRAPHIC, BI_PART_LABEL, BI_PART_VALUE);
   }
-  close_item(ui);
+  finish(ui, &w, BI_IS_LAMP, on_name(on), on, 0, 1);
 }
 
 void bi_icon(bi_ui *ui, const char *icon, const char *label, const bi_opt *o) {
@@ -2626,7 +2842,8 @@ void bi_icon(bi_ui *ui, const char *icon, const char *label, const bi_opt *o) {
       words(ui, r.x, r.y + size * TH + 2, label, r.w);
     set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
   }
-  close_item(ui);
+  w.label = label;
+  finish_plain(ui, &w, BI_IS_PICTURE);
 }
 
 void bi_status(bi_ui *ui, const char *title, const char *const *items, int n, const bi_opt *o) {
@@ -2635,6 +2852,7 @@ void bi_status(bi_ui *ui, const char *title, const char *const *items, int n, co
   bi_rect r = w.r;
   int size = imin(r.h / TH, 3), all = text_w(ui, title), shown = 0;
   if (n < 1) items = NULL;
+  int count = items ? n : 0;
   for (int i = 0; i < n; i++) all += text_w(ui, items[i]) + 4;
   while (size > 1 && all * size > r.w) size--;
   int gap = 4 * size, right = r.x + r.w, keep = 0;
@@ -2652,6 +2870,8 @@ void bi_status(bi_ui *ui, const char *title, const char *const *items, int n, co
     shown |= BI_PART_LABEL;
   }
   ui->parts = (uint8_t)shown;
+  tell(ui, &w, BI_IS_TEXT, NULL, 0, 0, 0);
+  for (int i = 0; i < count; i++) tell_text(ui, w.id + 1u + (uint32_t)i, w.area, items[i], NULL);
   close_item(ui);
 }
 
@@ -2684,13 +2904,14 @@ int bi_steps(bi_ui *ui, const char *label, uint32_t *bits, int n, int now, const
   bool named = label && capped(o, 2) == 2 && r.w - name_w >= n * 5;
   int x = r.x + (named ? name_w : 0), room = r.x + r.w - x, h = imin(r.h, 24);
   at = cursor(ui, &w, n);
+  if (named && room >= n * 2 && h >= 3 && r.h >= TH) label_text(ui, r.x, r.y + (h - TH) / 2, label, lw, w.edit);
+  x = steady(ui, rect(x, r.y, room, h)).x;
   if (w.tap && room > 0 && ui->tx >= x) at = (int)clamp32((int32_t)(ui->tx - x) * n / room, 0, n - 1);
   if (at >= 0) {
     *bits ^= 1u << at;
     event = BI_COMMITTED;
   }
   if (room >= n * 2 && h >= 3) {
-    if (named && r.h >= TH) label_text(ui, r.x, r.y + (h - TH) / 2, label, lw, w.edit);
     for (int i = 0; i < n; i++) {
       int left = x + part_of(i, room, n), k = x + part_of(i + 1, room, n) - left - 1;
       bool on = *bits >> i & 1u;
@@ -2703,7 +2924,7 @@ int bi_steps(bi_ui *ui, const char *label, uint32_t *bits, int n, int now, const
     }
     set_parts(ui, named ? 2 : 1, BI_PART_CONTROLS, BI_PART_LABEL, 0);
   }
-  close_item(ui);
+  finish(ui, &w, BI_IS_GRID, w.edit ? on_name(*bits >> ui->undo[1] & 1u) : NULL, w.edit ? ui->undo[1] + 1 : 0, 0, n);
   return event;
 }
 
@@ -2724,7 +2945,7 @@ int bi_press(bi_ui *ui, const char *label, const bi_opt *o) {
          room);
     ui->parts = (uint8_t)(BI_PART_LABEL | (framed ? BI_PART_GRAPHIC : 0));
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_BUTTON);
   return event;
 }
 
@@ -2752,7 +2973,7 @@ int bi_switch(bi_ui *ui, const char *label, bool *on, const bi_opt *o) {
     if (level >= 3) on_off(ui, x - 4, r.y, *on);
     set_parts(ui, level, BI_PART_CONTROLS, BI_PART_LABEL, BI_PART_VALUE);
   }
-  close_item(ui);
+  finish(ui, &w, BI_IS_SWITCH, on_name(*on), *on, 0, 1);
   return event;
 }
 
@@ -2816,7 +3037,7 @@ int bi_select(bi_ui *ui, const char *label, const char *const *names, int n, int
     }
     ui->parts = (uint8_t)(BI_PART_VALUE | (level == 2 ? BI_PART_LABEL : 0));
   }
-  close_item(ui);
+  finish(ui, &w, BI_IS_CHOICE, n > 0 ? names[*index] : NULL, *index, 0, n - 1);
   return event;
 }
 
@@ -2849,7 +3070,7 @@ int bi_list(bi_ui *ui, const char *label, const char *const *names, int n, int32
     }
     set_parts(ui, named ? 2 : 1, BI_PART_VALUE, BI_PART_LABEL, 0);
   }
-  close_item(ui);
+  finish(ui, &w, BI_IS_CHOICE, n > 0 ? names[*index] : NULL, *index, 0, n - 1);
   return event;
 }
 
@@ -2863,6 +3084,7 @@ int bi_pads(bi_ui *ui, const char *label, const char *const *names, int n, int a
   if (named) r = rect(r.x, r.y + ROW + 1, r.w, r.h - ROW - 1);
   if (r.w >= across * 12 && r.h >= down * (ROW + 2)) {
     if (named) label_text(ui, r.x, r.y - ROW - 1, label, r.w, w.edit);
+    r = steady(ui, r);
     for (int i = 0; i < n; i++) {
       int col = i % across, row = i / across, x = r.x + col * (r.w + 3) / across, y = r.y + row * (r.h + 3) / down;
       bi_rect pad = rect(x, y, r.x + (col + 1) * (r.w + 3) / across - 3 - x, r.y + (row + 1) * (r.h + 3) / down - 3 - y);
@@ -2877,7 +3099,7 @@ int bi_pads(bi_ui *ui, const char *label, const char *const *names, int n, int a
     }
     set_parts(ui, named ? 2 : 1, BI_PART_CONTROLS, BI_PART_LABEL, 0);
   }
-  close_item(ui);
+  finish(ui, &w, BI_IS_GRID, w.edit ? names[ui->undo[1]] : NULL, 0, 0, n);
   return hit;
 }
 
@@ -2929,7 +3151,8 @@ int bi_range(bi_ui *ui, const char *label, int32_t *from, int32_t *to, int32_t l
     mark(ui, r.x + pb, y + 3, 3, BI_MARK_DIAMOND, accent(o, BI_D));
   }
   set_parts(ui, level, BI_PART_GRAPHIC, BI_PART_VALUE, BI_PART_LABEL);
-  close_item(ui);
+  w.second = *to;
+  finish(ui, &w, BI_IS_PAIR, NULL, *from, lo, hi);
   return event;
 }
 
@@ -2947,7 +3170,7 @@ int bi_fader(bi_ui *ui, const char *label, int32_t *v, int32_t lo, int32_t hi, c
     event = drag_value(ui, v, scale_from(p, len, lo, hi, step_of(o)), NULL, 0);
   }
   read_out(ui, w.r, label, *v, lo, hi, o, KIND_FADER, w.edit || w.hot);
-  close_item(ui);
+  finish(ui, &w, BI_IS_SLIDER, NULL, *v, lo, hi);
   return event;
 }
 
@@ -2995,7 +3218,7 @@ int bi_stepper(bi_ui *ui, const char *label, int32_t *v, int32_t lo, int32_t hi,
   }
   int shown = level == 1 && tiny_w(num) > r.w ? 0 : BI_PART_VALUE;
   set_parts(ui, level, shown, BI_PART_CONTROLS, BI_PART_LABEL);
-  close_item(ui);
+  finish(ui, &w, BI_IS_SLIDER, NULL, *v, lo, hi);
   return event;
 }
 
@@ -3057,7 +3280,7 @@ int bi_knob(bi_ui *ui, const char *label, int32_t *v, int32_t lo, int32_t hi, co
     parts |= BI_PART_GRAPHIC;
   }
   ui->parts = (uint8_t)parts;
-  close_item(ui);
+  finish(ui, &w, BI_IS_SLIDER, NULL, *v, lo, hi);
   return event;
 }
 
@@ -3072,6 +3295,7 @@ void bi_scope(bi_ui *ui, const char *label, const bi_blip *blips, int n, int swe
       r = titled(ui, r, label);
       d = imin(r.w, r.h);
     }
+    r = steady(ui, r);
     int radius = (d - 1) / 2, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     if (cx + radius >= r.x + r.w) cx = r.x + r.w - 1 - radius;
     if (cy + radius >= r.y + r.h) cy = r.y + r.h - 1 - radius;
@@ -3091,7 +3315,7 @@ void bi_scope(bi_ui *ui, const char *label, const bi_blip *blips, int n, int swe
     }
     ui->parts = (uint8_t)(BI_PART_GRAPHIC | (named ? BI_PART_LABEL : 0));
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_GRAPH);
 }
 
 static void axis(bi_ui *ui, int x, int y, const char *name, int32_t v, int decimals, int w, bool edit) {
@@ -3118,6 +3342,9 @@ int bi_xy(bi_ui *ui, const char *label, int32_t *x, int32_t *y, int32_t lo, int3
   level = capped(o, level);
   if (level == 2) head = ROW + 1;
   if (level == 3) head = beside ? ROW + 1 : 2 * ROW + 1;
+  bool turned = ui->mirror != 0;
+  if (level == 3) label_text(ui, r.x, r.y, label, beside ? lw : r.w, w.hot);
+  r = steady(ui, r);
   bi_rect plot = rect(r.x, r.y + head, r.w, r.h - head);
   ui->plot = ui->field = plot;
   if (w.hot && level) {
@@ -3135,18 +3362,14 @@ int bi_xy(bi_ui *ui, const char *label, int32_t *x, int32_t *y, int32_t lo, int3
   }
   if (level >= 2) {
     int cx = r.x, cy = r.y;
-    if (level == 3) {
-      label_text(ui, r.x, r.y, label, beside ? lw : r.w, w.hot);
-      if (beside)
-        cx = r.x + r.w - coords;
-      else
-        cy += ROW;
-    }
+    if ((level == 3 && beside) != turned) cx = r.x + r.w - coords;
+    if (level == 3 && !beside) cy += ROW;
     axis(ui, cx, cy, "X", *x, dec, one - 9, w.edit && ui->edit == 1);
     axis(ui, cx + one + 6, cy, "Y", *y, dec, one - 9, w.edit && ui->edit == 2);
   }
   set_parts(ui, level, BI_PART_GRAPHIC, BI_PART_VALUE, BI_PART_LABEL);
-  close_item(ui);
+  w.second = *y;
+  finish(ui, &w, BI_IS_PAIR, NULL, *x, lo, hi);
   return event;
 }
 
@@ -3155,7 +3378,7 @@ void bi_timeline(bi_ui *ui, const char *const *lanes, int lane_n, const bi_event
   widget w = open(ui, lanes && lane_n > 0 ? lanes[0] : NULL, false, o, BI_LIVE);
   o = w.o;
   static const uint8_t lane_inks[3] = {BI_A, BI_B, BI_D};
-  bi_rect r = w.r;
+  bi_rect r = steady(ui, w.r);
   if (lanes && lane_n > 0 && r.w >= 24 && r.h >= lane_n * 5) {
     int widest = 0, level = 1;
     for (int i = 0; i < lane_n; i++) widest = imax(widest, text_w(ui, lanes[i]));
@@ -3184,6 +3407,7 @@ void bi_timeline(bi_ui *ui, const char *const *lanes, int lane_n, const bi_event
     }
     set_parts(ui, level, BI_PART_GRAPHIC, BI_PART_LABEL, BI_PART_SCALE);
   }
+  for (int i = 0; lanes && i < lane_n; i++) tell_text(ui, w.id + (uint32_t)i, w.area, lanes[i], NULL);
   close_item(ui);
 }
 
@@ -3194,13 +3418,13 @@ void bi_image(bi_ui *ui, const char *label, const bi_picture *p, const bi_opt *o
   if (named) {
     r = titled(ui, r, label);
   }
-  ui->plot = ui->field = r;
+  ui->plot = ui->field = placed(ui, r);
   if (p && p->px && p->w && p->h && r.w >= 8 && r.h >= 8) {
     const uint16_t rest[3] = {p->w, p->h, p->stamp};
     lend(emit(ui, OP_IMAGE, op_image, look(0, p->format, p->fill), r.x, r.y, r.w, r.h, (int)sizeof p->px + 6), p->px, rest, 3);
     set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_PICTURE);
 }
 
 bool bi_dither(const bi_panel *panel, const bi_picture *from, int w, int h, uint8_t *px, int16_t *work, bi_picture *out) {
@@ -3259,6 +3483,7 @@ void bi_horizon(bi_ui *ui, const char *label, int pitch, int roll, const bi_opt 
     if (named) {
       r = titled(ui, r, label);
     }
+    r = steady(ui, r);
     int turn = degrees_to(-(roll % 360)), cx = r.x + r.w / 2, cy = r.y + r.h / 2, wing = imax(r.w / 8, 4);
     emit(ui, OP_HORIZON, op_horizon, look(accent(o, BI_A), turn, (int)clamp32(pitch, -90, 90)), r.x, r.y, r.w, r.h, 0);
     box(ui, r.x, r.y, r.w, r.h, 0, NO_INK, BI_MUTED);
@@ -3274,7 +3499,8 @@ void bi_horizon(bi_ui *ui, const char *label, int pitch, int roll, const bi_opt 
     fill(ui, cx - 1, cy - 1, 3, 2, BI_D);
     set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
   }
-  close_item(ui);
+  w.second = roll;
+  finish(ui, &w, BI_IS_TILT, NULL, pitch, -90, 90);
 }
 
 void bi_tape(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, const bi_opt *o) {
@@ -3292,6 +3518,9 @@ void bi_tape(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, co
   bool named = room && label && r.h >= 21 + ROW + 2 && capped(o, 3) == 3;
   int top = r.y + (named ? ROW + 2 : 0), high = r.y + r.h - top;
   if (room) {
+    bi_rect all = r;
+    int mirror = ui->mirror;
+    if (!tall) r = steady(ui, r);
     int32_t base = v / step * step;
     int pitch = tall ? 20 : imax(vw + 14, 32), middle = tall ? top + high / 2 : r.x + r.w / 2;
     int n = imin((tall ? high : r.w) / pitch / 2 + 2, 40), fine = step % 5 ? step % 2 ? 1 : 2 : 5;
@@ -3322,6 +3551,8 @@ void bi_tape(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, co
     box(ui, bx, by, bw, bh, 0, BI_PAPER, accent(o, BI_D));
     text(ui, bx + (bw - vw) / 2, by + (bh - TH) / 2, 1, BI_INK, num, vw);
     parts |= BI_PART_GRAPHIC;
+    ui->mirror = (int16_t)mirror;
+    r = all;
     if (named) {
       fill(ui, r.x, r.y, r.w, ROW + 1, BI_PAPER);
       int lw = imin(text_w(ui, label), r.w), uw = text_w(ui, o->unit);
@@ -3333,7 +3564,7 @@ void bi_tape(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, co
     plain_number(ui, r, num);
   }
   ui->parts = (uint8_t)parts;
-  close_item(ui);
+  finish(ui, &w, BI_IS_READING, NULL, v, lo, hi);
 }
 
 void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt *o) {
@@ -3352,6 +3583,7 @@ void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt
     parts |= BI_PART_LABEL;
   }
   if (round) {
+    r = steady(ui, r);
     int radius = (imin(r.w, r.h) - 1) / 2, cx = r.x + r.w / 2, cy = r.y + radius, turn = degrees_to(heading);
     int vw = text_w(ui, num), fine = radius >= 36 ? 36 : 12;
     ring(ui, cx, cy, radius, NO_INK);
@@ -3378,7 +3610,7 @@ void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt
     plain_number(ui, r, num);
   }
   ui->parts = (uint8_t)parts;
-  close_item(ui);
+  finish(ui, &w, BI_IS_READING, NULL, whole < 0 ? whole + 360 : whole, 0, 359);
 }
 
 static bi_rect headed(bi_ui *ui, const widget *w, const char *label, int least) {
@@ -3387,7 +3619,7 @@ static bi_rect headed(bi_ui *ui, const widget *w, const char *label, int least) 
   if (named) {
     r = titled(ui, r, label);
   }
-  ui->plot = ui->field = r;
+  ui->plot = ui->field = placed(ui, r);
   if (r.w >= least && r.h >= least) set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
   return r;
 }
@@ -3403,12 +3635,12 @@ void bi_waterfall(bi_ui *ui, const char *label, const uint8_t *data, int across,
                               (uint16_t)(h >> 16)};
     lend(emit(ui, OP_HEAT, op_heat, look(accent(w.o, BI_A), 0, 0), r.x, r.y, r.w, r.h, (int)sizeof data + 10), data, rest, 5);
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_GRAPH);
 }
 
 void bi_trail(bi_ui *ui, const char *label, const bi_blip *path, int n, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_LIVE);
-  bi_rect r = headed(ui, &w, label, 15);
+  bi_rect r = steady(ui, headed(ui, &w, label, 15));
   if (ui->parts) {
     int cx = r.x + r.w / 2, cy = r.y + r.h / 2, rx = (r.w - 7) / 2, ry = (r.h - 7) / 2, ink = accent(w.o, BI_D);
     well(ui, r.x, r.y, r.w, r.h, 0);
@@ -3428,7 +3660,7 @@ void bi_trail(bi_ui *ui, const char *label, const bi_blip *path, int n, const bi
       mark(ui, cx + part_of(x, rx, 100), cy - part_of(y, ry, 100), 2, end->mark, end->ink ? end->ink % BI_INKS : BI_INK);
     }
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_GRAPH);
 }
 
 void bi_callout(bi_ui *ui, int x, int y, const char *const *names, const char *const *values, int n,
@@ -3452,6 +3684,7 @@ void bi_callout(bi_ui *ui, int x, int y, const char *const *names, const char *c
   int bx = after ? px + 8 : px - 7 - w, by = (int)clamp32(py - h - 2, f.y, f.y + f.h - h);
   int ink = o ? accent(o, BI_D) : BI_D, edge = after ? bx : bx + w - 1, meet_y = (int)clamp32(py, by, by + h - 1);
   open_item(ui, f, o && o->motion ? o->motion : BI_LIVE);
+  ui->mirror = 0;
   emit(ui, OP_LINE, op_line, look(ink, 0, 4), px * 4 + 2, py * 4 + 2, edge * 4 + 2, meet_y * 4 + 2, 0);
   box(ui, bx, by, w, h, 0, BI_PAPER, ink);
   box(ui, px - 1, py - 1, 3, 3, 0, ink, 0);
@@ -3460,6 +3693,7 @@ void bi_callout(bi_ui *ui, int x, int y, const char *const *names, const char *c
     text(ui, bx + 3, by + 2 + i * ROW, 1, BI_MUTED, names[i], name_w);
     words(ui, bx + w - 3 - k, by + 2 + i * ROW, values[i], k);
   }
+  for (int i = 0; i < lines; i++) tell_text(ui, make_id(ui, names[i]), f, names[i], values[i]);
   close_item(ui);
 }
 
@@ -3487,13 +3721,15 @@ void bi_plate(bi_ui *ui, const char *label, const char *big, const char *note, c
     if (noted) text(ui, r.x, r.y + side - TH, 1, BI_INK, note, nw);
     ui->parts = (uint8_t)(BI_PART_VALUE | (named ? BI_PART_LABEL : 0) | (noted ? BI_PART_SCALE : 0));
   }
-  close_item(ui);
+  w.label = label;
+  w.tail = note;
+  finish(ui, &w, BI_IS_READING, big, 0, 0, 0);
 }
 
 void bi_levels(bi_ui *ui, const char *label, const char *const *names, const int32_t *values, int n, int32_t lo,
                int32_t hi, int at, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_LIVE);
-  bi_rect r = headed(ui, &w, label, 9);
+  bi_rect r = steady(ui, headed(ui, &w, label, 9));
   n = (int)clamp32(n, 0, 32);
   if (values && n && r.w >= n * 3 && r.h >= 9) {
     int pitch = (int)clamp32((r.w + 1) / n, 2, 24), wide = pitch - (pitch > 5 ? pitch / 4 + 1 : 1), widest = 0;
@@ -3511,7 +3747,7 @@ void bi_levels(bi_ui *ui, const char *label, const char *const *names, const int
   } else {
     ui->parts = 0;
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_GRAPH);
 }
 
 int bi_balance(bi_ui *ui, const char *label, const char *low, const char *high, int32_t *v, int32_t lo, int32_t hi,
@@ -3532,6 +3768,10 @@ int bi_balance(bi_ui *ui, const char *label, const char *low, const char *high, 
   level = capped(o, level);
   int y = r.y + (level >= 2 ? ROW + (label && !beside ? ROW : 0) : 0);
   int tall = imin(r.y + r.h - y - (level == 3 ? ROW + 1 : 0), 17);
+  bool turned = ui->mirror != 0;
+  if (level >= 2 && label) label_text(ui, r.x, r.y, label, beside ? lw : r.w, w.edit || w.hot);
+  r = steady(ui, r);
+  middle = r.x + half + 1;
   if (w.hot && level) {
     int off = ui->tx - middle;
     int32_t to = off < 0 ? lo + (zero - scale_from(-off, half, 0, zero - lo, step_of(o)) - lo)
@@ -3551,8 +3791,7 @@ int bi_balance(bi_ui *ui, const char *label, const char *low, const char *high, 
   }
   if (level >= 2) {
     int nw = text_w(ui, num);
-    if (label) label_text(ui, r.x, r.y, label, beside ? lw : r.w, w.edit || w.hot);
-    text(ui, beside ? r.x + r.w - nw : r.x, y - ROW, 1, BI_INK, num, nw);
+    text(ui, beside != turned ? r.x + r.w - nw : r.x, y - ROW, 1, BI_INK, num, nw);
   }
   if (level == 3) {
     int hw = text_w(ui, high), base = r.y + imin(r.h, y - r.y + tall + ROW + 1) - TH;
@@ -3560,7 +3799,7 @@ int bi_balance(bi_ui *ui, const char *label, const char *low, const char *high, 
     words(ui, r.x + r.w - hw, base, high, hw);
   }
   set_parts(ui, level, BI_PART_GRAPHIC, BI_PART_VALUE, BI_PART_LABEL);
-  close_item(ui);
+  finish(ui, &w, BI_IS_SLIDER, NULL, *v, lo, hi);
   return event;
 }
 
@@ -3596,7 +3835,7 @@ int bi_ruler(bi_ui *ui, const char *label, int32_t *v, int32_t lo, int32_t hi, c
     parts = (widest + 1) / TW * 4 - 1 <= r.w ? BI_PART_VALUE : 0;
   }
   ui->parts = (uint8_t)parts;
-  close_item(ui);
+  finish(ui, &w, BI_IS_SLIDER, NULL, *v, lo, hi);
   return event;
 }
 
@@ -3613,13 +3852,13 @@ void bi_curve(bi_ui *ui, const char *label, const int32_t *data, int n, int32_t 
       for (int i = 0; out && i < count; i++) out[i] = (uint8_t)scale_to(data[(int32_t)i * (n - 1) / (count - 1)], lo, hi, 255);
     }
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_GRAPH);
 }
 
 void bi_vu(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_LIVE);
   o = w.o;
-  bi_rect r = headed(ui, &w, label, 14);
+  bi_rect r = steady(ui, headed(ui, &w, label, 14));
   if (r.w >= 20 && r.h >= 14) {
     int radius = imin(part_of(r.w - 3, 181, 256), imax(r.h * 2, 20)), cx = r.x + r.w / 2, cy = r.y + 1 + radius;
     int reach = imin(radius - 3, r.h - 3), thick = (int)clamp32(radius / 10, 3, 8), at = 160 + scale_to(v, lo, hi, 64);
@@ -3639,12 +3878,12 @@ void bi_vu(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, cons
   } else {
     ui->parts = 0;
   }
-  close_item(ui);
+  finish(ui, &w, BI_IS_READING, NULL, v, lo, hi);
 }
 
 void bi_wave(bi_ui *ui, const char *label, const int32_t *data, int n, int from, int to, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_STATIC);
-  bi_rect r = headed(ui, &w, label, 9);
+  bi_rect r = steady(ui, headed(ui, &w, label, 9));
   if (ui->parts && data && n > 0) {
     int pitch = r.w >= 200 ? 3 : 2, bars = (r.w + 1) / pitch, tall = (r.h - 1) / 2, cy = r.y + r.h / 2, most = 1;
     for (int i = 0; i < n; i++) most = imax(most, (int)clamp32(data[i] < 0 ? -data[i] : data[i], 0, 32000));
@@ -3658,7 +3897,7 @@ void bi_wave(bi_ui *ui, const char *label, const int32_t *data, int n, int from,
       }
     }
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_GRAPH);
 }
 
 void bi_hints(bi_ui *ui, const char *const *names, const int32_t *values, int n, const bi_opt *o) {
@@ -3683,12 +3922,16 @@ void bi_hints(bi_ui *ui, const char *const *names, const int32_t *values, int n,
     }
     ui->parts |= BI_PART_GRAPHIC;
   }
+  for (int i = 0; i < n; i++) {
+    w.label = names[i];
+    tell(ui, &w, values ? BI_IS_READING : BI_IS_TEXT, NULL, values ? values[i] : 0, 0, 100);
+  }
   close_item(ui);
 }
 
 void bi_art(bi_ui *ui, const char *label, const bi_drawing *art, int frame, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_STATIC);
-  bi_rect r = w.r;
+  bi_rect r = steady(ui, w.r);
   if (art && art->bits && r.w >= art->w && r.h >= art->h) {
     bool named = label && r.h >= art->h + ROW + 2 && r.w >= 17 && capped(w.o, 2) == 2;
     int room = r.h - (named ? ROW + 2 : 0), size = (int)clamp32(imin(r.w / art->w, room / art->h), 1, 32);
@@ -3699,13 +3942,7 @@ void bi_art(bi_ui *ui, const char *label, const bi_drawing *art, int frame, cons
     if (named) centered(ui, r.x + r.w / 2, y + tall - TH, 1, BI_INK, label, r.w);
     set_parts(ui, named ? 2 : 1, BI_PART_GRAPHIC, BI_PART_LABEL, 0);
   }
-  close_item(ui);
-}
-
-static int length_of(const char *s) {
-  int n = 0;
-  while (s[n]) n++;
-  return n;
+  finish_plain(ui, &w, BI_IS_PICTURE);
 }
 
 enum { QR_VERSIONS = 6, QR_DATA = 136, QR_CHECK = 26 };
@@ -3804,7 +4041,7 @@ bool bi_qr(bi_ui *ui, const char *label, const char *s, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_STATIC);
   int len = s ? length_of(s) : 0, plan = qr_plan(len), size = 21 + plan / 2 * 4, whole = size + 2 * QR_EDGE;
   bool able = len && plan < QR_VERSIONS * 2;
-  bi_rect r = headed(ui, &w, label, able ? whole : 30000);
+  bi_rect r = steady(ui, headed(ui, &w, label, able ? whole : 30000));
   int zoom = zoom_of(ui->panel), scale = imin(part_of(imin(r.w, r.h), zoom, whole), 255);
   if (able && scale) {
     bool light = light_paper(ui->panel);
@@ -3813,7 +4050,7 @@ bool bi_qr(bi_ui *ui, const char *label, const char *s, const bi_opt *o) {
     uint8_t *out = emit(ui, OP_QR, op_qr, look(light ? BI_INK : BI_PAPER, scale, 0), x, y, size, size, (size + 7) / 8 * size);
     if (out) qr_draw(out, s, len, plan);
   }
-  close_item(ui);
+  finish_plain(ui, &w, BI_IS_PICTURE);
   return able && scale;
 }
 
@@ -3876,6 +4113,9 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
     if (ui->typed_n && ui->typed[0] == 13) ui->typed_n = 0;
   }
   bool live = able && ui->typing == w.id;
+  bi_rect whole = r;
+  int mirror = ui->mirror;
+  if (live) r = steady(ui, r);
   if (live && ui->press && !inside(w.area, ui->tx, ui->ty)) close = true;
   if (live && ui->back && keys) {
     ui->back = false;
@@ -3950,7 +4190,12 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
       tail++;
       while (((uint8_t)*tail & 0xC0u) == 0x80u) tail++;
     }
-    if (named) label_text(ui, r.x, r.y, label, r.w, live && !grid);
+    if (named) {
+      int now = ui->mirror;
+      ui->mirror = (int16_t)mirror;
+      label_text(ui, whole.x, r.y, label, r.w, live && !grid);
+      ui->mirror = (int16_t)now;
+    }
     if (pad) box(ui, r.x, y, r.w, 13, 0, NO_INK, live ? ink : BI_MUTED);
     int ty = y + (field - TH) / 2, tw = text_w(ui, tail);
     text(ui, r.x + pad, ty, 1, BI_INK, tail, space);
@@ -3983,7 +4228,14 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
     }
     set_parts(ui, level, BI_PART_VALUE, BI_PART_LABEL, BI_PART_GRAPHIC);
   }
-  close_item(ui);
+  char said[2] = {0, 0};
+  if (live && keys) {
+    int k = ui->key_at;
+    said[0] = k < chars ? set[k] : 0;
+    w.tail = said[0] ? said : extras[k > chars ? k - chars + 2 : ui->key_page % 3];
+  }
+  w.edit = live;
+  finish(ui, &w, BI_IS_FIELD, s, 0, 0, 0);
   return event;
 }
 
@@ -4005,6 +4257,7 @@ SHARED bi_panel make_panel(int w, int h, int format, int flags) {
   p.flush = NULL;
   p.refresh = NULL;
   p.busy = NULL;
+  p.tell = NULL;
   p.user = NULL;
   return p;
 }

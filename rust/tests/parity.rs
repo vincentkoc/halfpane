@@ -1,4 +1,4 @@
-use bistable::{Area, Device, Event, Format, Key, Memory, Opt, Outcome, Panel, Plane, Ui};
+use bistable::{About, Area, Device, Event, Format, Key, Memory, Opt, Outcome, Panel, Plane, Ui};
 
 struct Hash(u32);
 
@@ -264,4 +264,57 @@ fn draws_the_studio_widgets() {
     assert_eq!((pan, send), (-14, 60));
     ui.frame(0, |f| assert!(f.qr(None, c"WIFI:T:WPA;S:Bench;P:tea;;", o)))
         .unwrap();
+}
+
+struct Listener(Vec<(String, u32, bool, bool)>);
+
+impl Device for Listener {
+    fn flush(&mut self, _: Area, _: &[u8], _: Plane) {}
+    fn tell(&mut self, about: &About<'_>) {
+        let mut out = [0; 48];
+        let said = about.say(&mut out).to_string();
+        self.0.push((
+            said,
+            about.id(),
+            about.kind().is_control(),
+            about.selected(),
+        ));
+    }
+}
+
+#[test]
+fn tells_what_the_screen_shows() {
+    for rtl in [false, true] {
+        let (mut memory, mut strip, mut device) =
+            (Memory::<512>::new(), [0; 16 * 8], Listener(vec![]));
+        let (mut level, mut fan) = (40, true);
+        let mut ui = Ui::new(
+            Panel::live(128, 64, Format::MonoPages),
+            &mut memory,
+            &mut strip,
+            &mut device,
+        )
+        .unwrap();
+        assert!(ui.font(bistable::hebrew()));
+        ui.rtl(rtl);
+        for pass in 0..2 {
+            ui.device().0.clear();
+            ui.frame(pass, |f| {
+                f.rows(3, |f| {
+                    f.value(c"\u{5D0}", 7, Opt::default());
+                    f.fader(c"MIX", &mut level, 0, 100, Opt::default());
+                    f.switch(c"FAN", &mut fan, Opt::default());
+                });
+            })
+            .unwrap();
+            let heard = ui.device().0.clone();
+            let said: Vec<&str> = heard.iter().map(|w| w.0.as_str()).collect();
+            assert_eq!(said, ["\u{5D0}, 7", "MIX, 40", "FAN, ON"]);
+            let controls: Vec<bool> = heard.iter().map(|w| w.2).collect();
+            assert_eq!(controls, [false, true, true]);
+            let selected: Vec<bool> = heard.iter().map(|w| w.3).collect();
+            assert_eq!(selected, [false, false, pass == 1]);
+            ui.pick(heard[2].1);
+        }
+    }
 }

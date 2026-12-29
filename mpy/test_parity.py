@@ -170,3 +170,29 @@ try:
 except ValueError:
     pass
 print("ok micropython studio")
+
+import bistable_hebrew
+
+
+class Listener(Hash):
+    def tell(self, said, id, kind, value, second, selected, editing, area):
+        self.heard.append((said, id, kind >= bistable.BUTTON, selected))
+
+
+for rtl in (False, True):
+    device = Listener()
+    ui = bistable.UI(device, 128, 64, bistable.MONO_PAGES)
+    ui.font(bistable_hebrew.FONT)
+    ui.rtl(rtl)
+    for step in range(2):
+        device.heard = []
+        ui.begin(step)
+        with ui.rows(3):
+            ui.value("\u05d0", 7)
+            ui.fader("MIX", 40, 0, 100)
+            ui.switch("FAN", True)
+        ui.end()
+        assert [w[0] for w in device.heard] == ["\u05d0, 7", "MIX, 40", "FAN, ON"], device.heard
+        assert [w[2:] for w in device.heard] == [(False, False), (True, False), (True, step == 1)], device.heard
+        ui.pick(device.heard[2][1])
+print("ok micropython listening")

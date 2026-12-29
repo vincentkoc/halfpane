@@ -2,6 +2,7 @@
 #define BISTABLE_GLUE_H
 
 #include "../src/bistable_art.h"
+#include "../src/bistable_hebrew.h"
 #include "../src/bistable_icons.h"
 #include "../src/bistable_smooth.h"
 
@@ -18,5 +19,8 @@ void glue_peek(const glue *g, bi_rect *cell);
 extern void bistableFlush(uintptr_t id, int x, int y, int w, int h, void *px, int len, int plane);
 extern void bistableRefresh(uintptr_t id, int x, int y, int w, int h, int mode);
 extern int bistableBusy(uintptr_t id);
+extern void bistableTell(uintptr_t id, void *about, char *said, int n);
+
+void glue_listen(glue *g);
 
 #endif

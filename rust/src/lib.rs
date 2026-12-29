@@ -20,6 +20,12 @@ pub fn smooth() -> &'static [u8] {
     unsafe { &sys::bi_smooth }
 }
 
+/// Hebrew letters for [`Ui::font`]. Use them with [`Ui::rtl`].
+pub fn hebrew() -> &'static [u8] {
+    // SAFETY: constant data in the C core.
+    unsafe { &sys::bi_hebrew }
+}
+
 mod sys;
 
 #[cfg(feature = "embedded-graphics")]
@@ -363,6 +369,7 @@ impl Panel<'_> {
             flush: None,
             refresh: None,
             busy: None,
+            tell: None,
             user: ptr::null_mut(),
         }
     }
@@ -388,6 +395,147 @@ pub trait Device {
     /// True while a refresh is running.
     fn busy(&mut self) -> bool {
         false
+    }
+    /// Called for each widget on the screen, in order, while you draw. Use it for speech or a screen reader.
+    fn tell(&mut self, _about: &About<'_>) {}
+}
+
+/// What a widget is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Words.
+    Text,
+    /// A number.
+    Reading,
+    /// A graph.
+    Graph,
+    /// A picture, drawing or icon.
+    Picture,
+    /// A lamp that is on or off.
+    Lamp,
+    /// Pitch, and roll as the second number.
+    Tilt,
+    /// A button.
+    Button,
+    /// A switch.
+    Switch,
+    /// A number to change.
+    Slider,
+    /// Two numbers to change.
+    Pair,
+    /// One of a few names.
+    Choice,
+    /// Text to edit.
+    Field,
+    /// Steps or pads.
+    Grid,
+}
+
+impl Kind {
+    const ALL: [Kind; 13] = [
+        Kind::Text,
+        Kind::Reading,
+        Kind::Graph,
+        Kind::Picture,
+        Kind::Lamp,
+        Kind::Tilt,
+        Kind::Button,
+        Kind::Switch,
+        Kind::Slider,
+        Kind::Pair,
+        Kind::Choice,
+        Kind::Field,
+        Kind::Grid,
+    ];
+
+    /// True for widgets that can be selected and changed.
+    pub fn is_control(self) -> bool {
+        self as u8 >= Kind::Button as u8
+    }
+}
+
+/// What one widget shows, for [`Device::tell`].
+pub struct About<'a> {
+    raw: &'a sys::About,
+}
+
+impl<'a> About<'a> {
+    fn words(&self, text: *const c_char) -> Option<&'a CStr> {
+        // SAFETY: the core passes null or text that ends in 0 and lives as long as this call.
+        (!text.is_null()).then(|| unsafe { CStr::from_ptr(text) })
+    }
+
+    /// The label.
+    pub fn label(&self) -> Option<&'a CStr> {
+        self.words(self.raw.label)
+    }
+
+    /// The words it shows, such as a choice or `ON`. Otherwise use [`About::value`].
+    pub fn text(&self) -> Option<&'a CStr> {
+        self.words(self.raw.text)
+    }
+
+    /// What follows the number.
+    pub fn unit(&self) -> Option<&'a CStr> {
+        self.words(self.raw.unit)
+    }
+
+    /// The number, before the decimal point is placed.
+    pub fn value(&self) -> i32 {
+        self.raw.value
+    }
+
+    /// The second number of a range, an XY pad or a tilt.
+    pub fn second(&self) -> i32 {
+        self.raw.second
+    }
+
+    /// The lowest and highest value.
+    pub fn limits(&self) -> (i32, i32) {
+        (self.raw.lo, self.raw.hi)
+    }
+
+    /// Digits after the point.
+    pub fn decimals(&self) -> u8 {
+        self.raw.decimals
+    }
+
+    /// Stays the same from frame to frame. Give it to [`Ui::pick`].
+    pub fn id(&self) -> u32 {
+        self.raw.id
+    }
+
+    /// What it is.
+    pub fn kind(&self) -> Kind {
+        Kind::ALL[usize::from(self.raw.kind).min(Kind::ALL.len() - 1)]
+    }
+
+    /// Where it is, in pixels.
+    pub fn area(&self) -> Area {
+        let r = self.raw.r;
+        Area {
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+        }
+    }
+
+    /// True for the selected control.
+    pub fn selected(&self) -> bool {
+        self.raw.selected
+    }
+
+    /// True while the keys change its value.
+    pub fn editing(&self) -> bool {
+        self.raw.editing != 0
+    }
+
+    /// Writes what it says, such as `FAN, ON`, and returns it.
+    pub fn say<'b>(&self, out: &'b mut [u8]) -> &'b str {
+        // SAFETY: the core writes at most `out.len()` bytes and returns how many come before the 0.
+        let len = unsafe { sys::bi_say(self.raw, out.as_mut_ptr().cast(), out.len()) };
+        core::str::from_utf8(&out[..len]).unwrap_or_default()
     }
 }
 
@@ -663,6 +811,11 @@ unsafe extern "C" fn busy<D: Device>(user: *mut c_void) -> bool {
     unsafe { (*user.cast::<D>()).busy() }
 }
 
+unsafe extern "C" fn tell<D: Device>(user: *mut c_void, about: *const sys::About) {
+    // SAFETY: as for `flush`. The core passes a valid struct for the duration of this call.
+    unsafe { (*user.cast::<D>()).tell(&About { raw: &*about }) }
+}
+
 /// A screen bound to a device.
 pub struct Ui<'a, D: Device> {
     raw: *mut sys::Ui,
@@ -697,6 +850,7 @@ impl<'a, D: Device> Ui<'a, D> {
             flush: Some(flush::<D>),
             refresh: Some(refresh::<D>),
             busy: Some(busy::<D>),
+            tell: Some(tell::<D>),
             user: device.cast(),
             ..panel.settings()
         });
@@ -726,12 +880,25 @@ impl<'a, D: Device> Ui<'a, D> {
         }
     }
 
-    /// Adds a font made by `tools/font.py`, such as [`icons::font`] or [`smooth`]. Four fit, plus
+    /// Adds a font made by `tools/font.py`, such as [`icons::font`] or [`smooth`]. Five fit, plus
     /// the smooth one.
     /// Returns false if the data is not a font or there is no room.
     pub fn font(&mut self, font: &'a [u8]) -> bool {
         // SAFETY: the core checks the length and the data is borrowed for 'a.
         unsafe { sys::bi_font(self.raw, font.as_ptr(), font.len()) }
+    }
+
+    /// Lays the screen out from right to left, for Hebrew and Arabic. Numbers and Latin words still read
+    /// from left to right. Graphs, dials, maps and keyboards keep their direction.
+    pub fn rtl(&mut self, on: bool) {
+        // SAFETY: `raw` is initialised and exclusively borrowed.
+        unsafe { sys::bi_rtl(self.raw, on) }
+    }
+
+    /// Selects a control by its [`About::id`], for a screen reader that moves by itself.
+    pub fn pick(&mut self, id: u32) {
+        // SAFETY: as above.
+        unsafe { sys::bi_pick(self.raw, id) }
     }
 
     /// Draws one frame. `now_ms` may wrap.

@@ -15,7 +15,7 @@ extern "C" {
 #define BI_MAX_DEPTH 6
 #define BI_MAX_WEIGHTS 8
 #define BI_MAX_PAGERS 4
-#define BI_MAX_FONTS 4
+#define BI_MAX_FONTS 5
 #define BI_DRAWS 19
 #define BI_MAX_TYPED 8
 #define BI_DITHER 0x8000u
@@ -56,6 +56,23 @@ enum { BI_NONE, BI_CHANGED, BI_COMMITTED };
 /** What bi_risks can find. */
 enum { BI_RISK_REST = 1, BI_RISK_RENEW = 2, BI_RISK_PARTIAL = 4 };
 
+/** What a widget is, in bi_about. BI_IS_BUTTON and those after it are controls. */
+enum {
+  BI_IS_TEXT,
+  BI_IS_READING,
+  BI_IS_GRAPH,
+  BI_IS_PICTURE,
+  BI_IS_LAMP,
+  BI_IS_TILT,
+  BI_IS_BUTTON,
+  BI_IS_SWITCH,
+  BI_IS_SLIDER,
+  BI_IS_PAIR,
+  BI_IS_CHOICE,
+  BI_IS_FIELD,
+  BI_IS_GRID
+};
+
 enum { BI_KEY_NEXT, BI_KEY_PREV, BI_KEY_OK, BI_KEY_BACK };
 
 enum {
@@ -78,6 +95,22 @@ enum {
 
 enum { BI_MARK_SQUARE, BI_MARK_DIAMOND, BI_MARK_PLUS, BI_MARK_CROSS, BI_MARK_TICK };
 
+/**
+ * What one widget shows, for speech or a screen reader. The text is only valid during the call.
+ *
+ * `text` is set when the widget shows words, such as a choice or ON. Otherwise the number is in `value`, and
+ * the second number of a range or an XY pad in `second`. `r` is in pixels. `editing` is 1, or 2 when the
+ * second number is being changed.
+ */
+typedef struct {
+  const char *label, *text, *unit;
+  int32_t value, second, lo, hi;
+  uint32_t id;
+  bi_rect r;
+  uint8_t kind, decimals, editing;
+  bool selected;
+} bi_about;
+
 typedef struct {
   int16_t w, h;
   uint8_t format, flags, zoom, align;
@@ -96,6 +129,8 @@ typedef struct {
   void (*flush)(void *user, const bi_rect *r, const uint8_t *px, size_t len, int plane);
   void (*refresh)(void *user, const bi_rect *r, int mode);
   bool (*busy)(void *user);
+  /** Called for each widget on the screen, in order, while you draw. Optional. */
+  void (*tell)(void *user, const bi_about *about);
   void *user;
 } bi_panel;
 
@@ -193,6 +228,7 @@ typedef struct {
   const uint8_t *smooth;
   bi_draw draw[BI_DRAWS];
   bi_glyph soft, wide;
+  void (*order)(void *ui, uint8_t *out, const char *text, int n);
   uint8_t font_n;
 
   bi_box stack[BI_MAX_DEPTH];
@@ -215,7 +251,7 @@ typedef struct {
   bool focus_seen, focus_on, ok, back, one_button;
   int32_t undo[2];
 
-  int16_t tx, ty;
+  int16_t tx, ty, touch_x, mirror;
   bool t_down, t_press, t_release, press, release;
 
   uint32_t button_at;
@@ -230,6 +266,11 @@ typedef struct {
 bool bi_init(bi_ui *ui, const bi_panel *panel, void *mem, size_t mem_len, uint8_t *strip,
              size_t strip_len);
 bool bi_font(bi_ui *ui, const uint8_t *font, size_t len);
+/**
+ * Lays the screen out from right to left, for Hebrew and Arabic. Call it before bi_begin. Numbers and Latin
+ * words still read from left to right. Graphs, dials, maps and keyboards keep their direction.
+ */
+void bi_rtl(bi_ui *ui, bool on);
 void bi_begin(bi_ui *ui, uint32_t now_ms);
 int bi_end(bi_ui *ui);
 bool bi_poll(bi_ui *ui, uint32_t now_ms);
@@ -252,6 +293,10 @@ void bi_button(bi_ui *ui, bool down, uint32_t now_ms);
 /** A key from a real keyboard: printable ASCII, 8 to delete or 13 to finish. Goes to the bi_input in use. */
 void bi_type(bi_ui *ui, int character);
 void bi_touch(bi_ui *ui, int x, int y, bool down);
+/** Selects a control by its `id` from bi_about, for a screen reader that moves by itself. */
+void bi_pick(bi_ui *ui, uint32_t id);
+/** Writes what a widget says, such as "FAN, ON" or "TEMP, 21.5 C". Returns the length without the 0. */
+size_t bi_say(const bi_about *about, char *out, size_t size);
 
 void bi_rows(bi_ui *ui, int n, const int16_t *weights);
 void bi_cols(bi_ui *ui, int n, const int16_t *weights);

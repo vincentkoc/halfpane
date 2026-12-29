@@ -10,6 +10,23 @@ pub struct Rect {
 }
 
 #[repr(C)]
+pub struct About {
+    pub label: *const c_char,
+    pub text: *const c_char,
+    pub unit: *const c_char,
+    pub value: i32,
+    pub second: i32,
+    pub lo: i32,
+    pub hi: i32,
+    pub id: u32,
+    pub r: Rect,
+    pub kind: u8,
+    pub decimals: u8,
+    pub editing: u8,
+    pub selected: bool,
+}
+
+#[repr(C)]
 pub struct Panel {
     pub w: i16,
     pub h: i16,
@@ -27,6 +44,7 @@ pub struct Panel {
     pub flush: Option<unsafe extern "C" fn(*mut c_void, *const Rect, *const u8, usize, c_int)>,
     pub refresh: Option<unsafe extern "C" fn(*mut c_void, *const Rect, c_int)>,
     pub busy: Option<unsafe extern "C" fn(*mut c_void) -> bool>,
+    pub tell: Option<unsafe extern "C" fn(*mut c_void, *const About)>,
     pub user: *mut c_void,
 }
 
@@ -71,10 +89,15 @@ pub struct Ui(pub [u64; UI_WORDS]);
 
 pub const ICONS_SIZE: usize = 2374;
 pub const SMOOTH_SIZE: usize = 14174;
+pub const HEBREW_SIZE: usize = 276;
 
 extern "C" {
     pub static bi_icons: [u8; ICONS_SIZE];
     pub static bi_smooth: [u8; SMOOTH_SIZE];
+    pub static bi_hebrew: [u8; HEBREW_SIZE];
+    pub fn bi_rtl(ui: *mut Ui, on: bool);
+    pub fn bi_pick(ui: *mut Ui, id: u32);
+    pub fn bi_say(about: *const About, out: *mut c_char, size: usize) -> usize;
     pub static bi_theme_light: [u16; 8];
     pub static bi_theme_amber: [u16; 8];
     pub static bi_colors_bwry: [u16; 8];

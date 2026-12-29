@@ -34,7 +34,7 @@ size_t strlen(const char *s) {
 typedef struct {
   bi_ui ui;
   bi_panel panel;
-  mp_obj_t flush, refresh, busy;
+  mp_obj_t flush, refresh, busy, tell;
 } screen;
 
 static screen *screen_of(mp_obj_t o) {
@@ -63,6 +63,23 @@ static void call_refresh(void *user, const bi_rect *r, int mode) {
 static bool call_busy(void *user) {
   screen *s = user;
   return mp_obj_is_true(mp_call_function_n_kw(s->busy, 0, 0, NULL));
+}
+
+static void call_tell(void *user, const bi_about *a) {
+  screen *s = user;
+  char said[128];
+  size_t n = bi_say(a, said, sizeof said);
+  mp_obj_t r[4] = {MP_OBJ_NEW_SMALL_INT(a->r.x), MP_OBJ_NEW_SMALL_INT(a->r.y), MP_OBJ_NEW_SMALL_INT(a->r.w),
+                   MP_OBJ_NEW_SMALL_INT(a->r.h)};
+  mp_obj_t v[8] = {mp_obj_new_str(said, n),
+                   mp_obj_new_int((int32_t)a->id),
+                   MP_OBJ_NEW_SMALL_INT(a->kind),
+                   mp_obj_new_int(a->value),
+                   mp_obj_new_int(a->second),
+                   mp_obj_new_bool(a->selected),
+                   mp_obj_new_bool(a->editing != 0),
+                   mp_obj_new_tuple(4, r)};
+  mp_call_function_n_kw(s->tell, 8, 0, v);
 }
 
 static mp_obj_t size(void) { return MP_OBJ_NEW_SMALL_INT(sizeof(screen) + 8); }
@@ -100,15 +117,17 @@ static mp_obj_t init(size_t n, const mp_obj_t *a) {
   s->flush = a[4];
   s->refresh = a[5];
   s->busy = a[6];
+  s->tell = a[7];
   s->panel.flush = call_flush;
   s->panel.refresh = s->refresh == mp_const_none ? NULL : call_refresh;
   s->panel.busy = s->busy == mp_const_none ? NULL : call_busy;
+  s->panel.tell = s->tell == mp_const_none ? NULL : call_tell;
   s->panel.user = s;
   if (!bi_init(&s->ui, &s->panel, mem.buf, mem.len, strip.buf, strip.len))
     mp_raise_ValueError(MP_ERROR_TEXT("memory or strip too small"));
   return MP_OBJ_NEW_SMALL_INT(bi_risks(&s->panel));
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(init_obj, 7, 7, init);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(init_obj, 8, 8, init);
 
 static mp_obj_t font(mp_obj_t o, mp_obj_t data) {
   bi_ui *ui = &screen_of(o)->ui;
@@ -141,7 +160,7 @@ static mp_obj_t wake(mp_obj_t o) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(wake_obj, wake);
 
-enum { DO_KEY, DO_TURN, DO_BUTTON, DO_TOUCH, DO_INVALIDATE, DO_AUTO, DO_DONE, DO_SKIP, DO_TYPE };
+enum { DO_KEY, DO_TURN, DO_BUTTON, DO_TOUCH, DO_INVALIDATE, DO_AUTO, DO_DONE, DO_SKIP, DO_TYPE, DO_RTL, DO_PICK };
 
 static mp_obj_t act(size_t n, const mp_obj_t *a) {
   bi_ui *ui = &screen_of(a[0])->ui;
@@ -156,6 +175,8 @@ static mp_obj_t act(size_t n, const mp_obj_t *a) {
     case DO_AUTO: bi_auto(ui, v[0], v[1], v[2]); break;
     case DO_DONE: bi_done(ui); break;
     case DO_TYPE: bi_type(ui, v[0]); break;
+    case DO_RTL: bi_rtl(ui, v[0] != 0); break;
+    case DO_PICK: bi_pick(ui, (uint32_t)v[0]); break;
     default: bi_skip(ui); break;
   }
   return mp_const_none;

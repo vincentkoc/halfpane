@@ -1,4 +1,5 @@
 #include "../src/bistable.c"
+#include "../src/bistable_hebrew.c"
 #include "../src/bistable_icons.c"
 #include "../src/bistable_smooth.c"
 #include "../src/bistable_art.c"
@@ -740,8 +741,8 @@ static void test_fonts(void) {
   }
   CHECK(!bi_font(ui, test_cjk, sizeof test_cjk - 1), "cut-off font accepted");
   CHECK(!bi_font(ui, (const uint8_t *)"XX\1\0\0\0", 6), "wrong header accepted");
-  CHECK(bi_font(ui, test_cjk, sizeof test_cjk) && bi_font(ui, test_cjk, sizeof test_cjk), "four fonts");
-  CHECK(!bi_font(ui, test_cjk, sizeof test_cjk), "a fifth font accepted");
+  while (ui->font_n < BI_MAX_FONTS) CHECK(bi_font(ui, test_cjk, sizeof test_cjk), "font %d refused", ui->font_n);
+  CHECK(!bi_font(ui, test_cjk, sizeof test_cjk), "too many fonts accepted");
   bi_begin(ui, 0);
   bi_label(ui, "今天多云转晴，温度今天多云转晴，温度今天多云转晴，", NULL);
   CHECK(bi_end(ui) == BI_DREW, "draw");
@@ -1100,6 +1101,194 @@ static void test_callout(void) {
   free(r);
 }
 
+typedef struct {
+  bi_about at[256];
+  char said[256][64];
+  int n;
+} listener;
+
+static listener heard[2];
+static int listening;
+
+static void listen(void *user, const bi_about *a) {
+  (void)user;
+  listener *l = &heard[listening];
+  CHECK(l->n < 256, "too many widgets");
+  size_t len = bi_say(a, l->said[l->n], sizeof l->said[0]);
+  CHECK(len == strlen(l->said[l->n]), "bi_say returned %zu for %s", len, l->said[l->n]);
+  l->at[l->n++] = *a;
+}
+
+static int listen_to(rig *r, model *m, uint32_t now, int which) {
+  listening = which;
+  heard[which].n = 0;
+  r->dev.panel.tell = listen;
+  return frame_of(r, m, now);
+}
+
+static int outside(const bi_ui *ui) {
+  const bi_cmd *c = (const bi_cmd *)(const void *)ui->arena;
+  int total = 0;
+  for (int i = 0; i < ui->item_n; i++) {
+    int last = i + 1 < ui->item_n ? ui->items[i + 1].cmd : ui->cmd_n;
+    bi_rect r = ui->items[i].r;
+    for (int k = ui->items[i].cmd; k < last; k++)
+      if (c[k].op == OP_FILL || c[k].op == OP_SPARK || c[k].op == OP_BARS || c[k].op == OP_IMAGE || c[k].op == OP_DOTS)
+        total += imax(r.x - c[k].x, 0) + imax(c[k].x + c[k].w - r.x - r.w, 0);
+  }
+  return total;
+}
+
+static void test_right_to_left(void) {
+  for (int round = 0; round < 1500; round++) {
+    model m, copy;
+    randomize(&m);
+    copy = m;
+    bi_panel p = random_panel();
+    rig *left = make(p, 0), *right = make(p, 0), *thin = make(p, (size_t)row_bytes(p.format, p.w) * (size_t)pick(1, 9));
+    int z = p.zoom, wide = p.w / z;
+    bi_rtl(&right->ui, true);
+    bi_rtl(&thin->ui, true);
+    CHECK(listen_to(left, &m, 0, 0) == BI_DREW && listen_to(right, &copy, 0, 1) == BI_DREW, "draw");
+    frame_of(thin, &copy, 0);
+    same_screen(right, thin, "right to left strip", round);
+    check_text(&right->ui);
+    CHECK(outside(&left->ui) == outside(&right->ui), "%d dots outside the cells became %d", outside(&left->ui), outside(&right->ui));
+    CHECK(heard[0].n == heard[1].n, "%d widgets became %d", heard[0].n, heard[1].n);
+    for (int i = 0; i < heard[0].n; i++) {
+      const bi_about *a = &heard[0].at[i], *b = &heard[1].at[i];
+      CHECK(b->r.x == wide * z - a->r.x - a->r.w && b->r.w == a->r.w && b->r.y == a->r.y && b->r.h == a->r.h,
+            "%s is not mirrored: %d+%d and %d+%d in %d", heard[0].said[i], a->r.x, a->r.w, b->r.x, b->r.w, wide * z);
+      CHECK(!strcmp(heard[0].said[i], heard[1].said[i]) && a->id == b->id, "%s became %s", heard[0].said[i], heard[1].said[i]);
+    }
+    CHECK(bi_parts(&left->ui) == bi_parts(&right->ui), "right to left shows other parts");
+    int target = heard[1].n ? pick(0, heard[1].n - 1) : 0;
+    for (int i = 0; i < heard[1].n; i++, target = (target + 1) % heard[1].n) {
+      const bi_about *a = &heard[1].at[target];
+      if (a->kind < BI_IS_BUTTON) continue;
+      uint32_t id = a->id;
+      int x = a->r.x + a->r.w / 2, y = a->r.y + a->r.h / 2;
+      bi_touch(&right->ui, x, y, true);
+      frame_of(right, &copy, 10);
+      CHECK(right->ui.focus_id == id, "%s cannot be touched", heard[1].said[target]);
+      bi_touch(&right->ui, x, y, false);
+      frame_of(right, &copy, 20);
+      break;
+    }
+    bi_rtl(&right->ui, false);
+    right->ui.focus_id = 0;
+    copy = m;
+    rig *back = make(p, 0);
+    bi_rtl(&back->ui, true);
+    bi_rtl(&back->ui, false);
+    frame_of(back, &copy, 0);
+    same_screen(left, back, "left to right again", round);
+    free(left);
+    free(right);
+    free(thin);
+    free(back);
+  }
+}
+
+static void ordered(rig *r, const char *s, const char *want) {
+  bi_begin(&r->ui, 0);
+  bi_label(&r->ui, s, NULL);
+  bi_end(&r->ui);
+  const bi_cmd *c = (const bi_cmd *)(void *)r->ui.arena;
+  int at = 0;
+  CHECK(r->ui.cmd_n == 1 && c->op == OP_TEXT, "one line expected");
+  for (int i = 0; i < c->len;) {
+    int g = next_glyph(&r->ui, &want), low = r->ui.arena[c->data + i++];
+    if (low & 0x80) low = (low & 0x7F) << 8 | r->ui.arena[c->data + i++];
+    CHECK(g == low, "%s: glyph %d is %d, expected %d", s, at, low, g);
+    at++;
+  }
+  CHECK(!*want, "%s is too short", s);
+}
+
+static void test_order(void) {
+  static const char *const lines[][2] = {
+      {"HELLO (1)", "HELLO (1)"},
+      {"\u05D0\u05D1\u05D2", "\u05D2\u05D1\u05D0"},
+      {"\u05D0\u05D1 21.5\u00B0C", "21.5\u00B0C \u05D1\u05D0"},
+      {"\u05D0 -5", "-5 \u05D0"},
+      {"\u05D0-5", "5-\u05D0"},
+      {"-5 \u05D0", "\u05D0 -5"},
+      {"40% \u05D0", "\u05D0 40%"},
+      {"\u20AA25 \u05D0", "\u05D0 \u20AA25"},
+      {"\u05D0 09:41 \u05D1", "\u05D1 09:41 \u05D0"},
+      {"\u05D0 (\u05D1)", "(\u05D1) \u05D0"},
+      {"\u05D0 [WI-FI 2] \u05D1", "\u05D1 [WI-FI 2] \u05D0"},
+      {"\u05D0!", "!\u05D0"},
+      {BI_ICON_SUN " \u05D0", "\u05D0 " BI_ICON_SUN},
+  };
+  rig *r = make(bi_panel_tft_320x240(), 0);
+  CHECK(bi_font(&r->ui, bi_hebrew, sizeof bi_hebrew), "font");
+  bi_rtl(&r->ui, true);
+  for (size_t i = 0; i < sizeof lines / sizeof *lines; i++) ordered(r, lines[i][0], lines[i][1]);
+  bi_rtl(&r->ui, false);
+  ordered(r, "\u05D0\u05D1 5", "\u05D0\u05D1 5");
+  free(r);
+}
+
+static void heard_as(int i, const char *want) {
+  CHECK(!strcmp(heard[0].said[i], want), "heard \"%s\", expected \"%s\"", heard[0].said[i], want);
+}
+
+static void test_about(void) {
+  static const char *const rooms[] = {BI_ICON_SUN " KITCHEN", "HALL"};
+  bi_panel p = bi_panel_tft_320x240();
+  rig *r = make(p, 0);
+  r->dev.panel.tell = listen;
+  bi_opt temp = {0};
+  temp.decimals = 1;
+  temp.unit = "\u00B0""C";
+  int32_t level = 40, from = 20, to = 80, room = 0;
+  bool fan = true;
+  uint32_t picked = 0;
+  static const int stops[] = {-1, 1, 2, 2, 4, 4};
+  for (int frame = 0; frame < 6; frame++) {
+    listening = 0;
+    heard[0].n = 0;
+    if (frame == 1 || frame == 2) bi_key(&r->ui, BI_KEY_NEXT);
+    if (frame == 3) bi_key(&r->ui, BI_KEY_OK);
+    if (frame == 4) bi_pick(&r->ui, picked);
+    bi_begin(&r->ui, (uint32_t)frame * 100);
+    bi_rows(&r->ui, 7, NULL);
+    bi_value(&r->ui, "TEMP", -215, &temp);
+    bi_switch(&r->ui, "FAN", &fan, NULL);
+    bi_fader(&r->ui, "MIX", &level, 0, 100, NULL);
+    bi_range(&r->ui, "LOOP", &from, &to, 0, 100, NULL);
+    bi_select(&r->ui, "ROOM", rooms, 2, &room, NULL);
+    bi_count(&r->ui, "STEPS", 8000, 9000, NULL);
+    bi_label(&r->ui, "HELLO", NULL);
+    bi_done(&r->ui);
+    CHECK(bi_end(&r->ui) < BI_ERR_MEMORY, "draw");
+    CHECK(heard[0].n == 7, "%d widgets", heard[0].n);
+    int selected = -1;
+    for (int i = 0; i < 7; i++)
+      if (heard[0].at[i].selected) {
+        CHECK(selected < 0, "two widgets are selected");
+        selected = i;
+      }
+    CHECK(selected == stops[frame], "widget %d is selected in frame %d", selected, frame);
+    CHECK((heard[0].at[2].editing == 1) == (frame == 3), "editing in frame %d", frame);
+    picked = heard[0].at[4].id;
+  }
+  heard_as(0, "TEMP, -21.5 \u00B0""C");
+  heard_as(1, "FAN, ON");
+  heard_as(2, "MIX, 40");
+  heard_as(3, "LOOP, 20, 80");
+  heard_as(4, "ROOM, KITCHEN");
+  heard_as(5, "STEPS, 8000 /9000");
+  heard_as(6, "HELLO");
+  char small[8];
+  CHECK(bi_say(&heard[0].at[1], small, sizeof small) == 7 && !strcmp(small, "FAN, ON"), "%s", small);
+  CHECK(bi_say(&heard[0].at[1], small, 5) == 3 && !strcmp(small, "FAN"), "%s", small);
+  CHECK(bi_say(&heard[0].at[1], small, 1) == 0 && !*small, "%s", small);
+  free(r);
+}
+
 static void test_paging(void) {
   rig *r = make(bi_panel_oled_128x64(), 0);
   int visited = 0;
@@ -1219,6 +1408,7 @@ int main(int argc, char **argv) {
                {"limits", test_limits},       {"care", test_care},           {"contrast", test_contrast},
                      {"paging", test_paging},
                {"fonts", test_fonts},         {"colors", test_colors}, {"qr", test_qr}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures}, {"input", test_input}, {"callout", test_callout},
+               {"about", test_about}, {"order", test_order}, {"rtl", test_right_to_left},
                {"golden", test_golden},       {"parity", test_parity}};
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
     if (*only && strcmp(only, tests[i].name)) continue;

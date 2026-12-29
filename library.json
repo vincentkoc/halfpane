@@ -5,7 +5,7 @@
   "keywords": ["display", "epaper", "eink", "oled", "tft", "ui"],
   "repository": { "type": "git", "url": "https://github.com/vincentkoc/bistable.git" },
   "license": "MIT AND OFL-1.1",
-  "headers": ["bistable.h", "bistable_art.h", "bistable_icons.h", "bistable_smooth.h"],
+  "headers": ["bistable.h", "bistable_art.h", "bistable_hebrew.h", "bistable_icons.h", "bistable_smooth.h"],
   "frameworks": "*",
   "platforms": "*",
   "build": { "srcDir": "src", "includeDir": "src" }

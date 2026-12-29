@@ -1,5 +1,6 @@
 #include "../src/bistable.c"
 #include "../src/bistable_art.c"
+#include "../src/bistable_hebrew.c"
 #include "../src/bistable_icons.c"
 #include "../src/bistable_smooth.c"
 
@@ -16,6 +17,14 @@ static void refresh(void *user, const bi_rect *r, int mode) {
 }
 
 static bool busy(void *user) { return bistableBusy((uintptr_t)user) != 0; }
+
+static void listen(void *user, const bi_about *about) {
+  char said[128];
+  int n = (int)bi_say(about, said, sizeof said);
+  bistableTell((uintptr_t)user, (void *)(uintptr_t)about, said, n);
+}
+
+void glue_listen(glue *g) { g->panel.tell = listen; }
 
 glue *glue_new(const bi_panel *panel, uintptr_t id, size_t mem_len, size_t strip_len) {
   glue *g = malloc(sizeof *g + mem_len + strip_len);

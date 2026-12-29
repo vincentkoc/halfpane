@@ -14,6 +14,7 @@ IDLE, DREW, WAITING, REFRESHING = range(4)
 NEXT, PREV, OK, BACK = range(4)
 SQUARE, DIAMOND, PLUS, CROSS, TICK = range(5)
 PIC_GRAY, PIC_565, PIC_1, PIC_CODES = range(4)
+TEXT, READING, GRAPH, PICTURE, LAMP, TILT, BUTTON, SWITCH, SLIDER, PAIR, CHOICE, FIELD, GRID = range(13)
 _PLAIN = (None, 0, 0, 0, 0, 0, None, None)
 
 
@@ -60,7 +61,10 @@ class UI:
     """One screen.
 
     ``device`` needs ``flush(x, y, w, h, pixels, plane)``. E-paper also needs
-    ``refresh(x, y, w, h, full)`` and may have ``busy()``. Color screens get smooth letters
+    ``refresh(x, y, w, h, full)`` and may have ``busy()``. For speech or a screen reader, add
+    ``tell(said, id, kind, value, second, selected, editing, area)``. It is called for each widget on the
+    screen, in order, while you draw. ``said`` is all of it in words, and a ``kind`` from ``BUTTON`` on is
+    a control. Color screens get smooth letters
     when Bistable is built into the firmware.
 
     Color e-paper refreshes as a whole and rests 180 seconds between refreshes. All e-paper refreshes
@@ -93,7 +97,9 @@ class UI:
         flags = int(paper_is_one) | int(bistable) << 1 | int(old_plane) << 2 | int(full_only) << 3
         panel = (width, height, format, flags, zoom, partial_limit, settle_ms, full_every_ms, live_every_ms,
                  rest_ms, renew_ms, colors)
-        risks = _b.init(self._s, panel, self._mem, self._strip, self._flush, self._refresh, self._busy)
+        self._tell = getattr(device, "tell", None)
+        risks = _b.init(self._s, panel, self._mem, self._strip, self._flush, self._refresh, self._busy,
+                        self._tell)
         for bit, about in ((1, "this panel should rest 180 seconds between refreshes (rest_ms)"),
                            (2, "e-paper should refresh at least once a day (renew_ms)"),
                            (4, "ghosts are never cleared, or this panel should only refresh as a whole (full_only)")):
@@ -108,10 +114,18 @@ class UI:
             _b.font(self._s, True)
 
     def font(self, data):
-        """Add a font made by tools/font.py. Up to four fit, counting the icons."""
+        """Add a font made by tools/font.py. Up to five fit, counting the icons."""
         if not _b.font(self._s, data):
             raise ValueError("not a font, or no room for it")
         self._fonts.append(data)
+
+    def rtl(self, on=True):
+        """Lay the screen out from right to left. Numbers, graphs and dials keep their direction."""
+        _b.act(self._s, 9, int(on))
+
+    def pick(self, id):
+        """Select a control by the ``id`` that the device's ``tell`` was given."""
+        _b.act(self._s, 10, id)
 
     def begin(self, now_ms):
         _b.begin(self._s, now_ms & 0x3FFFFFFF)
