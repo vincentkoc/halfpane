@@ -55,13 +55,19 @@
     </div>
   </section>
 
+  <section class="makers">
+    <p>Made to work with boards from these makers. It has run on an ESP32-S3 board, an Adafruit MagTag and Seeed’s 7.5-inch e-paper panel so far.</p>
+    <ul id="makers"></ul>
+    <p class="note">All names belong to their owners, who have no part in Halfpane.</p>
+  </section>
+
   <section id="paper">
     <h2>Made for e-paper</h2>
     <div class="split">
       <div class="prose">
         <p>E-paper keeps its picture without power, but every update takes time and leaves a faint ghost behind. Halfpane waits until a control stops moving, sends only the part that changed, and runs a full refresh when ghosts build up.</p>
-        <p>This panel has one button. A short press moves to the next control. A long press picks it up, short presses then change it, and another long press sets it down.</p>
-        <button id="one" type="button">Button</button>
+        <p>Many e-paper gadgets have a single button, so one button can work every control. Try it with the round button on this one.</p>
+        <ol class="ways"><li>Tap to reach the next control.</li><li>Hold to pick it up.</li><li>Tap to change it.</li><li>Hold again to set it down.</li></ol>
         <dl class="facts">
           <div><dt>Now</dt><dd id="now">Holding</dd></div>
           <div><dt>Part refreshes</dt><dd id="partial">0</dd></div>
@@ -69,7 +75,7 @@
           <div><dt>Last update</dt><dd id="area">100%</dd></div>
         </dl>
       </div>
-      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Thermostat on a simulated e-paper panel"></canvas></div><figcaption>296×128, black and white</figcaption></figure>
+      <figure class="stage"><div class="gadget"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Thermostat on a simulated e-paper panel"></canvas></div><button id="one" type="button"><i></i><span>Tap or hold</span></button></div><figcaption>296×128, black and white</figcaption></figure>
     </div>
     <h3>The same meter at five sizes</h3>
     <div class="ladder" id="ladder"></div>
@@ -141,8 +147,7 @@
 <p id="keys" class="unseen">Arrow keys move between controls. Enter picks one up, arrow keys change it, and Enter sets it down.</p>
 <p id="say" class="unseen" aria-live="polite"></p>
 <footer>
-  <p>Made by <a href="https://vincent.build/">Vincent Builds</a>. Free to use under the MIT licence.</p>
-  <p><a href="https://github.com/vincentkoc/halfpane">Halfpane on GitHub</a></p>
+  <p>Made by <a class="web" href="https://vincent.build/">Vincent Koc</a>, get <a class="github" href="https://github.com/vincentkoc/halfpane">Halfpane on GitHub</a>. Free to use under the MIT licence.</p>
   <nav class="langs" aria-label="Language"><a href="./" lang="en" hreflang="en">English</a><a href="zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="ja/" lang="ja" hreflang="ja">日本語</a><a href="ko/" lang="ko" hreflang="ko">한국어</a><a href="es/" lang="es" hreflang="es">Español</a><a href="fr/" lang="fr" hreflang="fr">Français</a><a href="de/" lang="de" hreflang="de">Deutsch</a><a href="ru/" lang="ru" hreflang="ru">Русский</a></nav>
 </footer>
 </body>

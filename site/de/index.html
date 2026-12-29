@@ -54,13 +54,19 @@
     </div>
   </section>
 
+  <section class="makers">
+    <p>Gemacht für Boards dieser Hersteller. Bisher lief es auf einem ESP32-S3-Board, einem Adafruit MagTag und dem 7,5-Zoll-E-Paper-Panel von Seeed.</p>
+    <ul id="makers"></ul>
+    <p class="note">Alle Namen gehören ihren Inhabern, die nichts mit Halfpane zu tun haben.</p>
+  </section>
+
   <section id="paper">
     <h2>Für E-Paper gemacht</h2>
     <div class="split">
       <div class="prose">
         <p>E-Paper behält sein Bild ohne Strom, aber jede Aktualisierung dauert und hinterlässt einen schwachen Schatten. Halfpane wartet, bis sich ein Regler nicht mehr bewegt, sendet nur den geänderten Teil und aktualisiert alles, wenn sich Schatten ansammeln.</p>
-        <p>Dieses Panel hat einen Knopf. Ein kurzer Druck wechselt zum nächsten Element. Ein langer Druck wählt es aus, kurze ändern den Wert und ein weiterer langer bestätigt ihn.</p>
-        <button id="one" type="button">Knopf</button>
+        <p>Viele E-Paper-Geräte haben nur eine Taste. Deshalb lässt sich mit einer Taste alles bedienen. Probier es mit der runden Taste an diesem Gerät.</p>
+        <ol class="ways"><li>Tippen: zum nächsten Element.</li><li>Halten: Element auswählen.</li><li>Tippen: Wert ändern.</li><li>Noch einmal halten: Wert übernehmen.</li></ol>
         <dl class="facts">
           <div><dt>Zustand</dt><dd id="now">Ruht</dd></div>
           <div><dt>Teilaktualisierungen</dt><dd id="partial">0</dd></div>
@@ -68,7 +74,7 @@
           <div><dt>Letzte Änderung</dt><dd id="area">100%</dd></div>
         </dl>
       </div>
-      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Thermostat auf einem simulierten E-Paper-Panel"></canvas></div><figcaption>296×128, schwarz-weiß</figcaption></figure>
+      <figure class="stage"><div class="gadget"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Thermostat auf einem simulierten E-Paper-Panel"></canvas></div><button id="one" type="button"><i></i><span>Tippen oder halten</span></button></div><figcaption>296×128, schwarz-weiß</figcaption></figure>
     </div>
     <h3>Dieselbe Anzeige in fünf Größen</h3>
     <div class="ladder" id="ladder"></div>
@@ -140,8 +146,7 @@
 <p id="keys" class="unseen">Die Pfeiltasten wechseln zwischen den Elementen. Enter wählt eines aus, die Pfeiltasten ändern es und Enter bestätigt.</p>
 <p id="say" class="unseen" aria-live="polite"></p>
 <footer>
-  <p>Gemacht von <a href="https://vincent.build/">Vincent Builds</a>. Kostenlos nutzbar unter der MIT-Lizenz.</p>
-  <p><a href="https://github.com/vincentkoc/halfpane">Halfpane auf GitHub</a></p>
+  <p>Gemacht von <a class="web" href="https://vincent.build/">Vincent Koc</a>, erhältlich als <a class="github" href="https://github.com/vincentkoc/halfpane">Halfpane auf GitHub</a>. Kostenlos nutzbar unter der MIT-Lizenz.</p>
   <nav class="langs" aria-label="Sprache"><a href="../" lang="en" hreflang="en">English</a><a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="../fr/" lang="fr" hreflang="fr">Français</a><a href="./" aria-current="page" lang="de" hreflang="de">Deutsch</a><a href="../ru/" lang="ru" hreflang="ru">Русский</a></nav>
 </footer>
 </body>

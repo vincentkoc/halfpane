@@ -54,13 +54,19 @@
     </div>
   </section>
 
+  <section class="makers">
+    <p>Pensado para funcionar con placas de estos fabricantes. Hasta ahora ha funcionado en una placa ESP32-S3, un Adafruit MagTag y el panel de papel electrónico de 7,5 pulgadas de Seeed.</p>
+    <ul id="makers"></ul>
+    <p class="note">Todos los nombres pertenecen a sus dueños, que no tienen relación con Halfpane.</p>
+  </section>
+
   <section id="paper">
     <h2>Hecho para papel electrónico</h2>
     <div class="split">
       <div class="prose">
         <p>El papel electrónico conserva la imagen sin corriente, pero cada actualización tarda y deja un leve rastro. Halfpane espera a que un control deje de moverse, envía solo la parte que ha cambiado y hace un refresco completo cuando se acumulan los rastros.</p>
-        <p>Este panel tiene un solo botón. Una pulsación corta pasa al siguiente control. Una larga lo selecciona, las cortas cambian su valor y otra larga lo confirma.</p>
-        <button id="one" type="button">Botón</button>
+        <p>Muchos aparatos de papel electrónico tienen un solo botón, así que un botón basta para manejar todos los controles. Pruébalo con el botón redondo de este.</p>
+        <ol class="ways"><li>Pulsa para ir al siguiente control.</li><li>Mantén pulsado para seleccionarlo.</li><li>Pulsa para cambiarlo.</li><li>Mantén pulsado otra vez para soltarlo.</li></ol>
         <dl class="facts">
           <div><dt>Ahora</dt><dd id="now">En reposo</dd></div>
           <div><dt>Refrescos parciales</dt><dd id="partial">0</dd></div>
@@ -68,7 +74,7 @@
           <div><dt>Última actualización</dt><dd id="area">100%</dd></div>
         </dl>
       </div>
-      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Termostato en un panel de papel electrónico simulado"></canvas></div><figcaption>296×128, blanco y negro</figcaption></figure>
+      <figure class="stage"><div class="gadget"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Termostato en un panel de papel electrónico simulado"></canvas></div><button id="one" type="button"><i></i><span>Pulsa o mantén</span></button></div><figcaption>296×128, blanco y negro</figcaption></figure>
     </div>
     <h3>El mismo medidor en cinco tamaños</h3>
     <div class="ladder" id="ladder"></div>
@@ -140,8 +146,7 @@
 <p id="keys" class="unseen">Las flechas mueven entre controles. Intro selecciona uno, las flechas lo cambian e Intro lo confirma.</p>
 <p id="say" class="unseen" aria-live="polite"></p>
 <footer>
-  <p>Hecho por <a href="https://vincent.build/">Vincent Builds</a>. Uso gratuito con licencia MIT.</p>
-  <p><a href="https://github.com/vincentkoc/halfpane">Halfpane en GitHub</a></p>
+  <p>Hecho por <a class="web" href="https://vincent.build/">Vincent Koc</a>. Consigue <a class="github" href="https://github.com/vincentkoc/halfpane">Halfpane en GitHub</a>. Uso gratuito con la licencia MIT.</p>
   <nav class="langs" aria-label="Idioma"><a href="../" lang="en" hreflang="en">English</a><a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="./" aria-current="page" lang="es" hreflang="es">Español</a><a href="../fr/" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="../ru/" lang="ru" hreflang="ru">Русский</a></nav>
 </footer>
 </body>

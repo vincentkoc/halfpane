@@ -1,11 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { ALBUM, CARDS, CATALOG, PANELS, RECIPES, SIZES, VIEWS, samples } from "../site/catalog.js";
+import { ALBUM, CARDS, CATALOG, MAKERS, PANELS, RECIPES, SIZES, VIEWS, samples } from "../site/catalog.js";
 
 const root = new URL("../site/", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
 const page = read("index.html");
 const LANGS = [...page.matchAll(/<a href="[^"]+" lang="([^"]+)"/g)].map((m) => m[1]).filter((l) => l !== "en");
-const TEXT = /<(title|h1|h2|h3|p|a|dt|dd|figcaption|legend|button|span|label)\b([^>]*)>([^<]*(?:<(?:span|a)\b[^>]*>[^<]*<\/(?:span|a)>[^<]*)*)<\/\1>|(<label class="pick">.*?>)([^<]+)(<\/label>)/g;
+const TEXT = /<(title|h1|h2|h3|p|li|a|dt|dd|figcaption|legend|button|span|label)\b([^>]*)>([^<]*(?:<(?:span|a)\b[^>]*>[^<]*<\/(?:span|a)>[^<]*)*)<\/\1>|(<label class="pick">.*?>)([^<]+)(<\/label>)/g;
 const NAMED = /(<meta name="description" content="|<meta property="og:title" content="|aria-label=")([^"]+)"/g;
 const wanted = new Set();
 const translate = (html, say) =>
@@ -28,6 +28,7 @@ for (const [name, , , , , , screen] of RECIPES) wanted.add(name).add(screen);
 for (const name of CARDS) wanted.add(name);
 for (const [name, about] of PANELS) wanted.add(name).add(about);
 for (const [, , note] of SIZES) wanted.add(note);
+for (const [, board] of MAKERS) if (board.includes(" ")) wanted.add(board);
 for (const [name] of ALBUM) wanted.add(name);
 for (const name of [...Object.values(VIEWS), ...Object.keys(samples)]) wanted.add(name);
 
