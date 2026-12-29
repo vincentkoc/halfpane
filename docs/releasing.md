@@ -74,7 +74,7 @@ To send `www.halfpane.com` to the main address, add a redirect rule in Cloudflar
 
 ## With GitHub Actions
 
-The repository also has workflows that do all this when you push a version tag. They only run if the account can use GitHub's machines. Publishing to each registry stays off until you add its variable, set to `true`:
+The repository also has workflows that do all this when you push a version tag. They only run if the account can use GitHub's machines. If the script has already made the release, the workflow leaves it alone. Publishing to each registry stays off until you add its variable, set to `true`:
 
 | Variable | What it needs |
 |---|---|
