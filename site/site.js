@@ -1,4 +1,4 @@
-import { ALBUM, BOARDS, CARDS, CATALOG, MAKERS, MARKED, MARKS, PANELS, RECIPES, SIZES, VIEWS, samples } from "./catalog.js";
+import { ALBUM, BOARDS, CARDS, CATALOG, MAKERS, MARKS, PANELS, RECIPES, SIZES, VIEWS, samples } from "./catalog.js";
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const screens = [];
@@ -472,7 +472,7 @@ show(new URL(location).searchParams.get("view") || "");
 const mark = (picture) => {
   const rows = picture.trim().split("\n");
   const runs = rows.flatMap((row, y) => Array.from(row.matchAll(/#+/g), (m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`));
-  return `<svg viewBox="0 0 ${rows.length} ${rows.length}" aria-hidden="true"><path d="${runs.join("")}"/></svg>`;
+  return `<svg width="${rows[0].length}" height="${rows.length}" viewBox="0 0 ${rows[0].length} ${rows.length}" aria-hidden="true"><path d="${runs.join("")}"/></svg>`;
 };
 const makers = document.querySelector("#makers");
 for (const [name, board] of MAKERS) makers.append(make(`<li>${mark(BOARDS[name])}<b translate="no">${name}</b><span>${t(board)}</span></li>`));
@@ -492,7 +492,7 @@ for (const name of Object.keys(samples)) {
   tab.type = "button";
   tab.role = "tab";
   tab.dataset.name = name;
-  tab.innerHTML = MARKED[name].map((m) => mark(MARKS[m])).join("");
+  tab.innerHTML = mark(MARKS[name]);
   tab.append(t(name));
   tab.setAttribute("aria-controls", "sample");
   tab.addEventListener("click", () => choose(name));

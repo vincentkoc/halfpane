@@ -144,7 +144,7 @@ figcaption b { font-weight: 700; color: var(--ink); }
 
 .code { min-width: 0; background: var(--raised); border-radius: 14px; }
 #tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 12px 12px 0; }
-#tabs svg { width: 16px; height: 16px; fill: currentColor; shape-rendering: crispEdges; }
+#tabs svg { flex: none; fill: currentColor; shape-rendering: crispEdges; }
 #tabs button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 7px; color: var(--quiet); font-size: 13px; }
 #tabs button[aria-selected="true"] { background: var(--ground); color: var(--ink); }
 pre { font: inherit; padding: 20px 24px 24px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; line-height: 22px; }
