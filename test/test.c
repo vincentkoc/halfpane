@@ -1,5 +1,4 @@
 #include "../src/bistable.c"
-#include "../src/bistable_hebrew.c"
 #include "../src/bistable_icons.c"
 #include "../src/bistable_smooth.c"
 #include "../src/bistable_art.c"
@@ -1223,7 +1222,8 @@ static void test_order(void) {
       {BI_ICON_SUN " \u05D0", "\u05D0 " BI_ICON_SUN},
   };
   rig *r = make(bi_panel_tft_320x240(), 0);
-  CHECK(bi_font(&r->ui, bi_hebrew, sizeof bi_hebrew), "font");
+  static uint8_t letters[6 + 4 * 9] = {'B', 'F', 1, 0, 0, 4, 0x05, 0xD0, 0x05, 0xD1, 0x05, 0xD2, 0x20, 0xAA};
+  CHECK(bi_font(&r->ui, letters, sizeof letters), "font");
   bi_rtl(&r->ui, true);
   for (size_t i = 0; i < sizeof lines / sizeof *lines; i++) ordered(r, lines[i][0], lines[i][1]);
   bi_rtl(&r->ui, false);

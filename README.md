@@ -81,7 +81,7 @@ Every control works by touch, keys, an encoder or a single button. Your program 
 | ESP-IDF 5.4.2 | Both examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | E-paper panels | Simulator only |
-| Arduino Mega 2560 | 230 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
+| Arduino Mega 2560 | 224 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
 | Raspberry Pi Pico | All three Arduino sketches build, and so does the TinyGo test. Not yet run on a board |
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
 | TinyGo 0.45 | Same pixels as C on a Mac. Builds for the Pico, ESP32-C3 and ESP32-S3 |
@@ -100,7 +100,7 @@ A program carries only the parts it uses. These are whole programs for a Cortex-
 | Eight widgets | 20,640 | 20,264 |
 | Everything | 61,323 | 59,940 |
 
-On an ESP32-S3, everything takes 62,633 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960. The six certification marks take 1,072 and the Hebrew letters 276.
+On an ESP32-S3, everything takes 62,632 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960. The six certification marks take 1,072.
 
 This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 

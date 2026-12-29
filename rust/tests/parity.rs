@@ -295,13 +295,12 @@ fn tells_what_the_screen_shows() {
             &mut device,
         )
         .unwrap();
-        assert!(ui.font(bistable::hebrew()));
         ui.rtl(rtl);
         for pass in 0..2 {
             ui.device().0.clear();
             ui.frame(pass, |f| {
                 f.rows(3, |f| {
-                    f.value(c"\u{5D0}", 7, Opt::default());
+                    f.value(c"温", 7, Opt::default());
                     f.fader(c"MIX", &mut level, 0, 100, Opt::default());
                     f.switch(c"FAN", &mut fan, Opt::default());
                 });
@@ -309,7 +308,7 @@ fn tells_what_the_screen_shows() {
             .unwrap();
             let heard = ui.device().0.clone();
             let said: Vec<&str> = heard.iter().map(|w| w.0.as_str()).collect();
-            assert_eq!(said, ["\u{5D0}, 7", "MIX, 40", "FAN, ON"]);
+            assert_eq!(said, ["温, 7", "MIX, 40", "FAN, ON"]);
             let controls: Vec<bool> = heard.iter().map(|w| w.2).collect();
             assert_eq!(controls, [false, true, true]);
             let selected: Vec<bool> = heard.iter().map(|w| w.3).collect();

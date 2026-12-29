@@ -3,10 +3,9 @@
 #include "../examples/demo_ko.h"
 #include "../examples/demo_zh.h"
 #include "../examples/pocket.h"
-#include "bistable_hebrew.h"
 #include "bistable_smooth.h"
 
-enum { SCREENS = 192, MEMORY = 9216, STRIP = 65536 };
+enum { MIRRORED = 99, SCREENS = 192, MEMORY = 9216, STRIP = 65536 };
 
 typedef struct {
   bi_ui ui;
@@ -78,7 +77,7 @@ EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zo
   }
   return bi_init(&s->ui, &s->panel, s->memory, sizeof s->memory, strip, sizeof strip) &&
          bi_font(&s->ui, bi_icons, BI_ICONS_SIZE) && bi_font(&s->ui, bi_smooth, BI_SMOOTH_SIZE) && bi_font(&s->ui, demo_zh, sizeof demo_zh) &&
-         bi_font(&s->ui, demo_ja, sizeof demo_ja) && bi_font(&s->ui, demo_ko, sizeof demo_ko) && bi_font(&s->ui, bi_hebrew, sizeof bi_hebrew);
+         bi_font(&s->ui, demo_ja, sizeof demo_ja) && bi_font(&s->ui, demo_ko, sizeof demo_ko);
 }
 
 EXPORT(expand) const uint32_t *expand(const uint8_t *px, int n) {
@@ -284,9 +283,11 @@ static void one(bi_ui *ui, demo_state *d, pocket_state *p, int which) {
 EXPORT(frame) int frame(int id, int which, uint32_t now) {
   screen *s = &screens[id];
   s->said[0] = 0;
-  bi_rtl(&s->ui, which == DEMO_HEBREW);
+  bi_rtl(&s->ui, which == MIRRORED);
   bi_begin(&s->ui, now);
-  if (which < DEMO_COUNT)
+  if (which == MIRRORED)
+    demo_draw(&s->ui, &s->demo, DEMO_ROOM);
+  else if (which < DEMO_COUNT)
     demo_draw(&s->ui, &s->demo, which);
   else if (which == ONE_PREPARED)
     prepare(&s->ui, id);

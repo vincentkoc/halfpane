@@ -160,48 +160,6 @@ def make_icons():
     print(f"{len(icons)} icons, {len(data)} bytes")
 
 
-HEBREW_HEADER = """#ifndef BISTABLE_HEBREW_H
-#define BISTABLE_HEBREW_H
-
-#include <stdint.h>
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-#define BI_HEBREW_SIZE %d
-/** Hebrew letters for bi_font. Use them with bi_rtl. */
-extern const uint8_t bi_hebrew[BI_HEBREW_SIZE];
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif
-"""
-
-
-def make_hebrew():
-    lines = [x for x in (ROOT / "fonts" / "hebrew.txt").read_text().splitlines() if not x.startswith("# ")]
-    letters = {}
-    for i in range(0, len(lines), 8):
-        rows = [x.replace(".", "0").replace("#", "1") for x in lines[i + 1 : i + 8]]
-        if [len(row) for row in rows] != [8] * 7:
-            sys.exit(f"{lines[i]} has a row of the wrong width")
-        letters[int(lines[i].split()[0], 16)] = (pack(rows, 8),)
-    data = blob(letters, False)
-    src = ROOT / "src"
-    (src / "bistable_hebrew.h").write_text(LICENCE + HEBREW_HEADER % len(data))
-    (src / "bistable_hebrew.c").write_text(
-        LICENCE + f'#include "bistable_hebrew.h"\n\nconst uint8_t bi_hebrew[BI_HEBREW_SIZE] = {{\n{c_bytes(data)}\n}};\n'
-    )
-    text = "\n".join(f'    b"{"".join(f"\\x{b:02x}" for b in data[i : i + 20])}"' for i in range(0, len(data), 20))
-    (ROOT / "mpy" / "bistable_hebrew.py").write_text(
-        f'"""Hebrew letters: ``ui.font(bistable_hebrew.FONT)``, then ``ui.rtl()``."""\n\nFONT = (\n{text}\n)\n'
-    )
-    print(f"{len(letters)} letters, {len(data)} bytes")
-
-
 def bdf(size, lang):
     CACHE.mkdir(parents=True, exist_ok=True)
     name = f"fusion-pixel-{size}px-monospaced-{lang}.bdf"
@@ -410,7 +368,6 @@ def main():
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("icons")
-    sub.add_parser("hebrew")
     cjk = sub.add_parser("cjk")
     cjk.add_argument("files", nargs="*")
     cjk.add_argument("--lang", choices=LANGS, required=True)
@@ -424,8 +381,6 @@ def main():
     args = parser.parse_args()
     if args.command == "icons":
         make_icons()
-    elif args.command == "hebrew":
-        make_hebrew()
     elif args.command == "smooth":
         make_smooth(args.font)
     else:

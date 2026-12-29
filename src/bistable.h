@@ -15,7 +15,7 @@ extern "C" {
 #define BI_MAX_DEPTH 6
 #define BI_MAX_WEIGHTS 8
 #define BI_MAX_PAGERS 4
-#define BI_MAX_FONTS 5
+#define BI_MAX_FONTS 4
 #define BI_DRAWS 19
 #define BI_MAX_TYPED 8
 #define BI_DITHER 0x8000u
@@ -267,8 +267,8 @@ bool bi_init(bi_ui *ui, const bi_panel *panel, void *mem, size_t mem_len, uint8_
              size_t strip_len);
 bool bi_font(bi_ui *ui, const uint8_t *font, size_t len);
 /**
- * Lays the screen out from right to left, for Hebrew and Arabic. Call it before bi_begin. Numbers and Latin
- * words still read from left to right. Graphs, dials, maps and keyboards keep their direction.
+ * Lays the screen out from right to left. Call it before bi_begin. Numbers and Latin words still read from left
+ * to right. Graphs, dials, maps and keyboards keep their direction.
  */
 void bi_rtl(bi_ui *ui, bool on);
 void bi_begin(bi_ui *ui, uint32_t now_ms);

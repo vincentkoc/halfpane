@@ -451,7 +451,7 @@ func (u *UI) opt(o *Opt) *C.bi_opt {
 	return c
 }
 
-// Font adds a font made by tools/font.py. Up to five fit, and the data is copied.
+// Font adds a font made by tools/font.py. Up to four fit, and the data is copied.
 func (u *UI) Font(font []byte) bool {
 	if len(font) == 0 {
 		return false
@@ -471,18 +471,13 @@ func (u *UI) Icons() bool {
 	return bool(C.bi_font(u.ui, &C.bi_icons[0], C.BI_ICONS_SIZE))
 }
 
-// Hebrew adds Hebrew letters. Use them with RTL.
-func (u *UI) Hebrew() bool {
-	return bool(C.bi_font(u.ui, &C.bi_hebrew[0], C.BI_HEBREW_SIZE))
-}
-
 // Smooth adds smooth letters and icons for colour screens.
 func (u *UI) Smooth() bool {
 	return bool(C.bi_font(u.ui, &C.bi_smooth[0], C.BI_SMOOTH_SIZE))
 }
 
-// RTL lays the screen out from right to left, for Hebrew and Arabic. Numbers and Latin words still read from
-// left to right. Graphs, dials, maps and keyboards keep their direction.
+// RTL lays the screen out from right to left. Numbers and Latin words still read from left to right.
+// Graphs, dials, maps and keyboards keep their direction.
 func (u *UI) RTL(on bool) { C.bi_rtl(u.ui, C._Bool(on)) }
 
 // Pick selects a control by its About.ID, for a screen reader that moves by itself.

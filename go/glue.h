@@ -2,7 +2,6 @@
 #define BISTABLE_GLUE_H
 
 #include "../src/bistable_art.h"
-#include "../src/bistable_hebrew.h"
 #include "../src/bistable_icons.h"
 #include "../src/bistable_smooth.h"
 

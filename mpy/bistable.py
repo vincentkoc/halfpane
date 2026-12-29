@@ -114,7 +114,7 @@ class UI:
             _b.font(self._s, True)
 
     def font(self, data):
-        """Add a font made by tools/font.py. Up to five fit, counting the icons."""
+        """Add a font made by tools/font.py. Up to four fit, counting the icons."""
         if not _b.font(self._s, data):
             raise ValueError("not a font, or no room for it")
         self._fonts.append(data)

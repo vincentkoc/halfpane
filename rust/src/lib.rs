@@ -20,12 +20,6 @@ pub fn smooth() -> &'static [u8] {
     unsafe { &sys::bi_smooth }
 }
 
-/// Hebrew letters for [`Ui::font`]. Use them with [`Ui::rtl`].
-pub fn hebrew() -> &'static [u8] {
-    // SAFETY: constant data in the C core.
-    unsafe { &sys::bi_hebrew }
-}
-
 mod sys;
 
 #[cfg(feature = "embedded-graphics")]
@@ -880,7 +874,7 @@ impl<'a, D: Device> Ui<'a, D> {
         }
     }
 
-    /// Adds a font made by `tools/font.py`, such as [`icons::font`] or [`smooth`]. Five fit, plus
+    /// Adds a font made by `tools/font.py`, such as [`icons::font`] or [`smooth`]. Four fit, plus
     /// the smooth one.
     /// Returns false if the data is not a font or there is no room.
     pub fn font(&mut self, font: &'a [u8]) -> bool {
@@ -888,8 +882,8 @@ impl<'a, D: Device> Ui<'a, D> {
         unsafe { sys::bi_font(self.raw, font.as_ptr(), font.len()) }
     }
 
-    /// Lays the screen out from right to left, for Hebrew and Arabic. Numbers and Latin words still read
-    /// from left to right. Graphs, dials, maps and keyboards keep their direction.
+    /// Lays the screen out from right to left. Numbers and Latin words still read from left
+    /// to right. Graphs, dials, maps and keyboards keep their direction.
     pub fn rtl(&mut self, on: bool) {
         // SAFETY: `raw` is initialised and exclusively borrowed.
         unsafe { sys::bi_rtl(self.raw, on) }

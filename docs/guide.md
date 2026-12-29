@@ -288,21 +288,17 @@ bi_font(&ui, my_font, sizeof my_font);
 bi_value(&ui, "温度", 215, &celsius);
 ```
 
-`--lang` is `zh_hans`, `zh_tw`, `ja` or `ko`. Each character takes 37 bytes, or 9 with `--small`. `--common` includes the everyday set for a language, which takes 88 to 204 kB. A screen can use up to five fonts, counting the icons but not the smooth letters.
+`--lang` is `zh_hans`, `zh_tw`, `ja` or `ko`. Each character takes 37 bytes, or 9 with `--small`. `--common` includes the everyday set for a language, which takes 88 to 204 kB. A screen can use up to four fonts, counting the icons but not the smooth letters.
 
 ## Right to left
 
 ```c
-#include "bistable_hebrew.h"
-bi_font(&ui, bi_hebrew, sizeof bi_hebrew);
 bi_rtl(&ui, true);
 ```
 
-This turns the whole layout around: columns, labels, faders, meters, switches and touch. Numbers and Latin words still read from left to right, on their own or inside Hebrew text. Graphs, dials, maps, step rows and keyboards keep their direction. You can switch at any time between frames.
+This turns the whole layout around: columns, labels, faders, meters, switches and touch. Numbers and Latin words still read from left to right. Graphs, dials, maps, step rows and keyboards keep their direction. You can switch at any time between frames.
 
-The Hebrew font has the 27 letters, geresh, gershayim and the shekel sign, without vowel points. To change a letter, edit `fonts/hebrew.txt` and run `tools/font.py hebrew`. The on-screen keyboard only types ASCII.
-
-**Arabic is not supported yet.** The layout turns around, but Arabic letters change shape where they join. Bistable doesn't do that and has no Arabic letters.
+Text in a right-to-left script is put in reading order, but Bistable has no letters for one. It doesn't join letters either, so Arabic script won't look right even with your own font.
 
 ## Make it smaller
 
@@ -319,11 +315,11 @@ Two settings remove more. Give them to the compiler when it builds `bistable.c`:
 
 ## Other languages
 
-**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(bistable::icons::font())` for icons, `ui.font(bistable::smooth())` for smooth letters and `ui.font(bistable::hebrew())` for Hebrew. Implement `Device::tell` for speech. Wrap pixels with `Picture::new`.
+**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(bistable::icons::font())` for icons and `ui.font(bistable::smooth())` for smooth letters. Implement `Device::tell` for speech. Wrap pixels with `Picture::new`.
 
-**Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons, `ui.Smooth()` for smooth letters and `ui.Hebrew()` for Hebrew. Add a `Tell` method to your device for speech. `NewPicture` copies its pixels, so free it when you are done.
+**Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons and `ui.Smooth()` for smooth letters. Add a `Tell` method to your device for speech. `NewPicture` copies its pixels, so free it when you are done.
 
-**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. Add `bistable_art.py` for drawings, `bistable_certs.py` for certification marks and `bistable_hebrew.py` for Hebrew. Give your device a `tell` method for speech. RGB565 screens then get smooth letters on their own. `tools/image.py` writes a picture as a Python module when the output ends in `.py`. The native module leaves them out to save memory.
+**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. Add `bistable_art.py` for drawings and `bistable_certs.py` for certification marks. Give your device a `tell` method for speech. RGB565 screens then get smooth letters on their own. `tools/image.py` writes a picture as a Python module when the output ends in `.py`. The native module leaves them out to save memory.
 
 **Arduino:** copy this folder into your libraries folder.
 

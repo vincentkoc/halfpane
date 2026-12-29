@@ -21,7 +21,7 @@ assert.equal(hash.toString(16).padStart(8, "0"), readFileSync("test/parity.txt",
 
 const [part, parts] = (process.argv[3] || "0/1").split("/").map(Number);
 const mine = (list) => list.filter((_, i) => i % parts === part);
-const scenes = mine([...Array(25).keys(), ...Array.from({ length: 51 }, (_, i) => 100 + i)]);
+const scenes = mine([...Array(24).keys(), 99, ...Array.from({ length: 51 }, (_, i) => 100 + i)]);
 new Uint8Array(ui.memory.buffer, ui.photo(), 240 * 180 * 2).fill(90);
 const formats = [[0, 7], [1, 0], [4, 0], [6, 10], [7, 10]];
 for (const demo of scenes)
@@ -66,9 +66,9 @@ for (const [key, want] of [[0, /^MIX, \d+$/], [2, /^MIX, \d+, changing$/], [2, /
   assert.match(heard(), want);
 }
 assert.ok(ui.open(2, 320, 240, 4, 0, 2, 0, 0, 0));
-ui.frame(2, 24, 0);
+ui.frame(2, 99, 0);
 ui.key(2, 0);
-ui.frame(2, 24, 1);
-assert.match(heard(), /^יעד, [\d.]+ °C$/);
+ui.frame(2, 99, 1);
+assert.match(heard(), /^TARGET, [\d.]+ °C$/);
 assert.ok(flushed > 0);
 console.log("ok web");

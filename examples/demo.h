@@ -32,7 +32,6 @@ enum {
   DEMO_TRACK,
   DEMO_SETUP,
   DEMO_MARKS,
-  DEMO_HEBREW,
   DEMO_COUNT
 };
 
@@ -314,29 +313,6 @@ static inline void demo_groove(bi_ui *ui, demo_state *d) {
   bi_knob(ui, "SWG", &d->swing, 0, 50, &percent);
   bi_fader(ui, BI_ICON_VOLUME, &d->volume, 0, 100, &percent);
   bi_switch(ui, "RUN", &d->run, NULL);
-  bi_done(ui);
-  bi_done(ui);
-}
-
-/* Call bi_rtl before bi_begin, and add bi_hebrew with bi_font. */
-static inline void demo_hebrew(bi_ui *ui, demo_state *d) {
-  static const char *const modes[] = {"חימום", "קירור", "כבוי"};
-  static const char *const badges[] = {"09:41", BI_ICON_WIFI_2, BI_ICON_BATTERY_CHARGING};
-  static const int16_t split[2] = {-10, 1};
-  bi_opt degrees = {0}, target = {0}, percent = {0};
-  degrees.unit = target.unit = "\xC2\xB0" "C";
-  degrees.decimals = target.decimals = 1;
-  degrees.ink = BI_B;
-  target.step = 5;
-  percent.unit = "%";
-  bi_rows(ui, 2, split);
-  bi_status(ui, "סלון", badges, 3, NULL);
-  bi_auto(ui, 5, 56, 22);
-  bi_value(ui, "טמפרטורה", d->temp, &degrees);
-  bi_fader(ui, "יעד", &d->target, 100, 300, &target);
-  bi_meter(ui, "לחות", d->humidity, 0, 100, &percent);
-  bi_select(ui, "מצב", modes, 3, &d->mode, NULL);
-  bi_switch(ui, "מאוורר", &d->fan, NULL);
   bi_done(ui);
   bi_done(ui);
 }
@@ -873,7 +849,6 @@ static inline void demo_draw(bi_ui *ui, demo_state *d, int which) {
     case DEMO_WEATHER: demo_weather(ui, d); break;
     case DEMO_GROOVE: demo_groove(ui, d); break;
     case DEMO_LANGUAGE: demo_language(ui, d); break;
-    case DEMO_HEBREW: demo_hebrew(ui, d); break;
     case DEMO_ICONS: demo_icons(ui, d); break;
     case DEMO_OFFGRID: demo_offgrid(ui, d); break;
     case DEMO_STATION: demo_station(ui, d); break;

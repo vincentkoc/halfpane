@@ -67,23 +67,20 @@ func TestTellsWhatTheScreenShows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !ui.Hebrew() {
-			t.Fatal("no room for the Hebrew letters")
-		}
 		ui.RTL(rtl)
 		level, fan := int32(40), true
 		for pass := 0; pass < 2; pass++ {
 			e.heard = nil
 			ui.Begin(uint32(pass))
 			ui.Rows(3)
-			ui.Value("\u05d0", 7, nil)
+			ui.Value("温", 7, nil)
 			ui.Fader("MIX", &level, 0, 100, nil)
 			ui.Switch("FAN", &fan, nil)
 			ui.Done()
 			if _, err := ui.End(); err != nil {
 				t.Fatal(err)
 			}
-			for i, want := range []string{"\u05d0, 7", "MIX, 40", "FAN, ON"} {
+			for i, want := range []string{"温, 7", "MIX, 40", "FAN, ON"} {
 				a := e.heard[i]
 				if a.Said != want || a.Kind.Control() != (i > 0) || a.Selected != (pass == 1 && i == 2) {
 					t.Errorf("pass %d: %+v, want %q", pass, a, want)

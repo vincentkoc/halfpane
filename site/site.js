@@ -205,7 +205,6 @@ class Screen {
     const text = new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(0)));
     if (!text || (text === say.textContent && this === speaker)) return;
     speaker = this;
-    say.lang = this.canvas.lang;
     say.textContent = text;
   }
 
@@ -485,7 +484,7 @@ const RECIPES = [
   ["Battery box", "oled", 128, 64, 0, "128×64 OLED"],
   ["Beat maker", "light", 160, 120, 5, "320×240 color"],
   ["Four languages", "color", 160, 120, 6, "320×240 color"],
-  ["Right to left", "color", 160, 120, 24, "Hebrew, 320×240 color"],
+  ["Right to left", "color", 160, 120, 99, "320×240 color"],
   ["Picture frame", "six", 240, 160, 19, "240×160 six-color e-paper"],
   ["Every icon", "epaper", 296, 128, 7, "296×128 e-paper"],
   ["Pocket synth", "oled", 128, 64, 1, "128×64 OLED"],
@@ -495,7 +494,6 @@ const recipes = document.querySelector("#recipe-list");
 for (const [name, kind, w, h, scene, note] of RECIPES) {
   const figure = make(`<figure><div class="device"><canvas tabindex="0" role="application" aria-label="${name}"></canvas></div><figcaption><b>${name}</b><span>${note}</span></figcaption></figure>`);
   recipes.append(figure);
-  if (scene === 24) figure.querySelector("canvas").lang = "he";
   touchable(new Screen(figure.querySelector("canvas"), kind, scene, () => [w, h, Math.min((room(figure) - BEZEL) / w, 340 / h)], { zoom: 2 }));
 }
 
