@@ -95,11 +95,12 @@ Every control works by touch, keys, an encoder or a single button. Your program 
 | ESP-IDF 5.4.2 | All three examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | Adafruit MagTag, the version before 2025, with a 296×128 e-paper screen | Runs. 8 pages match the desktop build pixel for pixel. A full refresh takes 2.8 seconds, a part of the screen 0.6 |
+| Seeed XIAO 7.5" ePaper Panel, ESP32-C3, 800×480 | Runs, from Go with TinyGo. A full refresh takes 3.8 seconds, a part of the screen 0.9 |
 | Other e-paper panels | Simulator only |
 | Arduino Mega 2560 | 224 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
 | Raspberry Pi Pico | All three Arduino sketches build, and so does the TinyGo test. Not yet run on a board |
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
-| TinyGo 0.45 | Same pixels as C on a Mac. Builds for the Pico, ESP32-C3 and ESP32-S3 |
+| TinyGo 0.45 | Same pixels as C on a Mac and on an ESP32-C3 board. Builds for the Pico and ESP32-S3 |
 
 On that ESP32-S3 board, drawing and sending the whole screen takes 14 to 17 ms with smooth letters, depending on the screen. A photo that fills the screen takes 39 ms. Changing one value takes about 2 ms. The example draws one strip [while it sends the one before](docs/guide.md#send-while-drawing). It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
 
@@ -122,6 +123,7 @@ This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and
 ## Examples
 
 - [`examples/magtag`](examples/magtag): the Adafruit MagTag from before 2025, with its four buttons. Newer ones have a different display chip
+- [`examples/xiao-epaper`](examples/xiao-epaper): Seeed's XIAO 7.5" ePaper Panel, in Go. Run `tinygo flash -target=xiao-esp32c3 ./examples/xiao-epaper`
 - [`examples/esp32-lcd154`](examples/esp32-lcd154): ESP32-S3 with a 1.54-inch color screen, three buttons and a battery
 - [`examples/idf`](examples/idf): the smallest ESP-IDF project
 - [`examples/OledSynth`](examples/OledSynth), [`EpaperPower`](examples/EpaperPower), [`TftRoom`](examples/TftRoom): Arduino sketches. `TftRoom` needs more memory than a Mega has
