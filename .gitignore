@@ -7,3 +7,4 @@ node_modules/
 .claude/
 dependencies.lock
 .mpy_ld_cache/
+.wrangler/
