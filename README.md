@@ -1,10 +1,24 @@
+![Halfpane on a color screen, an e-paper panel and a small weather display](docs/banner.png)
+
 # Halfpane
 
 An interface kit for e-paper, OLED and TFT screens. You say what to show. Halfpane works out how much detail fits, which pixels changed, and when an e-paper panel should refresh.
 
-![A console with faders, meters, a scope and a step sequencer](docs/console.png)
-
 The core is one C99 file with no dependencies, no heap and no floats. Rust, Go, TinyGo and MicroPython use the same core.
+
+## Install
+
+There is no packaged release yet. Until then, install it from GitHub:
+
+| For | How |
+|---|---|
+| Arduino IDE | Download this repository as a ZIP, then choose **Sketch > Include Library > Add .ZIP Library** |
+| PlatformIO | Add `https://github.com/vincentkoc/halfpane.git` to `lib_deps` |
+| ESP-IDF | Clone it into `components/halfpane` |
+| Rust | `cargo add --git https://github.com/vincentkoc/halfpane halfpane` |
+| Go and TinyGo | `go get github.com/vincentkoc/halfpane/go@main` |
+| MicroPython | [Build it into the firmware or as a module](docs/guide.md#other-languages) |
+| Plain C | Copy the files in `src/` into your project |
 
 ## A first screen
 
@@ -109,7 +123,7 @@ This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and
 - [`examples/esp32-lcd154`](examples/esp32-lcd154): ESP32-S3 with a 1.54-inch color screen, three buttons and a battery
 - [`examples/idf`](examples/idf): the smallest ESP-IDF project
 - [`examples/OledSynth`](examples/OledSynth), [`EpaperPower`](examples/EpaperPower), [`TftRoom`](examples/TftRoom): Arduino sketches. `TftRoom` needs more memory than a Mega has
-- [`site`](site): the website. Run `tools/wasm.sh`, then `python3 -m http.server -d site`
+- [`site`](site): the website. To see it, run `python3 -m http.server -d site`
 
 ## Tests
 

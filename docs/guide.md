@@ -315,7 +315,7 @@ Two settings remove more. Give them to the compiler when it builds `halfpane.c`:
 
 ## Other languages
 
-**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(halfpane::icons::font())` for icons and `ui.font(halfpane::smooth())` for smooth letters. Implement `Device::tell` for speech. Wrap pixels with `Picture::new`.
+**Rust:** add the `halfpane` crate. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(halfpane::icons::font())` for icons and `ui.font(halfpane::smooth())` for smooth letters. Implement `Device::tell` for speech. Wrap pixels with `Picture::new`.
 
 **Go and TinyGo:** import `github.com/vincentkoc/halfpane/go`. Call `ui.Icons()` for icons and `ui.Smooth()` for smooth letters. Add a `Tell` method to your device for speech. `NewPicture` copies its pixels, so free it when you are done.
 
