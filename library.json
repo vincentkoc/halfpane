@@ -1,12 +1,21 @@
 {
   "name": "Halfpane",
   "version": "0.1.0",
-  "description": "An adaptive UI kit for e-paper, small screens and DIY hardware.",
+  "description": "Interface kit for e-paper, OLED and small color screens. Widgets fit themselves to the space they have.",
   "keywords": ["display", "epaper", "eink", "oled", "tft", "ui"],
   "repository": { "type": "git", "url": "https://github.com/vincentkoc/halfpane.git" },
+  "authors": [{ "name": "Vincent Koc", "url": "https://vincent.build", "maintainer": true }],
   "license": "MIT AND OFL-1.1",
   "headers": ["halfpane.h", "halfpane_art.h", "halfpane_icons.h", "halfpane_smooth.h"],
   "frameworks": "*",
   "platforms": "*",
-  "build": { "srcDir": "src", "includeDir": "src" }
+  "build": { "srcDir": "src", "includeDir": "src" },
+  "examples": [
+    { "name": "OLED synth", "base": "examples/OledSynth", "files": ["OledSynth.ino"] },
+    { "name": "E-paper power meter", "base": "examples/EpaperPower", "files": ["EpaperPower.ino"] },
+    { "name": "TFT room", "base": "examples/TftRoom", "files": ["TftRoom.ino"] }
+  ],
+  "export": {
+    "include": ["src/*.c", "src/*.h", "examples/*/*.ino", "docs/guide.md", "fonts/OFL*.txt", "library.json", "LICENSE", "README.md", "CHANGELOG.md"]
+  }
 }

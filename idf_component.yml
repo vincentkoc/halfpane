@@ -1,4 +1,26 @@
 version: "0.1.0"
-description: UI that holds still. An adaptive UI kit for e-ink, small screens and DIY hardware.
+description: Interface kit for e-paper, OLED and small color screens.
 url: https://github.com/vincentkoc/halfpane
+repository: https://github.com/vincentkoc/halfpane.git
+documentation: https://github.com/vincentkoc/halfpane/blob/main/docs/guide.md
+issues: https://github.com/vincentkoc/halfpane/issues
 license: MIT AND OFL-1.1
+tags: [display, epaper, oled, lcd, gui]
+dependencies:
+  idf: ">=5.0"
+examples:
+  - path: examples/idf
+files:
+  exclude:
+    - "**/*"
+  include:
+    - "src/*.c"
+    - "src/*.h"
+    - "examples/idf/CMakeLists.txt"
+    - "examples/idf/main/*"
+    - "fonts/OFL*.txt"
+    - "CMakeLists.txt"
+    - "idf_component.yml"
+    - "LICENSE"
+    - "README.md"
+    - "CHANGELOG.md"
