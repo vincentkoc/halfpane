@@ -8,19 +8,19 @@
 #include "glue.h"
 
 static void flush(void *user, const hp_rect *r, const uint8_t *px, size_t len, int plane) {
-  bistableFlush((uintptr_t)user, r->x, r->y, r->w, r->h, (void *)(uintptr_t)px, (int)len, plane);
+  halfpaneFlush((uintptr_t)user, r->x, r->y, r->w, r->h, (void *)(uintptr_t)px, (int)len, plane);
 }
 
 static void refresh(void *user, const hp_rect *r, int mode) {
-  bistableRefresh((uintptr_t)user, r->x, r->y, r->w, r->h, mode);
+  halfpaneRefresh((uintptr_t)user, r->x, r->y, r->w, r->h, mode);
 }
 
-static bool busy(void *user) { return bistableBusy((uintptr_t)user) != 0; }
+static bool busy(void *user) { return halfpaneBusy((uintptr_t)user) != 0; }
 
 static void listen(void *user, const hp_about *about) {
   char said[128];
   int n = (int)hp_say(about, said, sizeof said);
-  bistableTell((uintptr_t)user, (void *)(uintptr_t)about, said, n);
+  halfpaneTell((uintptr_t)user, (void *)(uintptr_t)about, said, n);
 }
 
 void glue_listen(glue *g) { g->panel.tell = listen; }

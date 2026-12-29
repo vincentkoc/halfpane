@@ -4,22 +4,22 @@ package main
 import (
 	"fmt"
 
-	bistable "github.com/vincentkoc/bistable/go"
+	halfpane "github.com/vincentkoc/halfpane/go"
 )
 
 type hash uint32
 
-func (h *hash) Flush(_ bistable.Rect, pixels []byte, _ bistable.Plane) {
+func (h *hash) Flush(_ halfpane.Rect, pixels []byte, _ halfpane.Plane) {
 	for _, b := range pixels {
 		*h = (*h ^ hash(b)) * 16777619
 	}
 }
-func (h *hash) Refresh(bistable.Rect, bool) {}
+func (h *hash) Refresh(halfpane.Rect, bool) {}
 func (h *hash) Busy() bool                  { return false }
 
 func main() {
 	h := hash(2166136261)
-	ui, err := bistable.NewUI(bistable.Panel{Width: 296, Height: 128}, &h, 2048, 37*16)
+	ui, err := halfpane.NewUI(halfpane.Panel{Width: 296, Height: 128}, &h, 2048, 37*16)
 	if err != nil {
 		panic(err)
 	}
@@ -29,7 +29,7 @@ func main() {
 	ui.Cols(3)
 	ui.Meter("GAIN", 70, 0, 100, nil)
 	ui.Knob("PAN", &pan, 0, 100, nil)
-	ui.Value("TEMP", 215, &bistable.Opt{Decimals: 1, Unit: "°C"})
+	ui.Value("TEMP", 215, &halfpane.Opt{Decimals: 1, Unit: "°C"})
 	ui.Done()
 	ui.Auto(4, 60, 20)
 	ui.Switch("FAN", &fan, nil)
@@ -51,7 +51,7 @@ func main() {
 
 func others() {
 	var h hash
-	ui, err := bistable.NewUI(bistable.Panel{Width: 320, Height: 240, Format: bistable.RGB565}, &h, 4096, 640*8)
+	ui, err := halfpane.NewUI(halfpane.Panel{Width: 320, Height: 240, Format: halfpane.RGB565}, &h, 4096, 640*8)
 	if err != nil {
 		panic(err)
 	}
@@ -71,13 +71,13 @@ func others() {
 	ui.Count("STEPS", 700, 1000, nil)
 	ui.Table([]string{"IP", "UP"}, []string{"10.0.0.2", "3 D"}, nil)
 	ui.Log([]string{"BOOT", "READY"}, nil)
-	ui.Notice(bistable.IconAlert, "DOOR OPEN", nil)
+	ui.Notice(halfpane.IconAlert, "DOOR OPEN", nil)
 	ui.Keys("KEYS", 0, 12, 0x91, nil)
 	ui.List("MODE", []string{"A", "B", "C"}, &index, nil)
 	hit := ui.Pads("PADS", []string{"1", "2", "3", "4"}, 2, nil)
 	ui.Range("LOOP", &from, &to, 0, 100, nil)
 	ui.Done()
-	if out, err := ui.End(); err != nil || out != bistable.Drew || hit != -1 || index != 1 || from != 20 || to != 80 {
+	if out, err := ui.End(); err != nil || out != halfpane.Drew || hit != -1 || index != 1 || from != 20 || to != 80 {
 		panic("the other widgets did not draw")
 	}
 	ui.Close()
@@ -85,17 +85,17 @@ func others() {
 
 func studio() {
 	var h hash
-	ui, err := bistable.NewUI(bistable.Panel{Width: 320, Height: 240}, &h, 8192, 40*16)
+	ui, err := halfpane.NewUI(halfpane.Panel{Width: 320, Height: 240}, &h, 8192, 40*16)
 	if err != nil {
 		panic(err)
 	}
 	bits := []byte{0xF0, 0x90, 0x90, 0xF0, 0x00, 0x60, 0x60, 0x00}
-	box := bistable.NewDrawing(bits, 4, 4, 2)
-	if box == nil || bistable.NewDrawing(bits, 4, 4, 3) != nil {
+	box := halfpane.NewDrawing(bits, 4, 4, 2)
+	if box == nil || halfpane.NewDrawing(bits, 4, 4, 3) != nil {
 		panic("drawings were not checked")
 	}
 	pan, send := int32(-14), int32(60)
-	for i, want := range []bistable.Outcome{bistable.Drew, bistable.Idle, bistable.Drew} {
+	for i, want := range []halfpane.Outcome{halfpane.Drew, halfpane.Idle, halfpane.Drew} {
 		ui.Begin(uint32(i))
 		ui.Auto(12, 70, 50)
 		ui.Plate("TR", "4", "ST", nil)
@@ -106,7 +106,7 @@ func studio() {
 		ui.Wave("TRIM", []int32{1, 9, 4, 7, 2}, 1, 3, nil)
 		ui.Hints([]string{"HIGH", "MID"}, nil, nil)
 		ui.Hints([]string{"HIGH", "MID"}, []int32{80, 20}, nil)
-		ui.Art("BEAT", bistable.ArtMetronome(), i/2, nil)
+		ui.Art("BEAT", halfpane.ArtMetronome(), i/2, nil)
 		ui.Art("", box, i/2, nil)
 		ui.Balance("PAN", "L", "R", &pan, -50, 50, nil)
 		ui.Ruler("SEND", &send, 0, 100, nil)
@@ -128,14 +128,14 @@ func studio() {
 
 func waterfall() {
 	var h hash
-	ui, err := bistable.NewUI(bistable.Panel{Width: 320, Height: 240}, &h, 4096, 40*16)
+	ui, err := halfpane.NewUI(halfpane.Panel{Width: 320, Height: 240}, &h, 4096, 40*16)
 	if err != nil {
 		panic(err)
 	}
-	band := bistable.NewPicture(make([]byte, 32*8), 32, 8, bistable.PictureGray)
-	path := []bistable.Blip{{X: -50, Y: -50}, {Y: 20}, {X: 60, Y: 40, Mark: bistable.Diamond, Ink: bistable.AccentD}}
-	name, last := "ab", bistable.None
-	for i, want := range []bistable.Outcome{bistable.Drew, bistable.Drew, bistable.Waiting} {
+	band := halfpane.NewPicture(make([]byte, 32*8), 32, 8, halfpane.PictureGray)
+	path := []halfpane.Blip{{X: -50, Y: -50}, {Y: 20}, {X: 60, Y: 40, Mark: halfpane.Diamond, Ink: halfpane.AccentD}}
+	name, last := "ab", halfpane.None
+	for i, want := range []halfpane.Outcome{halfpane.Drew, halfpane.Drew, halfpane.Waiting} {
 		if i == 1 {
 			band.SetRow(7, []byte{9, 99, 255})
 			ui.Touch(20, 180, true)
@@ -159,7 +159,7 @@ func waterfall() {
 			panic("the waterfall did not draw")
 		}
 	}
-	if name != "abd" || last != bistable.Committed {
+	if name != "abd" || last != halfpane.Committed {
 		panic("typing gave " + name)
 	}
 	ui.Close()
@@ -168,21 +168,21 @@ func waterfall() {
 
 func pictures() {
 	var h hash
-	panel := bistable.Panel{Width: 320, Height: 240, PaperIsOne: true}
+	panel := halfpane.Panel{Width: 320, Height: 240, PaperIsOne: true}
 	gray := make([]byte, 40*30)
 	for i := range gray {
 		gray[i] = byte(i)
 	}
-	photo := bistable.NewPicture(gray, 40, 30, bistable.PictureGray)
+	photo := halfpane.NewPicture(gray, 40, 30, halfpane.PictureGray)
 	ready := panel.Dither(photo, 100, 60)
-	if ready == nil || bistable.NewPicture(gray, 41, 30, bistable.PictureGray) != nil {
+	if ready == nil || halfpane.NewPicture(gray, 41, 30, halfpane.PictureGray) != nil {
 		panic("pictures were not checked")
 	}
-	ui, err := bistable.NewUI(panel, &h, 4096, 40*16)
+	ui, err := halfpane.NewUI(panel, &h, 4096, 40*16)
 	if err != nil {
 		panic(err)
 	}
-	for i, want := range []bistable.Outcome{bistable.Drew, bistable.Idle, bistable.Drew} {
+	for i, want := range []halfpane.Outcome{halfpane.Drew, halfpane.Idle, halfpane.Drew} {
 		if i == 2 {
 			photo.Update(gray)
 		}
@@ -191,7 +191,7 @@ func pictures() {
 		ui.Image("LIVE", photo, true, nil)
 		ui.Image("", ready, false, nil)
 		ui.Horizon("", 5, -12, nil)
-		ui.Tape("ALT", 2480, 0, 9000, &bistable.Opt{Step: 100})
+		ui.Tape("ALT", 2480, 0, 9000, &halfpane.Opt{Step: 100})
 		ui.Compass("HDG", 42, 90, nil)
 		ui.Done()
 		if out, err := ui.End(); err != nil || out != want {

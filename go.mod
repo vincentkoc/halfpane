@@ -1,3 +1,3 @@
-module github.com/vincentkoc/bistable
+module github.com/vincentkoc/halfpane
 
 go 1.22

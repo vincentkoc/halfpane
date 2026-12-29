@@ -1,6 +1,6 @@
-// Package bistable is an adaptive UI kit for e-ink, small screens and DIY hardware.
+// Package halfpane is an adaptive UI kit for e-ink, small screens and DIY hardware.
 // It works with Go and TinyGo.
-package bistable
+package halfpane
 
 /*
 #cgo CFLAGS: -std=gnu99
@@ -101,9 +101,9 @@ const (
 )
 
 var (
-	ErrMemory = errors.New("bistable: not enough memory for this screen")
-	ErrLayout = errors.New("bistable: widgets do not match cells")
-	ErrInit   = errors.New("bistable: memory or strip too small for this panel")
+	ErrMemory = errors.New("halfpane: not enough memory for this screen")
+	ErrLayout = errors.New("halfpane: widgets do not match cells")
+	ErrInit   = errors.New("halfpane: memory or strip too small for this panel")
 )
 
 // Rect is an area in pixels.
@@ -295,18 +295,18 @@ func (u *UI) Close() {
 	u.g, u.ui = nil, nil
 }
 
-//export bistableFlush
-func bistableFlush(id C.uintptr_t, x, y, w, h C.int, px unsafe.Pointer, n, plane C.int) {
+//export halfpaneFlush
+func halfpaneFlush(id C.uintptr_t, x, y, w, h C.int, px unsafe.Pointer, n, plane C.int) {
 	devices[id].Flush(Rect{int(x), int(y), int(w), int(h)}, unsafe.Slice((*byte)(px), int(n)), Plane(plane))
 }
 
-//export bistableRefresh
-func bistableRefresh(id C.uintptr_t, x, y, w, h, mode C.int) {
+//export halfpaneRefresh
+func halfpaneRefresh(id C.uintptr_t, x, y, w, h, mode C.int) {
 	devices[id].Refresh(Rect{int(x), int(y), int(w), int(h)}, mode == C.HP_REFRESH_FULL)
 }
 
-//export bistableBusy
-func bistableBusy(id C.uintptr_t) C.int {
+//export halfpaneBusy
+func halfpaneBusy(id C.uintptr_t) C.int {
 	if devices[id].Busy() {
 		return 1
 	}
@@ -354,8 +354,8 @@ type Listener interface {
 	Tell(About)
 }
 
-//export bistableTell
-func bistableTell(id C.uintptr_t, p unsafe.Pointer, said *C.char, n C.int) {
+//export halfpaneTell
+func halfpaneTell(id C.uintptr_t, p unsafe.Pointer, said *C.char, n C.int) {
 	a := (*C.hp_about)(p)
 	devices[id].(Listener).Tell(About{
 		Said: C.GoStringN(said, n), ID: uint32(a.id), Kind: Kind(a.kind),

@@ -1,4 +1,4 @@
-package bistable
+package halfpane
 
 import "testing"
 

@@ -1,4 +1,4 @@
-package bistable
+package halfpane
 
 // Icons to use in any text after calling UI.Icons.
 const (
