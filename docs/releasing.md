@@ -52,7 +52,7 @@ Each release has one file per kind of processor. On a board with Wi-Fi:
 
 ```python
 import mip
-mip.install("https://github.com/vincentkoc/halfpane/releases/download/v0.2.0/micropython-xtensawin.json")
+mip.install("https://github.com/vincentkoc/halfpane/releases/download/v0.1.0/micropython-xtensawin.json")
 ```
 
 | Board | File |

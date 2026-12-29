@@ -8,17 +8,15 @@ The core is one C99 file with no dependencies, no heap and no floats. Rust, Go, 
 
 ## Install
 
-There is no packaged release yet. Until then, install it from GitHub:
-
 | For | How |
 |---|---|
-| Arduino IDE | Download this repository as a ZIP, then choose **Sketch > Include Library > Add .ZIP Library** |
+| Arduino IDE | Search for **Halfpane** in the Library Manager |
 | PlatformIO | Add `https://github.com/vincentkoc/halfpane.git` to `lib_deps` |
 | ESP-IDF | Clone it into `components/halfpane` |
-| Rust | `cargo add --git https://github.com/vincentkoc/halfpane halfpane` |
-| Go and TinyGo | `go get github.com/vincentkoc/halfpane/go@main` |
-| MicroPython | [Build it into the firmware or as a module](docs/guide.md#other-languages) |
-| Plain C | Copy the files in `src/` into your project |
+| Rust | `cargo add halfpane` |
+| Go and TinyGo | `go get github.com/vincentkoc/halfpane/go@latest` |
+| MicroPython | [Install the file for your board](docs/releasing.md#micropython) |
+| Plain C | Download the ZIP from the [latest release](https://github.com/vincentkoc/halfpane/releases/latest) |
 
 ## A first screen
 
