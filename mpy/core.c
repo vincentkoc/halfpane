@@ -1,5 +1,5 @@
-#include "../src/bistable.c"
-#include "../src/bistable_icons.c"
+#include "../src/halfpane.c"
+#include "../src/halfpane_icons.c"
 #ifndef BISTABLE_NATMOD
-#include "../src/bistable_smooth.c"
+#include "../src/halfpane_smooth.c"
 #endif

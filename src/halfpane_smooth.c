@@ -1,6 +1,6 @@
 /* Icons: Copyright (c) 2026 Vincent Koc. Letters: Copyright 2020 The JetBrains Mono Project Authors,
  * see fonts/OFL-JetBrainsMono.txt. SPDX-License-Identifier: MIT AND OFL-1.1 */
-#include "bistable_smooth.h"
+#include "halfpane_smooth.h"
 
 const uint8_t hp_smooth[HP_SMOOTH_SIZE] = {
     0x42, 0x46, 0x03, 0x00, 0x00, 0xA1, 0x01, 0x4A, 0x01, 0x60, 0x01, 0x95, 0x01, 0xCA, 0x02, 0x3F,

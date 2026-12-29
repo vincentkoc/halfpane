@@ -61,7 +61,7 @@ int main() {
   int marks = 0;
   for (int y = 0; y < panel.h; y++)
     for (int x = 0; x < panel.w; x++) {
-      check(DISPLAY.seen(x, y) == want[y][x], "the panel shows something else than Bistable drew");
+      check(DISPLAY.seen(x, y) == want[y][x], "the panel shows something else than Halfpane drew");
       marks += want[y][x] != want[0][0];
     }
   check(marks > 200, "the screen is empty");

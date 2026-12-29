@@ -5,7 +5,7 @@
 #include "demo_ja.h"
 #include "demo_ko.h"
 #include "demo_zh.h"
-#include "bistable_smooth.h"
+#include "halfpane_smooth.h"
 #include "pocket.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"

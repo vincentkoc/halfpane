@@ -2,10 +2,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/bistable.c"
-#include "../src/bistable_art.c"
-#include "../src/bistable_icons.c"
-#include "../src/bistable_smooth.c"
+#include "../src/halfpane.c"
+#include "../src/halfpane_art.c"
+#include "../src/halfpane_icons.c"
+#include "../src/halfpane_smooth.c"
 #include "../examples/pocket.h"
 
 enum { W = 48, H = 64, ACROSS = 10, ZOOM = 3, MARGIN = 4, GAP = 7, CELL_W = W + 2 * MARGIN + GAP, CELL_H = H + 2 * MARGIN + GAP };

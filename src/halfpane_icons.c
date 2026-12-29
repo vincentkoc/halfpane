@@ -1,5 +1,5 @@
-/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
-#include "bistable_icons.h"
+/* Halfpane. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
+#include "halfpane_icons.h"
 
 const uint8_t hp_icons[HP_ICONS_SIZE] = {
     0x42, 0x46, 0x01, 0x01, 0x00, 0x40, 0xE0, 0x00, 0xE0, 0x01, 0xE0, 0x02, 0xE0, 0x03, 0xE0, 0x04,

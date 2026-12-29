@@ -3,7 +3,7 @@
 #include "../examples/demo_ko.h"
 #include "../examples/demo_zh.h"
 #include "../examples/pocket.h"
-#include "bistable_smooth.h"
+#include "halfpane_smooth.h"
 
 enum { MIRRORED = 99, SCREENS = 192, MEMORY = 9216, STRIP = 65536 };
 

@@ -1,5 +1,5 @@
-/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
-#include "bistable.h"
+/* Halfpane. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
+#include "halfpane.h"
 
 #ifndef HP_FORMATS
 #define HP_FORMATS 0xFFu

@@ -1,6 +1,6 @@
 #include <Adafruit_SSD1306.h>
 #include <Wire.h>
-#include <bistable.h>
+#include <halfpane.h>
 
 const int BUTTON = 4;
 

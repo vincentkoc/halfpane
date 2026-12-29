@@ -1,8 +1,8 @@
-/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
-#ifndef BISTABLE_ICONS_H
-#define BISTABLE_ICONS_H
+/* Halfpane. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
+#ifndef HALFPANE_ICONS_H
+#define HALFPANE_ICONS_H
 
-#include "bistable.h"
+#include "halfpane.h"
 
 #ifdef __cplusplus
 extern "C" {

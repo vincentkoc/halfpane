@@ -1,8 +1,8 @@
-/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
-#ifndef BISTABLE_ART_H
-#define BISTABLE_ART_H
+/* Halfpane. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
+#ifndef HALFPANE_ART_H
+#define HALFPANE_ART_H
 
-#include "bistable.h"
+#include "halfpane.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,7 +38,7 @@ extern const hp_drawing hp_art_printer;
 extern const hp_drawing hp_art_camera;
 
 /*
- * Certification marks for a settings page. A mark is a legal claim about the finished product, and Bistable
+ * Certification marks for a settings page. A mark is a legal claim about the finished product, and Halfpane
  * itself is not certified. Only show one your product has earned, and see "Certification marks" in the guide.
  */
 /** CE, for the European Union. */

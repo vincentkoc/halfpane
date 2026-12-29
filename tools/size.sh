@@ -11,7 +11,7 @@ build() {
   local name=$1 extra=$2 body=$3
   read -ra trim <<<"$extra"
   cat >build/size_app.c <<C
-#include "bistable.h"
+#include "halfpane.h"
 static hp_ui ui;
 static hp_panel panel;
 static uint32_t memory[256];
@@ -38,7 +38,7 @@ void _start(void) {
   }
 }
 C
-  "$cc" "${common[@]}" ${trim[@]+"${trim[@]}"} -c src/bistable.c -o build/size_core.o
+  "$cc" "${common[@]}" ${trim[@]+"${trim[@]}"} -c src/halfpane.c -o build/size_core.o
   "$cc" "${common[@]}" -c build/size_app.c -o build/size_app.o
   "${link[@]}" build/size_core.o build/size_app.o -o build/size.elf 2>/dev/null
   used=$("$size" build/size.elf | awk 'NR==2 {print $1 + $2}')
@@ -54,9 +54,9 @@ build "Eight widgets" "" "$eight"
 typical=$used
 build "Eight widgets, OLED build" "$oled" "$eight"
 build "One picture" "" 'hp_image(&ui, NULL, &picture, NULL);'
-"$cc" "${common[@]}" -c src/bistable.c -o build/size_core.o
+"$cc" "${common[@]}" -c src/halfpane.c -o build/size_core.o
 printf '%-34s %6d\n' "Everything" "$("$size" build/size_core.o | awk 'NR==2 {print $1 + $2}')"
-"$cc" "${common[@]}" -fpic -c src/bistable.c -o build/size_core.o
+"$cc" "${common[@]}" -fpic -c src/halfpane.c -o build/size_core.o
 data=$("$size" build/size_core.o | awk 'NR==2 {print $2 + $3}')
 echo "$data bytes of writable data"
 echo "$typical of $limit bytes for eight widgets"

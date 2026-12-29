@@ -1,8 +1,8 @@
-#ifndef BISTABLE_DEMO_H
-#define BISTABLE_DEMO_H
+#ifndef HALFPANE_DEMO_H
+#define HALFPANE_DEMO_H
 
-#include "bistable_art.h"
-#include "bistable_icons.h"
+#include "halfpane_art.h"
+#include "halfpane_icons.h"
 #ifndef DEMO_PHOTO_READY
 #include "demo_lake.h"
 #endif

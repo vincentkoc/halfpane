@@ -1,6 +1,6 @@
-/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
-#ifndef BISTABLE_H
-#define BISTABLE_H
+/* Halfpane. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
+#ifndef HALFPANE_H
+#define HALFPANE_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -378,7 +378,7 @@ void hp_vu(hp_ui *ui, const char *label, int32_t value, int32_t lo, int32_t hi, 
 void hp_wave(hp_ui *ui, const char *label, const int32_t *data, int n, int from, int to, const hp_opt *opt);
 /** What the real knobs beside the screen do now, from top to bottom. `values` is optional, from 0 to 100. */
 void hp_hints(hp_ui *ui, const char *const *names, const int32_t *values, int n, const hp_opt *opt);
-/** A drawing at the largest whole size that fits, such as one from bistable_art.h. */
+/** A drawing at the largest whole size that fits, such as one from halfpane_art.h. */
 void hp_art(hp_ui *ui, const char *label, const hp_drawing *art, int frame, const hp_opt *opt);
 /**
  * A QR code for up to 134 bytes of text, such as "WIFI:T:WPA;S:name;P:password;;". It is always dark on

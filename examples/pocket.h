@@ -1,8 +1,8 @@
-#ifndef BISTABLE_POCKET_H
-#define BISTABLE_POCKET_H
+#ifndef HALFPANE_POCKET_H
+#define HALFPANE_POCKET_H
 
-#include "bistable_art.h"
-#include "bistable_icons.h"
+#include "halfpane_art.h"
+#include "halfpane_icons.h"
 
 enum { POCKET_COUNT = 40 };
 

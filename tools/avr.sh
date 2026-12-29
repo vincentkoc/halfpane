@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 cc=${CC:-cc} avr=${AVR:-avr-}
 mkdir -p build/avr
-sources=(test/avr/scenes.c src/bistable.c src/bistable_art.c src/bistable_icons.c src/bistable_smooth.c)
+sources=(test/avr/scenes.c src/halfpane.c src/halfpane_art.c src/halfpane_icons.c src/halfpane_smooth.c)
 "$cc" -std=c99 -O2 test/avr/sim.c -o build/avr/sim
 "$cc" -std=c99 -O2 -Isrc "${sources[@]}" -o build/avr/host
 "${avr}gcc" -mmcu=atmega2560 -std=c99 -Os -Isrc -ffunction-sections -fdata-sections -Wl,--gc-sections \

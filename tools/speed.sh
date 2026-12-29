@@ -8,8 +8,8 @@ mkdir -p "$out/$old" "$out/new"
 git archive "$old" src | tar -x -C "$out/$old"
 build() {
   local src=$1 tag=$2 dir=$3 f
-  for f in bistable bistable_art bistable_icons bistable_smooth; do "$cc" -std=c99 -I"$src" -c "$src/$f.c" -o "$dir/$f.o"; done
-  "$nm" -g "$dir"/bistable*.o | awk 'NF == 3 && $2 != "U" { sub(/^_/, "", $3); print $3 }' | sort -u |
+  for f in halfpane halfpane_art halfpane_icons halfpane_smooth; do "$cc" -std=c99 -I"$src" -c "$src/$f.c" -o "$dir/$f.o"; done
+  "$nm" -g "$dir"/halfpane*.o | awk 'NF == 3 && $2 != "U" { sub(/^_/, "", $3); print $3 }' | sort -u |
     sed "s/.*/#define & ${tag}_&/" >"$dir/names.h"
   "$cc" -std=c99 -O2 -I"$src" -Itest -include "$dir/names.h" -DCORE="speed_$tag" -c test/speed_core.c -o "$dir/core.o"
 }

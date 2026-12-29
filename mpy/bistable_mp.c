@@ -4,8 +4,8 @@
 #include "py/runtime.h"
 #endif
 
-#include "../src/bistable_icons.h"
-#include "../src/bistable_smooth.h"
+#include "../src/halfpane_icons.h"
+#include "../src/halfpane_smooth.h"
 
 #ifdef BISTABLE_NATMOD
 void *memset(void *s, int c, size_t n) {

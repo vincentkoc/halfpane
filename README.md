@@ -9,7 +9,7 @@ The core is one C99 file with no dependencies, no heap and no floats. Rust, Go, 
 ## A first screen
 
 ```c
-#include "bistable_icons.h"
+#include "halfpane_icons.h"
 
 static hp_ui ui;
 static hp_panel panel;

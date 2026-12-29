@@ -200,7 +200,7 @@ These are for simulators, models and other projects. Don't rely on them to fly a
 ## Drawings
 
 ```c
-#include "bistable_art.h"
+#include "halfpane_art.h"
 hp_art(&ui, "03:20", &hp_art_cup, tick / 3, NULL);
 ```
 
@@ -211,7 +211,7 @@ To add one, edit `tools/art.py` and run `uv run --with pillow tools/art.py`. You
 ## Certification marks
 
 ```c
-#include "bistable_art.h"
+#include "halfpane_art.h"
 hp_art(&ui, NULL, &hp_cert_ce, 0, NULL);
 ```
 
@@ -255,7 +255,7 @@ static void flush(void *user, const hp_rect *r, const uint8_t *px, size_t len, i
 ## Smooth letters
 
 ```c
-#include "bistable_smooth.h"
+#include "halfpane_smooth.h"
 hp_font(&ui, hp_smooth, HP_SMOOTH_SIZE);
 ```
 
@@ -272,7 +272,7 @@ const char *badges[] = {"09:41", hp_icon_wifi(3), hp_icon_battery(52, false)};
 hp_status(&ui, "KITCHEN", badges, 3, NULL);
 ```
 
-Icons are ordinary characters, so they work in any text. All 64 are listed in `src/bistable_icons.h`. To add or change one, edit `fonts/icons.txt` and run `tools/font.py icons`.
+Icons are ordinary characters, so they work in any text. All 64 are listed in `src/halfpane_icons.h`. To add or change one, edit `fonts/icons.txt` and run `tools/font.py icons`.
 
 ## Chinese, Japanese and Korean
 
@@ -304,7 +304,7 @@ Text in a right-to-left script is put in reading order, but Bistable has no lett
 
 Widgets, fonts and pictures you don't use are left out when you compile with `-ffunction-sections -fdata-sections` and link with `--gc-sections`. Arduino, ESP-IDF and Cargo do this already.
 
-Two settings remove more. Give them to the compiler when it builds `bistable.c`:
+Two settings remove more. Give them to the compiler when it builds `halfpane.c`:
 
 | Setting | Effect |
 |---|---|

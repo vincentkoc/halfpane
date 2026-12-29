@@ -1,9 +1,9 @@
-#ifndef BISTABLE_GLUE_H
-#define BISTABLE_GLUE_H
+#ifndef HALFPANE_GLUE_H
+#define HALFPANE_GLUE_H
 
-#include "../src/bistable_art.h"
-#include "../src/bistable_icons.h"
-#include "../src/bistable_smooth.h"
+#include "../src/halfpane_art.h"
+#include "../src/halfpane_icons.h"
+#include "../src/halfpane_smooth.h"
 
 typedef struct {
   hp_ui ui;

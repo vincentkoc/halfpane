@@ -1,7 +1,7 @@
 #include <stdio.h>
 
-#include "../src/bistable.c"
-#include "../src/bistable_icons.c"
+#include "../src/halfpane.c"
+#include "../src/halfpane_icons.c"
 #include "../test/cjk.h"
 
 enum { W = 640, H = 480 };

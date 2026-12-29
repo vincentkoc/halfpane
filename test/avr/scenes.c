@@ -1,5 +1,5 @@
-#include "bistable.h"
-#include "bistable_smooth.h"
+#include "halfpane.h"
+#include "halfpane_smooth.h"
 
 static uint8_t photo_px[64 * 48 * 2];
 static const hp_picture demo_lake = {photo_px, 64, 48, HP_PIC_565, false, 0};

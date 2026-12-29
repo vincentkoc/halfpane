@@ -1,6 +1,6 @@
-/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
-#ifndef BISTABLE_SMOOTH_H
-#define BISTABLE_SMOOTH_H
+/* Halfpane. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
+#ifndef HALFPANE_SMOOTH_H
+#define HALFPANE_SMOOTH_H
 
 #include <stdint.h>
 

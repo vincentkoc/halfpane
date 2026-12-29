@@ -2,10 +2,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/bistable.c"
-#include "../src/bistable_art.c"
-#include "../src/bistable_icons.c"
-#include "../src/bistable_smooth.c"
+#include "../src/halfpane.c"
+#include "../src/halfpane_art.c"
+#include "../src/halfpane_icons.c"
+#include "../src/halfpane_smooth.c"
 #include "../examples/demo.h"
 #include "../examples/demo_ja.h"
 #include "../examples/demo_ko.h"

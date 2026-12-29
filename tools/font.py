@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Make Bistable fonts.
+"""Make Halfpane fonts.
 
   font.py icons
-      Build src/bistable_icons.h and .c from fonts/icons.txt.
+      Build src/halfpane_icons.h and .c from fonts/icons.txt.
 
   font.py smooth JetBrainsMono-Medium.ttf
-      Build src/bistable_smooth.h and .c, the soft-edged letters and icons for
+      Build src/halfpane_smooth.h and .c, the soft-edged letters and icons for
       color screens. Without a font, the letters stay and only the icons are
       drawn again. Needs Pillow, NumPy and SciPy:
       uv run --with pillow --with numpy --with scipy tools/font.py smooth [FONT]
@@ -42,7 +42,7 @@ SHA256 = {
 }
 LANGS = ("zh_hans", "zh_tw", "ja", "ko")
 SMALL, LARGE = (8, 7), (16, 14)
-LICENCE = "/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */\n"
+LICENCE = "/* Halfpane. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */\n"
 NOTICE = "Fusion Pixel Font by TakWolf, SIL Open Font License 1.1, see fonts/OFL.txt"
 
 
@@ -80,10 +80,10 @@ def read_icons():
     return icons
 
 
-ICON_HEADER = """#ifndef BISTABLE_ICONS_H
-#define BISTABLE_ICONS_H
+ICON_HEADER = """#ifndef HALFPANE_ICONS_H
+#define HALFPANE_ICONS_H
 
-#include "bistable.h"
+#include "halfpane.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -140,11 +140,11 @@ def make_icons():
         for code, name, _ in icons
     )
     src = ROOT / "src"
-    (src / "bistable_icons.h").write_text(
+    (src / "halfpane_icons.h").write_text(
         LICENCE + ICON_HEADER.replace("@SIZE@", str(len(data))).replace("@NAMES@", names)
     )
-    (src / "bistable_icons.c").write_text(
-        LICENCE + f'#include "bistable_icons.h"\n\nconst uint8_t hp_icons[HP_ICONS_SIZE] = {{\n{c_bytes(data)}\n}};\n'
+    (src / "halfpane_icons.c").write_text(
+        LICENCE + f'#include "halfpane_icons.h"\n\nconst uint8_t hp_icons[HP_ICONS_SIZE] = {{\n{c_bytes(data)}\n}};\n'
     )
     rust = "\n".join(
         f'/// {name.replace("_", " ").capitalize()}.\npub const {name}: &CStr = c"\\u{{{code:X}}}";'
@@ -237,8 +237,8 @@ def make_cjk(args):
     print(f"{len(small)} characters, {len(data)} bytes")
 
 
-SMOOTH_HEADER = """#ifndef BISTABLE_SMOOTH_H
-#define BISTABLE_SMOOTH_H
+SMOOTH_HEADER = """#ifndef HALFPANE_SMOOTH_H
+#define HALFPANE_SMOOTH_H
 
 #include <stdint.h>
 
@@ -305,7 +305,7 @@ def unpack_smooth(data):
 
 
 def built_letters():
-    text = (ROOT / "src" / "bistable_smooth.c").read_text()
+    text = (ROOT / "src" / "halfpane_smooth.c").read_text()
     return unpack_smooth(bytes(int(x, 16) for x in re.findall(r"0x([0-9A-F]{2}),", text)))[:97]
 
 
@@ -351,13 +351,13 @@ def make_smooth(path):
     for i in range(len(signs)):
         out.append(field(np.array(draw(i, fine)) > 127, 16, 14))
     data = pack_smooth(out)
-    (ROOT / "src" / "bistable_smooth.h").write_text(LICENCE + SMOOTH_HEADER % len(data))
+    (ROOT / "src" / "halfpane_smooth.h").write_text(LICENCE + SMOOTH_HEADER % len(data))
     notice = (
         "Icons: Copyright (c) 2026 Vincent Koc. Letters: Copyright 2020 The JetBrains Mono Project Authors,\n"
         " * see fonts/OFL-JetBrainsMono.txt. SPDX-License-Identifier: MIT AND OFL-1.1"
     )
-    (ROOT / "src" / "bistable_smooth.c").write_text(
-        f'/* {notice} */\n#include "bistable_smooth.h"\n\nconst uint8_t hp_smooth[HP_SMOOTH_SIZE] = {{\n{c_bytes(data)}\n}};\n'
+    (ROOT / "src" / "halfpane_smooth.c").write_text(
+        f'/* {notice} */\n#include "halfpane_smooth.h"\n\nconst uint8_t hp_smooth[HP_SMOOTH_SIZE] = {{\n{c_bytes(data)}\n}};\n'
     )
     print(f"{len(data):,} bytes")
 

@@ -1,5 +1,5 @@
 #include <GxEPD2_BW.h>
-#include <bistable.h>
+#include <halfpane.h>
 
 const int CS = 5, DC = 17, RST = 16, BUSY = 4;
 
