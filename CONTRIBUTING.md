@@ -16,7 +16,13 @@ If you changed drawing, compare it with the last commit:
 tools/speed.sh
 ```
 
-Rust, Go, MicroPython and the browser must all draw the same pixels as C. `test/parity.txt` holds the expected result, and GitHub runs the checks for each language.
+Rust, Go, MicroPython and the browser must all draw the same pixels as C. To check every language, run:
+
+```sh
+tools/everything.sh
+```
+
+It tells you what it skipped because a tool is missing.
 
 ## Things to know
 
