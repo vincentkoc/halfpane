@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halfpane, un kit d’interface pour papier électronique et petits écrans</title>
+<meta name="description" content="Des vumètres, cadrans, faders et oscilloscopes qui s’adaptent aux écrans à papier électronique, OLED et TFT. Écrit en C, avec des versions Rust, Go et MicroPython.">
+<meta name="theme-color" content="#07070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%2307070a' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23f0efe6' d='M1 1h3v6H1z'/%3E%3Cpath fill='%236cddaa' d='M5 4h2v3H5z'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://halfpane.com/fr/">
+<link rel="alternate" hreflang="x-default" href="https://halfpane.com/">
+<link rel="alternate" hreflang="en" href="https://halfpane.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://halfpane.com/zh-CN/">
+<link rel="alternate" hreflang="ja" href="https://halfpane.com/ja/">
+<link rel="alternate" hreflang="ko" href="https://halfpane.com/ko/">
+<link rel="alternate" hreflang="es" href="https://halfpane.com/es/">
+<link rel="alternate" hreflang="fr" href="https://halfpane.com/fr/">
+<link rel="alternate" hreflang="de" href="https://halfpane.com/de/">
+<link rel="alternate" hreflang="ru" href="https://halfpane.com/ru/">
+<meta property="og:title" content="Halfpane, un kit d’interface pour papier électronique et petits écrans">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://halfpane.com/fr/">
+<meta property="og:image" content="https://halfpane.com/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<link rel="preload" href="../halfpane.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="modulepreload" href="../catalog.js">
+<script type="module" src="../site.js"></script>
+</head>
+<body>
+<header>
+  <a class="name" href="#top" translate="no">HALFPANE</a>
+  <nav aria-label="Sections">
+    <a href="#paper">E-paper</a><a href="#pictures">Images</a><a href="#catalog">Catalogue</a><a href="#recipes">Recettes</a><a href="#pocket">Poche</a><a href="#panels">Panneaux</a><a href="#start">Démarrer</a>
+  </nav>
+  <fieldset id="view">
+    <legend>Afficher tous les écrans en</legend>
+  </fieldset>
+  <label class="menu"><span>Écran</span><select id="menu"></select></label>
+  <label class="lang"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM8 1.5c-4 4-4 9 0 13M8 1.5c4 4 4 9 0 13M1.5 8h13"/></svg><select id="lang" aria-label="Langue"></select></label>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div id="hero-stage"><div class="fits"><div class="device"><canvas id="hero" tabindex="0" role="application" aria-label="Panneau de démonstration"></canvas><button id="grip" type="button" aria-label="Changer la taille du panneau. Utilisez les flèches ou faites glisser."></button></div>
+    <p class="status"><span id="hero-size"></span><span>Tirez le coin pour changer la taille</span></p></div></div>
+    <div class="intro">
+      <h1>Un kit d’interface pour <span>papier électronique</span> et petits écrans</h1>
+      <div>
+        <p>Halfpane dessine des vumètres, des cadrans, des faders et des oscilloscopes sur les écrans que l’on soude à un microcontrôleur. Vous dites quoi afficher. Halfpane détermine le niveau de détail possible, les pixels qui ont changé et le moment où un écran à papier électronique doit se rafraîchir.</p>
+        <p>Le cœur est un seul fichier C sans dépendance. Rust, Go, TinyGo et MicroPython utilisent le même. Tout ce que montre cette page est ce fichier C, exécuté dans votre navigateur.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="paper">
+    <h2>Conçu pour le papier électronique</h2>
+    <div class="split">
+      <div class="prose">
+        <p>Le papier électronique garde son image sans courant, mais chaque mise à jour prend du temps et laisse une légère trace. Halfpane attend qu’une commande cesse de bouger, n’envoie que la partie modifiée et lance un rafraîchissement complet quand les traces s’accumulent.</p>
+        <p>Ce panneau n’a qu’un bouton. Un appui court passe à la commande suivante. Un appui long la sélectionne, les appuis courts changent sa valeur et un autre appui long la valide.</p>
+        <button id="one" type="button">Bouton</button>
+        <dl class="facts">
+          <div><dt>État</dt><dd id="now">Au repos</dd></div>
+          <div><dt>Rafraîchissements partiels</dt><dd id="partial">0</dd></div>
+          <div><dt>Rafraîchissements complets</dt><dd id="full">0</dd></div>
+          <div><dt>Dernière mise à jour</dt><dd id="area">100%</dd></div>
+        </dl>
+      </div>
+      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Thermostat sur un écran à papier électronique simulé"></canvas></div><figcaption>296×128, noir et blanc</figcaption></figure>
+    </div>
+    <h3>Le même indicateur en cinq tailles</h3>
+    <div class="ladder" id="ladder"></div>
+  </section>
+
+  <section id="pictures">
+    <h2>Images</h2>
+    <div class="shots" id="shots">
+      <div class="prose">
+        <p>La plupart des petits écrans n’ont que quelques couleurs. Halfpane les mélange par points : une photo reste donc une photo, même sur un écran en noir et blanc.</p>
+        <p>L’image est redimensionnée et tramée pendant le dessin, avec les vraies couleurs de chaque type d’écran. Un script peut aussi préparer les images sur votre ordinateur.</p>
+        <label class="pick"><input type="file" id="pick" accept="image/*">Essayer avec votre image</label>
+        <p class="note">Elle reste dans votre navigateur.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="catalog">
+    <h2>Catalogue</h2>
+    <p class="lead">Chaque widget fonctionne. Cliquez sur les commandes, faites-les glisser ou utilisez le clavier.</p>
+    <div class="browse">
+      <nav id="index" aria-label="Widgets"></nav>
+      <div id="cards"></div>
+    </div>
+  </section>
+
+  <section id="recipes">
+    <h2>Recettes</h2>
+    <p class="lead">De petits écrans composés à partir du catalogue, à la taille de vrais panneaux.</p>
+    <div class="recipes" id="recipe-list"></div>
+  </section>
+
+  <section id="pocket">
+    <h2>Poche</h2>
+    <p class="lead">Quarante écrans de 48 par 64 points. Chaque point est allumé ou éteint.</p>
+    <div id="pocket-list"></div>
+  </section>
+
+  <section id="panels">
+    <h2>Panneaux</h2>
+    <p class="lead">Donnez plus de place aux mêmes widgets et ils la remplissent.</p>
+    <div id="panel-list"></div>
+  </section>
+
+  <section id="start">
+    <h2>Démarrer</h2>
+    <div class="split even">
+      <div class="prose">
+        <p>Donnez à Halfpane un bloc de mémoire, un tampon pour quelques lignes de pixels et une fonction qui envoie ces pixels à l’écran. Décrivez ensuite tout l’écran à chaque tour de boucle. Si rien n’a changé, le retour est immédiat.</p>
+        <p>Votre programme ne contient que les parties qu’il utilise. Sur un Cortex-M0+, cela fait 10 ko pour du texte seul et 21 ko pour huit widgets, sans les polices.</p>
+        <p>Les lettres lissées, les icônes et les textes chinois, japonais et coréens sont des polices facultatives. Un script crée une police qui ne contient que les caractères utilisés.</p>
+        <p>Halfpane peut décrire l’écran en mots à votre programme, pour la voix ou un lecteur d’écran. La mise en page peut aussi aller de droite à gauche.</p>
+        <h3>Sur du vrai matériel</h3>
+        <p>Mesuré sur un ESP32-S3 avec un écran couleur de 1,54 pouce en 240×240 et des lettres lissées.</p>
+        <dl class="facts">
+          <div><dt>Écran entier</dt><dd>14 à 17 ms</dd></div>
+          <div><dt>Photo plein écran</dt><dd>39 ms</dd></div>
+          <div><dt>Une valeur</dt><dd>2 ms</dd></div>
+          <div><dt>Écran météo</dt><dd>584 octets</dd></div>
+        </dl>
+      </div>
+      <div class="code">
+        <div role="tablist" aria-label="Langue" id="tabs"></div>
+        <pre id="sample" role="tabpanel" tabindex="0"><code></code></pre>
+      </div>
+    </div>
+  </section>
+</main>
+<p id="keys" class="unseen">Les flèches passent d’une commande à l’autre. Entrée en sélectionne une, les flèches la modifient et Entrée la valide.</p>
+<p id="say" class="unseen" aria-live="polite"></p>
+<footer>
+  <p>Réalisé par <a href="https://vincent.build/">Vincent Builds</a>. Utilisation gratuite sous licence MIT.</p>
+  <p><a href="https://github.com/vincentkoc/halfpane">Halfpane sur GitHub</a></p>
+  <nav class="langs" aria-label="Langue"><a href="../" lang="en" hreflang="en">English</a><a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="./" aria-current="page" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="../ru/" lang="ru" hreflang="ru">Русский</a></nav>
+</footer>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halfpane, 전자종이와 작은 화면을 위한 인터페이스 키트</title>
+<meta name="description" content="전자종이, OLED, TFT 화면에 스스로 맞추는 미터, 다이얼, 페이더, 스코프. C로 작성했으며 Rust, Go, MicroPython 버전도 있습니다.">
+<meta name="theme-color" content="#07070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%2307070a' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23f0efe6' d='M1 1h3v6H1z'/%3E%3Cpath fill='%236cddaa' d='M5 4h2v3H5z'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://halfpane.com/ko/">
+<link rel="alternate" hreflang="x-default" href="https://halfpane.com/">
+<link rel="alternate" hreflang="en" href="https://halfpane.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://halfpane.com/zh-CN/">
+<link rel="alternate" hreflang="ja" href="https://halfpane.com/ja/">
+<link rel="alternate" hreflang="ko" href="https://halfpane.com/ko/">
+<link rel="alternate" hreflang="es" href="https://halfpane.com/es/">
+<link rel="alternate" hreflang="fr" href="https://halfpane.com/fr/">
+<link rel="alternate" hreflang="de" href="https://halfpane.com/de/">
+<link rel="alternate" hreflang="ru" href="https://halfpane.com/ru/">
+<meta property="og:title" content="Halfpane, 전자종이와 작은 화면을 위한 인터페이스 키트">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://halfpane.com/ko/">
+<meta property="og:image" content="https://halfpane.com/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<link rel="preload" href="../halfpane.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="modulepreload" href="../catalog.js">
+<script type="module" src="../site.js"></script>
+</head>
+<body>
+<header>
+  <a class="name" href="#top" translate="no">HALFPANE</a>
+  <nav aria-label="페이지 섹션">
+    <a href="#paper">전자종이</a><a href="#pictures">그림</a><a href="#catalog">카탈로그</a><a href="#recipes">예제</a><a href="#pocket">포켓</a><a href="#panels">패널</a><a href="#start">시작하기</a>
+  </nav>
+  <fieldset id="view">
+    <legend>모든 화면 표시 방식</legend>
+  </fieldset>
+  <label class="menu"><span>화면</span><select id="menu"></select></label>
+  <label class="lang"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM8 1.5c-4 4-4 9 0 13M8 1.5c4 4 4 9 0 13M1.5 8h13"/></svg><select id="lang" aria-label="언어"></select></label>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div id="hero-stage"><div class="fits"><div class="device"><canvas id="hero" tabindex="0" role="application" aria-label="실시간 데모 패널"></canvas><button id="grip" type="button" aria-label="패널 크기를 바꿉니다. 화살표 키를 쓰거나 끌어 보세요."></button></div>
+    <p class="status"><span id="hero-size"></span><span>모서리를 끌어 크기를 바꿔 보세요</span></p></div></div>
+    <div class="intro">
+      <h1><span>전자종이</span>와 작은 화면을 위한 인터페이스 키트</h1>
+      <div>
+        <p>Halfpane은 마이크로컨트롤러에 납땜하는 작은 화면에 미터, 다이얼, 페이더, 스코프를 그립니다. 무엇을 보여 줄지만 정하세요. 얼마나 자세히 담을 수 있는지, 어떤 픽셀이 바뀌었는지, 전자종이를 언제 새로 고칠지는 Halfpane이 판단합니다.</p>
+        <p>코어는 의존성이 없는 C 파일 하나입니다. Rust, Go, TinyGo, MicroPython도 같은 코어를 씁니다. 이 페이지의 모든 화면은 그 C 파일이 브라우저에서 실행된 것입니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="paper">
+    <h2>전자종이에 맞춘 설계</h2>
+    <div class="split">
+      <div class="prose">
+        <p>전자종이는 전원이 없어도 화면이 남지만, 업데이트할 때마다 시간이 걸리고 희미한 잔상이 남습니다. Halfpane은 컨트롤이 멈출 때까지 기다렸다가 바뀐 부분만 보내고, 잔상이 쌓이면 전체를 새로 고칩니다.</p>
+        <p>이 패널에는 버튼이 하나뿐입니다. 짧게 누르면 다음 컨트롤로 이동합니다. 길게 누르면 컨트롤을 선택하고, 짧게 눌러 값을 바꾼 뒤 다시 길게 누르면 확정됩니다.</p>
+        <button id="one" type="button">버튼</button>
+        <dl class="facts">
+          <div><dt>현재 상태</dt><dd id="now">유지 중</dd></div>
+          <div><dt>부분 새로 고침</dt><dd id="partial">0</dd></div>
+          <div><dt>전체 새로 고침</dt><dd id="full">0</dd></div>
+          <div><dt>마지막 업데이트</dt><dd id="area">100%</dd></div>
+        </dl>
+      </div>
+      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="전자종이를 흉내 낸 패널의 온도 조절기"></canvas></div><figcaption>296×128, 흑백</figcaption></figure>
+    </div>
+    <h3>같은 미터를 다섯 가지 크기로</h3>
+    <div class="ladder" id="ladder"></div>
+  </section>
+
+  <section id="pictures">
+    <h2>그림</h2>
+    <div class="shots" id="shots">
+      <div class="prose">
+        <p>작은 화면은 대부분 몇 가지 색만 표시합니다. Halfpane은 색을 점으로 섞기 때문에 흑백만 되는 패널에서도 사진이 사진처럼 보입니다.</p>
+        <p>그리면서 크기를 맞추고 디더링하며, 패널이 실제로 낼 수 있는 색을 씁니다. 스크립트로 컴퓨터에서 그림을 미리 준비할 수도 있습니다.</p>
+        <label class="pick"><input type="file" id="pick" accept="image/*">내 그림으로 해 보기</label>
+        <p class="note">그림은 브라우저 밖으로 나가지 않습니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="catalog">
+    <h2>카탈로그</h2>
+    <p class="lead">모든 위젯이 실제로 동작합니다. 컨트롤을 클릭하거나 끌어 보세요. 키보드도 쓸 수 있습니다.</p>
+    <div class="browse">
+      <nav id="index" aria-label="위젯"></nav>
+      <div id="cards"></div>
+    </div>
+  </section>
+
+  <section id="recipes">
+    <h2>예제</h2>
+    <p class="lead">카탈로그의 위젯으로 만든 작은 화면입니다. 실제 패널과 크기가 같습니다.</p>
+    <div class="recipes" id="recipe-list"></div>
+  </section>
+
+  <section id="pocket">
+    <h2>포켓</h2>
+    <p class="lead">48×64 도트 화면 40개. 각 도트는 켜짐 아니면 꺼짐입니다.</p>
+    <div id="pocket-list"></div>
+  </section>
+
+  <section id="panels">
+    <h2>패널</h2>
+    <p class="lead">같은 위젯에 공간을 더 주면 그만큼 채웁니다.</p>
+    <div id="panel-list"></div>
+  </section>
+
+  <section id="start">
+    <h2>시작하기</h2>
+    <div class="split even">
+      <div class="prose">
+        <p>Halfpane에 메모리 블록, 픽셀 몇 줄을 담을 버퍼, 픽셀을 화면으로 보내는 함수를 주세요. 그런 다음 루프를 돌 때마다 화면 전체를 기술합니다. 바뀐 것이 없으면 바로 돌아옵니다.</p>
+        <p>프로그램에는 사용하는 부분만 들어갑니다. Cortex-M0+에서 글자만 쓰면 10 kB, 위젯 여덟 개면 21 kB이며 글꼴은 제외한 크기입니다.</p>
+        <p>매끄러운 글자, 아이콘, 한중일 문자는 선택 글꼴입니다. 스크립트로 사용하는 글자만 담은 글꼴을 만들 수 있습니다.</p>
+        <p>화면에 무엇이 있는지 프로그램에 말로 알려 줄 수 있어 음성이나 화면 낭독기에 쓸 수 있습니다. 오른쪽에서 왼쪽으로 배치할 수도 있습니다.</p>
+        <h3>실제 하드웨어에서</h3>
+        <p>1.54인치 240×240 컬러 화면을 단 ESP32-S3에서 매끄러운 글자로 측정했습니다.</p>
+        <dl class="facts">
+          <div><dt>전체 화면</dt><dd>14~17 ms</dd></div>
+          <div><dt>전체 화면 사진</dt><dd>39 ms</dd></div>
+          <div><dt>값 하나</dt><dd>2 ms</dd></div>
+          <div><dt>날씨 화면</dt><dd>584바이트</dd></div>
+        </dl>
+      </div>
+      <div class="code">
+        <div role="tablist" aria-label="언어" id="tabs"></div>
+        <pre id="sample" role="tabpanel" tabindex="0"><code></code></pre>
+      </div>
+    </div>
+  </section>
+</main>
+<p id="keys" class="unseen">화살표 키로 컨트롤 사이를 이동합니다. Enter로 선택하고, 화살표 키로 바꾸고, 다시 Enter로 확정합니다.</p>
+<p id="say" class="unseen" aria-live="polite"></p>
+<footer>
+  <p><a href="https://vincent.build/">Vincent Builds</a>에서 만들었습니다. MIT 라이선스로 무료로 쓸 수 있습니다.</p>
+  <p><a href="https://github.com/vincentkoc/halfpane">GitHub의 Halfpane</a></p>
+  <nav class="langs" aria-label="언어"><a href="../" lang="en" hreflang="en">English</a><a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="./" aria-current="page" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="../fr/" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="../ru/" lang="ru" hreflang="ru">Русский</a></nav>
+</footer>
+</body>
+</html>

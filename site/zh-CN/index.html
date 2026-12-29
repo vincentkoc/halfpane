@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halfpane，适用于电子纸和小屏幕的界面套件</title>
+<meta name="description" content="能自动适应电子纸、OLED 和 TFT 屏幕的仪表、刻度盘、推子和示波器。用 C 编写，并提供 Rust、Go 和 MicroPython 版本。">
+<meta name="theme-color" content="#07070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%2307070a' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23f0efe6' d='M1 1h3v6H1z'/%3E%3Cpath fill='%236cddaa' d='M5 4h2v3H5z'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://halfpane.com/zh-CN/">
+<link rel="alternate" hreflang="x-default" href="https://halfpane.com/">
+<link rel="alternate" hreflang="en" href="https://halfpane.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://halfpane.com/zh-CN/">
+<link rel="alternate" hreflang="ja" href="https://halfpane.com/ja/">
+<link rel="alternate" hreflang="ko" href="https://halfpane.com/ko/">
+<link rel="alternate" hreflang="es" href="https://halfpane.com/es/">
+<link rel="alternate" hreflang="fr" href="https://halfpane.com/fr/">
+<link rel="alternate" hreflang="de" href="https://halfpane.com/de/">
+<link rel="alternate" hreflang="ru" href="https://halfpane.com/ru/">
+<meta property="og:title" content="Halfpane，适用于电子纸和小屏幕的界面套件">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://halfpane.com/zh-CN/">
+<meta property="og:image" content="https://halfpane.com/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<link rel="preload" href="../halfpane.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="modulepreload" href="../catalog.js">
+<script type="module" src="../site.js"></script>
+</head>
+<body>
+<header>
+  <a class="name" href="#top" translate="no">HALFPANE</a>
+  <nav aria-label="页面章节">
+    <a href="#paper">电子纸</a><a href="#pictures">图片</a><a href="#catalog">组件目录</a><a href="#recipes">示例</a><a href="#pocket">口袋屏</a><a href="#panels">面板</a><a href="#start">开始使用</a>
+  </nav>
+  <fieldset id="view">
+    <legend>所有屏幕显示为</legend>
+  </fieldset>
+  <label class="menu"><span>屏幕</span><select id="menu"></select></label>
+  <label class="lang"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM8 1.5c-4 4-4 9 0 13M8 1.5c4 4 4 9 0 13M1.5 8h13"/></svg><select id="lang" aria-label="语言"></select></label>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div id="hero-stage"><div class="fits"><div class="device"><canvas id="hero" tabindex="0" role="application" aria-label="实时演示面板"></canvas><button id="grip" type="button" aria-label="调整面板大小。使用方向键或拖动。"></button></div>
+    <p class="status"><span id="hero-size"></span><span>拖动右下角可调整大小</span></p></div></div>
+    <div class="intro">
+      <h1>适用于<span>电子纸</span>和小屏幕的界面套件</h1>
+      <div>
+        <p>Halfpane 能在焊到微控制器上的那类小屏幕上绘制仪表、刻度盘、推子和示波器。你只需说明要显示什么，它会决定能放下多少细节、哪些像素变了，以及电子纸何时该刷新。</p>
+        <p>核心是一个没有任何依赖的 C 文件。Rust、Go、TinyGo 和 MicroPython 都使用同一个核心。本页的所有内容，就是这个 C 文件在你的浏览器里运行的结果。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="paper">
+    <h2>为电子纸而做</h2>
+    <div class="split">
+      <div class="prose">
+        <p>电子纸断电后仍能保留画面，但每次更新都要花时间，还会留下淡淡的残影。Halfpane 会等控件停止变化，只发送改动的部分，并在残影累积后执行一次全刷。</p>
+        <p>这块面板只有一个按钮。短按移到下一个控件；长按选中它，之后短按改变数值，再次长按确认。</p>
+        <button id="one" type="button">按钮</button>
+        <dl class="facts">
+          <div><dt>当前状态</dt><dd id="now">保持</dd></div>
+          <div><dt>局部刷新</dt><dd id="partial">0</dd></div>
+          <div><dt>全刷</dt><dd id="full">0</dd></div>
+          <div><dt>最近更新</dt><dd id="area">100%</dd></div>
+        </dl>
+      </div>
+      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="模拟电子纸面板上的恒温器"></canvas></div><figcaption>296×128，黑白</figcaption></figure>
+    </div>
+    <h3>同一个仪表的五种尺寸</h3>
+    <div class="ladder" id="ladder"></div>
+  </section>
+
+  <section id="pictures">
+    <h2>图片</h2>
+    <div class="shots" id="shots">
+      <div class="prose">
+        <p>大多数小屏幕只有几种颜色。Halfpane 用小点把它们混合起来，所以即使在只能显示黑白的面板上，照片看起来仍是照片。</p>
+        <p>它一边绘制一边缩放和抖动，使用每种面板真正具备的颜色。也可以用脚本在电脑上提前处理图片。</p>
+        <label class="pick"><input type="file" id="pick" accept="image/*">试试你自己的图片</label>
+        <p class="note">图片不会离开你的浏览器。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="catalog">
+    <h2>组件目录</h2>
+    <p class="lead">每个组件都是实时的。点击或拖动控件，也可以用键盘操作。</p>
+    <div class="browse">
+      <nav id="index" aria-label="组件"></nav>
+      <div id="cards"></div>
+    </div>
+  </section>
+
+  <section id="recipes">
+    <h2>示例</h2>
+    <p class="lead">用目录里的组件拼成的小屏幕，尺寸与真实面板一致。</p>
+    <div class="recipes" id="recipe-list"></div>
+  </section>
+
+  <section id="pocket">
+    <h2>口袋屏</h2>
+    <p class="lead">四十个 48×64 点的屏幕，每个点只有亮和灭。</p>
+    <div id="pocket-list"></div>
+  </section>
+
+  <section id="panels">
+    <h2>面板</h2>
+    <p class="lead">给同样的组件更多空间，它们会自动填满。</p>
+    <div id="panel-list"></div>
+  </section>
+
+  <section id="start">
+    <h2>开始使用</h2>
+    <div class="split even">
+      <div class="prose">
+        <p>给 Halfpane 一块内存、一个能放几行像素的缓冲区，以及一个把像素发送到屏幕的函数。然后在每次循环中描述整个屏幕。如果没有变化，它会立即返回。</p>
+        <p>程序只包含用到的部分。在 Cortex-M0+ 上，仅文字为 10 kB，八个组件为 21 kB，不含字体。</p>
+        <p>平滑字体、图标以及中日韩文字都是可选字体。脚本可以生成只包含所用字符的字体。</p>
+        <p>它能用文字告诉程序屏幕上有什么，供语音或屏幕阅读器使用。布局也可以从右到左排列。</p>
+        <h3>在真实硬件上</h3>
+        <p>在配有 1.54 英寸 240×240 彩屏的 ESP32-S3 上测得，使用平滑字体。</p>
+        <dl class="facts">
+          <div><dt>整个屏幕</dt><dd>14 至 17 毫秒</dd></div>
+          <div><dt>全屏照片</dt><dd>39 毫秒</dd></div>
+          <div><dt>单个数值</dt><dd>2 毫秒</dd></div>
+          <div><dt>天气屏幕</dt><dd>584 字节</dd></div>
+        </dl>
+      </div>
+      <div class="code">
+        <div role="tablist" aria-label="语言" id="tabs"></div>
+        <pre id="sample" role="tabpanel" tabindex="0"><code></code></pre>
+      </div>
+    </div>
+  </section>
+</main>
+<p id="keys" class="unseen">方向键在控件之间移动。按回车键选中控件，用方向键调整，再按回车键确认。</p>
+<p id="say" class="unseen" aria-live="polite"></p>
+<footer>
+  <p>由 <a href="https://vincent.build/">Vincent Builds</a> 制作。以 MIT 许可证免费使用。</p>
+  <p><a href="https://github.com/vincentkoc/halfpane">GitHub 上的 Halfpane</a></p>
+  <nav class="langs" aria-label="语言"><a href="../" lang="en" hreflang="en">English</a><a href="./" aria-current="page" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="../fr/" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="../ru/" lang="ru" hreflang="ru">Русский</a></nav>
+</footer>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halfpane — набор элементов интерфейса для электронной бумаги и маленьких экранов</title>
+<meta name="description" content="Индикаторы, шкалы, фейдеры и осциллографы, которые подстраиваются под экраны на электронной бумаге, OLED и TFT. Написано на C, есть версии для Rust, Go и MicroPython.">
+<meta name="theme-color" content="#07070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%2307070a' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23f0efe6' d='M1 1h3v6H1z'/%3E%3Cpath fill='%236cddaa' d='M5 4h2v3H5z'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://halfpane.com/ru/">
+<link rel="alternate" hreflang="x-default" href="https://halfpane.com/">
+<link rel="alternate" hreflang="en" href="https://halfpane.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://halfpane.com/zh-CN/">
+<link rel="alternate" hreflang="ja" href="https://halfpane.com/ja/">
+<link rel="alternate" hreflang="ko" href="https://halfpane.com/ko/">
+<link rel="alternate" hreflang="es" href="https://halfpane.com/es/">
+<link rel="alternate" hreflang="fr" href="https://halfpane.com/fr/">
+<link rel="alternate" hreflang="de" href="https://halfpane.com/de/">
+<link rel="alternate" hreflang="ru" href="https://halfpane.com/ru/">
+<meta property="og:title" content="Halfpane — набор элементов интерфейса для электронной бумаги и маленьких экранов">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://halfpane.com/ru/">
+<meta property="og:image" content="https://halfpane.com/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<link rel="preload" href="../halfpane.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="modulepreload" href="../catalog.js">
+<script type="module" src="../site.js"></script>
+</head>
+<body>
+<header>
+  <a class="name" href="#top" translate="no">HALFPANE</a>
+  <nav aria-label="Разделы">
+    <a href="#paper">Э-бумага</a><a href="#pictures">Картинки</a><a href="#catalog">Каталог</a><a href="#recipes">Рецепты</a><a href="#pocket">Карманные</a><a href="#panels">Панели</a><a href="#start">Начать</a>
+  </nav>
+  <fieldset id="view">
+    <legend>Показывать все экраны как</legend>
+  </fieldset>
+  <label class="menu"><span>Экран</span><select id="menu"></select></label>
+  <label class="lang"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM8 1.5c-4 4-4 9 0 13M8 1.5c4 4 4 9 0 13M1.5 8h13"/></svg><select id="lang" aria-label="Язык"></select></label>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div id="hero-stage"><div class="fits"><div class="device"><canvas id="hero" tabindex="0" role="application" aria-label="Живая демонстрация"></canvas><button id="grip" type="button" aria-label="Изменить размер панели. Используйте стрелки или перетащите."></button></div>
+    <p class="status"><span id="hero-size"></span><span>Потяните за угол, чтобы изменить размер</span></p></div></div>
+    <div class="intro">
+      <h1>Набор элементов интерфейса для <span>электронной бумаги</span> и маленьких экранов</h1>
+      <div>
+        <p>Halfpane рисует индикаторы, шкалы, фейдеры и осциллографы на экранах, которые припаивают к микроконтроллеру. Вы говорите, что показать. Halfpane определяет, сколько деталей поместится, какие пиксели изменились и когда электронной бумаге пора обновиться.</p>
+        <p>Ядро — один файл на C без зависимостей. Rust, Go, TinyGo и MicroPython используют то же ядро. Всё на этой странице — тот самый файл на C, работающий в вашем браузере.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="paper">
+    <h2>Создано для электронной бумаги</h2>
+    <div class="split">
+      <div class="prose">
+        <p>Электронная бумага хранит изображение без питания, но каждое обновление занимает время и оставляет слабый след. Halfpane ждёт, пока элемент перестанет меняться, отправляет только изменившуюся часть и полностью обновляет экран, когда следы накапливаются.</p>
+        <p>У этой панели одна кнопка. Короткое нажатие переходит к следующему элементу. Долгое выбирает его, короткие меняют значение, ещё одно долгое подтверждает.</p>
+        <button id="one" type="button">Кнопка</button>
+        <dl class="facts">
+          <div><dt>Состояние</dt><dd id="now">Без изменений</dd></div>
+          <div><dt>Частичные обновления</dt><dd id="partial">0</dd></div>
+          <div><dt>Полные обновления</dt><dd id="full">0</dd></div>
+          <div><dt>Последнее обновление</dt><dd id="area">100%</dd></div>
+        </dl>
+      </div>
+      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Термостат на имитации панели с электронной бумагой"></canvas></div><figcaption>296×128, чёрно-белый</figcaption></figure>
+    </div>
+    <h3>Один индикатор в пяти размерах</h3>
+    <div class="ladder" id="ladder"></div>
+  </section>
+
+  <section id="pictures">
+    <h2>Картинки</h2>
+    <div class="shots" id="shots">
+      <div class="prose">
+        <p>У большинства маленьких экранов всего несколько цветов. Halfpane смешивает их точками, поэтому фотография остаётся узнаваемой даже на чёрно-белой панели.</p>
+        <p>Картинка масштабируется и растрируется прямо при рисовании, теми цветами, которые панель действительно умеет показывать. Подготовить картинки можно и на компьютере с помощью скрипта.</p>
+        <label class="pick"><input type="file" id="pick" accept="image/*">Попробовать свою картинку</label>
+        <p class="note">Она остаётся в вашем браузере.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="catalog">
+    <h2>Каталог</h2>
+    <p class="lead">Все виджеты работают. Нажимайте и перетаскивайте элементы или пользуйтесь клавиатурой.</p>
+    <div class="browse">
+      <nav id="index" aria-label="Виджеты"></nav>
+      <div id="cards"></div>
+    </div>
+  </section>
+
+  <section id="recipes">
+    <h2>Рецепты</h2>
+    <p class="lead">Небольшие экраны из элементов каталога, в размерах настоящих панелей.</p>
+    <div class="recipes" id="recipe-list"></div>
+  </section>
+
+  <section id="pocket">
+    <h2>Карманные</h2>
+    <p class="lead">Сорок экранов по 48×64 точки. Каждая точка включена или выключена.</p>
+    <div id="pocket-list"></div>
+  </section>
+
+  <section id="panels">
+    <h2>Панели</h2>
+    <p class="lead">Дайте тем же виджетам больше места, и они его заполнят.</p>
+    <div id="panel-list"></div>
+  </section>
+
+  <section id="start">
+    <h2>Начать</h2>
+    <div class="split even">
+      <div class="prose">
+        <p>Дайте Halfpane блок памяти, буфер на несколько строк пикселей и функцию, которая отправляет их на экран. Затем в каждом проходе цикла описывайте экран целиком. Если ничего не изменилось, вызов сразу завершится.</p>
+        <p>В программу попадает только то, что она использует. На Cortex-M0+ это 10 КБ для одного текста и 21 КБ для восьми виджетов, без шрифтов.</p>
+        <p>Сглаженные буквы, значки и китайские, японские и корейские символы — дополнительные шрифты. Скрипт собирает шрифт только из нужных вам символов.</p>
+        <p>Halfpane может словами сообщить программе, что на экране, — для озвучивания или программы чтения с экрана. Разметка может идти и справа налево.</p>
+        <h3>На настоящем устройстве</h3>
+        <p>Измерено на ESP32-S3 с цветным экраном 1,54 дюйма, 240×240, со сглаженными буквами.</p>
+        <dl class="facts">
+          <div><dt>Весь экран</dt><dd>14–17 мс</dd></div>
+          <div><dt>Фото на весь экран</dt><dd>39 мс</dd></div>
+          <div><dt>Одно значение</dt><dd>2 мс</dd></div>
+          <div><dt>Экран погоды</dt><dd>584 байта</dd></div>
+        </dl>
+      </div>
+      <div class="code">
+        <div role="tablist" aria-label="Язык" id="tabs"></div>
+        <pre id="sample" role="tabpanel" tabindex="0"><code></code></pre>
+      </div>
+    </div>
+  </section>
+</main>
+<p id="keys" class="unseen">Стрелки переключают элементы. Enter выбирает элемент, стрелки меняют его, Enter подтверждает.</p>
+<p id="say" class="unseen" aria-live="polite"></p>
+<footer>
+  <p>Автор: <a href="https://vincent.build/">Vincent Builds</a>. Бесплатно по лицензии MIT.</p>
+  <p><a href="https://github.com/vincentkoc/halfpane">Halfpane на GitHub</a></p>
+  <nav class="langs" aria-label="Язык"><a href="../" lang="en" hreflang="en">English</a><a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="../fr/" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="./" aria-current="page" lang="ru" hreflang="ru">Русский</a></nav>
+</footer>
+</body>
+</html>

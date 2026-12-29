@@ -1,3 +1,5 @@
+import { ALBUM, CARDS, CATALOG, MARKED, MARKS, PANELS, RECIPES, SIZES, VIEWS, samples } from "./catalog.js";
+
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const screens = [];
 const say = document.querySelector("#say");
@@ -5,13 +7,19 @@ let speaker = null;
 const time = () => performance.now() >>> 0;
 const rgba = ([r, g, b]) => (255 << 24) | (b << 16) | (g << 8) | r;
 
-const { instance } = await WebAssembly.instantiateStreaming(fetch("halfpane.wasm"), {
-  env: {
-    flush: (id, ...rest) => screens[id].flush(...rest),
-    refresh: (id, ...rest) => screens[id].refresh(...rest),
-    busy: (id) => (screens[id].drive ? 1 : 0),
-  },
-});
+const { lang } = document.documentElement;
+const beside = (path) => fetch(new URL(path, import.meta.url));
+const [words, { instance }] = await Promise.all([
+  lang === "en" ? {} : beside(`i18n/${lang}.json`).then((r) => r.json()),
+  WebAssembly.instantiateStreaming(beside("halfpane.wasm"), {
+    env: {
+      flush: (id, ...rest) => screens[id].flush(...rest),
+      refresh: (id, ...rest) => screens[id].refresh(...rest),
+      busy: (id) => (screens[id].drive ? 1 : 0),
+    },
+  }),
+]);
+const t = (text) => words[text] ?? text;
 const ui = instance.exports;
 
 const theme = (n) =>
@@ -20,15 +28,15 @@ const PAPER = [226, 228, 224];
 const mono = [PAPER, [30, 32, 34]];
 const epaper = { bits: 1, format: 0, flags: 7, live: 3000, colors: mono, partial: 320, full: 900 };
 const KINDS = {
-  color: { name: "Dark", fine: true, look: 0, colors: theme(0), chips: [4, 5, 6, 7] },
-  light: { name: "Light", fine: true, look: 1, colors: theme(1), chips: [4, 5, 6, 7] },
-  amber: { name: "Amber", fine: true, look: 2, colors: theme(2), chips: [4, 6] },
-  oled: { name: "OLED", bits: 1, format: 1, flags: 0, live: 0, colors: [[4, 6, 9], [206, 234, 255]], chips: [1] },
+  color: { fine: true, look: 0, colors: theme(0), chips: [4, 5, 6, 7] },
+  light: { fine: true, look: 1, colors: theme(1), chips: [4, 5, 6, 7] },
+  amber: { fine: true, look: 2, colors: theme(2), chips: [4, 6] },
+  oled: { bits: 1, format: 1, flags: 0, live: 0, colors: [[4, 6, 9], [206, 234, 255]], chips: [1] },
   lcd: { bits: 1, format: 1, flags: 0, live: 0, colors: [[214, 219, 212], [24, 26, 30]] },
-  epaper: { name: "E-paper", ...epaper, chips: [0, 1] },
-  four: { name: "4-color", bits: 2, format: 6, flags: 10, live: 15000, full: 1500, colors: [[34, 34, 36], PAPER, [222, 178, 44], [184, 48, 42]], chips: [0, 1, 2, 3] },
+  epaper: { ...epaper, chips: [0, 1] },
+  four: { bits: 2, format: 6, flags: 10, live: 15000, full: 1500, colors: [[34, 34, 36], PAPER, [222, 178, 44], [184, 48, 42]], chips: [0, 1, 2, 3] },
   six: {
-    name: "6-color", bits: 4, format: 7, flags: 10, live: 20000, full: 1800, chips: [0, 1, 2, 3, 5, 6],
+    bits: 4, format: 7, flags: 10, live: 20000, full: 1800, chips: [0, 1, 2, 3, 5, 6],
     colors: [[34, 34, 36], PAPER, [218, 186, 52], [172, 46, 44], PAPER, [48, 84, 160], [52, 122, 84]],
   },
 };
@@ -335,15 +343,15 @@ one.addEventListener("keyup", (e) => (e.key === " " || e.key === "Enter") && pre
 one.addEventListener("contextmenu", (e) => e.preventDefault());
 
 const ladder = document.querySelector("#ladder");
-for (const [w, h, note] of [[32, 8, "Value"], [48, 16, "and bar"], [72, 24, "and label"], [96, 32, "and scale"], [140, 72, "and more room"]]) {
-  const figure = make(`<figure><div class="device"><canvas aria-label="Battery meter, ${w} by ${h} dots" role="img"></canvas></div><figcaption>${w}×${h}<br>${note}</figcaption></figure>`);
+for (const [w, h, note] of SIZES) {
+  const figure = make(`<figure><div class="device"><canvas aria-label="${t("Battery meter")}, ${w}×${h}" role="img"></canvas></div><figcaption>${w}×${h}<br>${t(note)}</figcaption></figure>`);
   ladder.append(figure);
-  new Screen(figure.querySelector("canvas"), "color", 101, () => [w, h, 2]);
+  new Screen(figure.querySelector("canvas"), "color", 101, () => [w, h, Math.min(2, (room(ladder) - BEZEL) / w)]);
 }
 
 const shots = document.querySelector("#shots");
-const album = [["Color", "color", 120, 90, 2], ["Black and white e-paper", "epaper", 240, 180, 1], ["Four-color e-paper", "four", 240, 180, 1], ["Six-color e-paper", "six", 240, 180, 1], ["OLED", "oled", 128, 64, 1]].map(([name, kind, w, h, per]) => {
-  const figure = make(`<figure><div class="device"><canvas role="img" aria-label="A lake at sunset on this screen: ${name}"></canvas></div><figcaption>${name}, ${w * per}×${h * per}</figcaption></figure>`);
+const album = ALBUM.map(([name, kind, w, h, per]) => {
+  const figure = make(`<figure><div class="device"><canvas role="img" aria-label="${t("A lake at sunset")}: ${t(name)}"></canvas></div><figcaption>${t(name)}, ${w * per}×${h * per}</figcaption></figure>`);
   shots.append(figure);
   return new Screen(figure.querySelector("canvas"), kind, 135, () => [w, h, Math.min((room(figure) - BEZEL) / w, 360 / h)], { follow: false, zoom: 2 });
 });
@@ -356,10 +364,10 @@ document.querySelector("#pick").addEventListener("change", async (e) => {
   try {
     picture = await createImageBitmap(file);
   } catch {
-    note.textContent = "That file could not be read as a picture.";
+    note.textContent = t("That file could not be read as a picture.");
     return;
   }
-  note.textContent = "It stays in your browser.";
+  note.textContent = t("It stays in your browser.");
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -378,72 +386,10 @@ document.querySelector("#pick").addEventListener("change", async (e) => {
   }
   for (const s of screens) {
     s.poke();
-    if (album.includes(s)) s.canvas.setAttribute("aria-label", "Your picture");
+    if (album.includes(s)) s.canvas.setAttribute("aria-label", t("Your picture"));
   }
 });
 
-const CATALOG = {
-  Numbers: [
-    ["Value", 100, "A number as large as fits, with its history when there is room.", 'hp_value(&ui, "TEMP", 215, &celsius);'],
-    ["Meter", 101, "A number and a bar. It can mark a peak.", 'hp_meter(&ui, "BATTERY", 72, 0, 100, &percent);'],
-    ["Gauge", 119, "A number inside a dial.", 'hp_gauge(&ui, "CPU", 72, 0, 100, &percent);', 88],
-    ["Needle", 143, "A needle meter, for anything that swings.", 'hp_vu(&ui, "GAIN", level, 0, 100, NULL);', 88],
-    ["Scale", 102, "A number on a ruler that slides past it.", 'hp_scale(&ui, "TUNING", 72, 0, 100, NULL);'],
-    ["Change", 122, "A number and how far it moved.", 'hp_change(&ui, "LOAD", 72, 60, NULL);', 40],
-    ["Count", 123, "How many out of a total.", 'hp_count(&ui, "STEPS", 7240, 9000, NULL);', 40],
-    ["Time", 121, "A clock, a timer or a countdown, from seconds.", 'hp_time(&ui, "ELAPSED", 3683, NULL);', 40],
-  ],
-  Graphs: [
-    ["Spark", 103, "Past values as a graph.", 'hp_spark(&ui, "LOAD", history, 48, NULL);'],
-    ["Bars", 120, "Values side by side, such as a spectrum or a week.", 'hp_bars(&ui, "BANDS", bands, 16, 0, 100, NULL);'],
-    ["Levels", 141, "Upright meters side by side, with one of them marked.", 'hp_levels(&ui, "TRACKS", names, levels, 6, 0, 100, 2, NULL);', 88],
-    ["Curve", 142, "A filter, a heating plan or anything else with a fixed range.", 'hp_curve(&ui, "EQ", curve, 24, -30, 30, NULL);', 88],
-    ["Wave", 144, "A recording, with the part you keep drawn solid.", 'hp_wave(&ui, "TRIM", clip, 60, 14, 46, NULL);', 88],
-    ["Scope", 105, "Marks on a round plot, with a sweep if you want one.", 'hp_scope(&ui, "RADAR", blips, 4, sweep, NULL);', 88],
-    ["Waterfall", 136, "Readings over time as shades, newest at the top.", 'hp_waterfall(&ui, "120 MHZ", band, 48, 24, newest, NULL);', 88],
-    ["Trail", 137, "Where something has been. Older parts fade.", 'hp_trail(&ui, "TRACK", path, 40, NULL);', 88],
-    ["Callout", 138, "A small box that points at something on another widget.", "hp_callout(&ui, x, y, names, values, 2, NULL);", 88],
-    ["Timeline", 106, "Events in lanes, and a line for now.", "hp_timeline(&ui, lanes, 3, events, 14, 0, 15, now, NULL);"],
-    ["Keys", 127, "Piano keys, with the ones held down lit.", 'hp_keys(&ui, "CHORD", 0, 24, notes, NULL);'],
-  ],
-  Flight: [
-    ["Horizon", 132, "Pitch and roll, for anything that tilts.", "hp_horizon(&ui, NULL, pitch, roll, NULL);", 88],
-    ["Tape", 133, "Numbers that slide past a marker. It turns on its side when it is wider than it is tall.", 'hp_tape(&ui, "ALTITUDE", feet, 0, 20000, &hundreds);', 48],
-    ["Compass", 134, "A card that turns, with a marker for where you want to go.", 'hp_compass(&ui, "HEADING", heading, 90, NULL);', 88],
-  ],
-  "Text and pictures": [
-    ["Title", 108, "One line, as large as fits.", 'hp_title(&ui, "KITCHEN", NULL);', 40],
-    ["Plate", 140, "What you are editing, in a solid block.", 'hp_plate(&ui, "TRACK", "4", "DRUMS", NULL);'],
-    ["Label", 107, "Text that wraps, including Chinese, Japanese and Korean.", "hp_label(&ui, text, NULL);", 40],
-    ["Status", 110, "A title with badges. The least important badge goes first when space runs out.", 'hp_status(&ui, "KITCHEN", badges, 3, NULL);', 24],
-    ["Notice", 126, "A message with an icon.", "hp_notice(&ui, HP_ICON_ALERT, text, NULL);", 48],
-    ["Table", 124, "Names and their values.", "hp_table(&ui, names, values, 4, NULL);", 56],
-    ["Log", 125, "The last lines that fit, newest at the bottom.", "hp_log(&ui, lines, 4, NULL);", 48],
-    ["Icon", 109, "One of 64 icons, or your own. Icons also work inside text.", 'hp_icon(&ui, HP_ICON_RAIN, "RAIN", NULL);'],
-    ["Drawing", 146, "One of 14 built-in drawings, or your own. Most of them move.", 'hp_art(&ui, "120 BPM", &hp_art_metronome, frame, NULL);', 88],
-    ["Certification marks", 150, "CE, FCC, UKCA, KC, CCC and the crossed-out bin, for a settings page. Only show the ones your product has earned.", "hp_art(&ui, NULL, &hp_cert_ce, 0, NULL);", 88],
-    ["QR code", 147, "Wi-Fi details or a link, made on the device.", 'hp_qr(&ui, NULL, "WIFI:T:WPA;S:Bench;P:tea+solder;;", NULL);', 88],
-    ["Knob hints", 145, "What the real knobs beside the screen do on this page.", "hp_hints(&ui, names, values, 3, NULL);", 88],
-    ["Image", 131, "A picture, scaled and dithered for the screen.", "hp_image(&ui, NULL, &photo, NULL);", 88],
-    ["Lamp", 104, "On or off.", 'hp_lamp(&ui, "INVERTER", running, NULL);', 40],
-  ],
-  Controls: [
-    ["Fader", 115, "Slide it, turn it or step it.", 'hp_fader(&ui, "MIX", &mix, 0, 100, NULL);'],
-    ["Knob", 116, "The same idea, round.", 'hp_knob(&ui, "CUTOFF", &cutoff, 0, 127, NULL);'],
-    ["Balance", 148, "A value with a middle, such as pan.", 'hp_balance(&ui, "PAN", "L", "R", &pan, -50, 50, NULL);'],
-    ["Ruler", 149, "A tall ruler with a tag that carries the number.", 'hp_ruler(&ui, "SEND", &send, 0, 100, NULL);', 88],
-    ["Stepper", 117, "A number with minus and plus.", 'hp_stepper(&ui, "TEMPO", &bpm, 40, 240, NULL);', 40],
-    ["Range", 130, "Two ends that cannot cross.", 'hp_range(&ui, "LOOP", &from, &to, 0, 100, NULL);', 40],
-    ["XY pad", 118, "Two values at once.", 'hp_xy(&ui, "AIM", &x, &y, 0, 100, NULL);', 88],
-    ["Pads", 129, "Buttons in a grid. Tells you which one was hit.", 'int hit = hp_pads(&ui, "HITS", names, 8, 4, NULL);', 88],
-    ["List", 128, "A list that scrolls when it is longer than its space.", 'hp_list(&ui, "SONGS", names, 8, &song, NULL);', 88],
-    ["Select", 114, "One of a few names.", 'hp_select(&ui, "WAVE", waves, 4, &wave, NULL);', 40],
-    ["Input", 139, "Text you can edit. Click it for a keyboard, or type on your own.", 'hp_input(&ui, "NAME", name, sizeof name, NULL);', 88],
-    ["Steps", 113, "A row of up to 32 steps, for beats or schedules.", 'hp_steps(&ui, "KCK", &bits, 16, now, NULL);', 40],
-    ["Switch", 112, "Turns something on or off.", 'hp_switch(&ui, "PUMP", &pump, NULL);', 40],
-    ["Press", 111, "A button.", 'if (hp_press(&ui, "ADD ONE", NULL) == HP_COMMITTED)', 40],
-  ],
-};
 const index = document.querySelector("#index");
 const cards = document.querySelector("#cards");
 const seen = new IntersectionObserver(
@@ -453,12 +399,12 @@ const seen = new IntersectionObserver(
   { rootMargin: "-20% 0px -65% 0px" },
 );
 for (const [group, items] of Object.entries(CATALOG)) {
-  index.append(make(`<p>${group}</p>`));
+  index.append(make(`<p>${t(group)}</p>`));
   for (const [name, scene, about, call, h = 64] of items) {
     const id = `w-${name.toLowerCase().replace(" ", "-")}`;
-    index.append(make(`<a href="#${id}">${name}</a>`));
+    index.append(make(`<a href="#${id}">${t(name)}</a>`));
     const live = group === "Controls";
-    const card = make(`<article id="${id}"><div class="device"><canvas aria-label="${name}" ${live ? 'tabindex="0" role="application"' : 'role="img"'}></canvas></div><h3>${name}</h3><p>${about}</p><code></code></article>`);
+    const card = make(`<article id="${id}"><div class="device"><canvas aria-label="${t(name)}" ${live ? 'tabindex="0" role="application"' : 'role="img"'}></canvas></div><h3>${t(name)}</h3><p>${t(about)}</p><code></code></article>`);
     card.querySelector("code").textContent = call;
     cards.append(card);
     const screen = new Screen(card.querySelector("canvas"), "color", scene, fill(card, 240, h));
@@ -467,70 +413,38 @@ for (const [group, items] of Object.entries(CATALOG)) {
   }
 }
 
-const RECIPES = [
-  ["Weather clock", "color", 120, 120, 4, "240×240 color"],
-  ["Music player", "color", 120, 120, 11, "240×240 color"],
-  ["Radio", "color", 120, 120, 20, "240×240 color"],
-  ["Thermostat", "four", 250, 122, 2, "250×122 four-color e-paper"],
-  ["Boarding pass", "epaper", 296, 128, 18, "296×128 e-paper"],
-  ["Health", "color", 120, 120, 16, "240×240 color"],
-  ["Cockpit", "color", 120, 120, 15, "240×240 color"],
-  ["Household money", "light", 160, 120, 17, "320×240 color"],
-  ["Boat track", "light", 120, 120, 21, "240×240 color"],
-  ["Radar", "amber", 160, 120, 3, "320×240 color"],
-  ["Running watch", "color", 120, 120, 13, "240×240 color"],
-  ["Home server", "light", 160, 120, 12, "320×240 color"],
-  ["Wi-Fi setup", "color", 120, 120, 22, "240×240 color"],
-  ["Battery box", "oled", 128, 64, 0, "128×64 OLED"],
-  ["Beat maker", "light", 160, 120, 5, "320×240 color"],
-  ["Four languages", "color", 160, 120, 6, "320×240 color"],
-  ["Right to left", "color", 160, 120, 99, "320×240 color"],
-  ["Picture frame", "six", 240, 160, 19, "240×160 six-color e-paper"],
-  ["Every icon", "epaper", 296, 128, 7, "296×128 e-paper"],
-  ["Pocket synth", "oled", 128, 64, 1, "128×64 OLED"],
-  ["Solar meter", "color", 120, 120, 0, "240×240 color"],
-];
 const recipes = document.querySelector("#recipe-list");
-for (const [name, kind, w, h, scene, note] of RECIPES) {
-  const figure = make(`<figure><div class="device"><canvas tabindex="0" role="application" aria-label="${name}"></canvas></div><figcaption><b>${name}</b><span>${note}</span></figcaption></figure>`);
+for (const [name, kind, w, h, scene, size, screen] of RECIPES) {
+  const figure = make(`<figure><div class="device"><canvas tabindex="0" role="application" aria-label="${t(name)}"></canvas></div><figcaption><b>${t(name)}</b><span>${size} ${t(screen)}</span></figcaption></figure>`);
   recipes.append(figure);
   touchable(new Screen(figure.querySelector("canvas"), kind, scene, () => [w, h, Math.min((room(figure) - BEZEL) / w, 340 / h)], { zoom: 2 }));
 }
 
-const CARDS = ["Big number", "Battery and meters", "Channel two", "Channel volume", "Metronome", "Menu", "Stereo mode", "Main output", "Low cut", "Track EQ", "Compressor", "Track gain", "Track pan", "Solo", "Track levels", "Knob hints", "Return", "Chorus", "Reverb", "Trim a clip", "Tape deck", "Filter", "Coffee timer", "Plant is fine", "Plant needs water", "Tuner", "Focus timer", "Interval camera", "3D printer", "Fan speed", "Desk lamp", "Moon phase", "Dice", "Wi-Fi code", "Next bus", "Bike speed", "Cat feeder", "Heating plan", "Battery cells", "Charger"];
 const HANDS_ON = new Set([3, 5, 11, 12, 21, 39]);
 const pocket = document.querySelector("#pocket-list");
 CARDS.forEach((name, i) => {
   const live = HANDS_ON.has(i);
-  const figure = make(`<figure title="${name}"><div class="device"><canvas aria-label="${name}" ${live ? 'tabindex="0" role="application"' : 'role="img"'}></canvas></div></figure>`);
+  const figure = make(`<figure title="${t(name)}"><div class="device"><canvas aria-label="${t(name)}" ${live ? 'tabindex="0" role="application"' : 'role="img"'}></canvas></div></figure>`);
   pocket.append(figure);
   const screen = new Screen(figure.querySelector("canvas"), "lcd", 200 + i, () => [48, 64, (room(figure) - 18) / 48]);
   if (live) touchable(screen);
 });
 
-const PANELS = [
-  ["Beat machine", "Four tracks, two dials and a fader. Click the steps.", "color", (w) => (w < 280 ? 170 : 210), 5],
-  ["Flight deck", "Speed, attitude, altitude and heading, for a simulator or a drone.", "color", (w) => (w < 280 ? 200 : 220), 15],
-  ["Keyboard", "Keys, drum pads and a loop range.", "color", (w) => (w < 280 ? 170 : 200), 14],
-  ["Health", "Pulse, sleep, steps and a reminder.", "light", (w) => (w < 280 ? 220 : 190), 16],
-  ["Off grid", "Solar, battery and what is drawing power.", "color", (w) => (w < 280 ? 200 : 260), 9],
-  ["Weather station", "Six-color e-paper redraws the whole sheet each time, so it updates rarely. Real panels take much longer than this one.", "six", 240, 10],
-];
 const panels = document.querySelector("#panel-list");
 for (const [name, about, kind, h, scene] of PANELS) {
-  const figure = make(`<figure class="panel"><figcaption><b>${name}</b><span>${about}</span></figcaption><div class="device"><canvas tabindex="0" role="application" aria-label="${name}"></canvas></div></figure>`);
+  const figure = make(`<figure class="panel"><figcaption><b>${t(name)}</b><span>${t(about)}</span></figcaption><div class="device"><canvas tabindex="0" role="application" aria-label="${t(name)}"></canvas></div></figure>`);
   panels.append(figure);
   touchable(new Screen(figure.querySelector("canvas"), kind, scene, fill(panels, kind === "six" ? 400 : 720, h)));
 }
 
 const view = document.querySelector("#view");
 const menu = document.querySelector("#menu");
-for (const [value, name, chips] of [["", "Mixed", ["#82a4ff", "#ffa028", "#e2e4e0"]], ...Object.entries(KINDS).filter(([, v]) => v.name).map(([k, v]) => [k, v.name, v.chips.map((i) => `rgb(${v.colors[i].join(" ")})`)])]) {
+for (const [value, name, chips] of Object.entries(VIEWS).map(([k, name]) => [k in KINDS ? k : "", t(name), KINDS[k]?.chips.map((i) => `rgb(${KINDS[k].colors[i].join(" ")})`) ?? ["#82a4ff", "#ffa028", "#e2e4e0"]])) {
   view.append(make(`<label><input type="radio" name="view" value="${value}"><i>${chips.map((c) => `<b style="background:${c}"></b>`).join("")}</i>${name}</label>`));
   menu.append(new Option(name, value));
 }
 function show(mode, save) {
-  if (!KINDS[mode]?.name) mode = "";
+  if (!KINDS[mode] || !VIEWS[mode]) mode = "";
   menu.value = mode;
   view.querySelector(`[value="${mode}"]`).checked = true;
   document.documentElement.dataset.view = mode;
@@ -547,52 +461,17 @@ menu.addEventListener("change", () => show(menu.value, true));
 arrange(screens);
 show(new URL(location).searchParams.get("view") || "");
 
-const samples = {
-  "C and Arduino": `hp_begin(&ui, millis());
-hp_auto(&ui, 3, 60, 24);
-
-hp_meter(&ui, "BATTERY", battery, 0, 100, NULL);
-if (hp_fader(&ui, "TARGET", &target, 10, 30, NULL) == HP_COMMITTED)
-  save(target);
-hp_switch(&ui, "FAN", &fan, NULL);
-
-hp_done(&ui);
-hp_end(&ui);`,
-  Rust: `ui.frame(now, |f| {
-    f.auto(3, 60, 24, |f| {
-        f.meter(c"BATTERY", battery, 0, 100, Opt::default());
-        if f.fader(c"TARGET", &mut target, 10, 30, Opt::default()).committed() {
-            save(target);
-        }
-        f.switch(c"FAN", &mut fan, Opt::default());
-    });
-})?;`,
-  MicroPython: `ui.begin(ticks_ms())
-with ui.auto(3, 60, 24):
-    ui.meter("BATTERY", battery, 0, 100)
-    target = ui.fader("TARGET", target, 10, 30)
-    if ui.event == halfpane.COMMITTED:
-        save(target)
-    fan = ui.switch("FAN", fan)
-ui.end()`,
-  "Go and TinyGo": `ui.Begin(now)
-ui.Auto(3, 60, 24)
-
-ui.Meter("BATTERY", battery, 0, 100, nil)
-if ui.Fader("TARGET", &target, 10, 30, nil) == halfpane.Committed {
-    save(target)
-}
-ui.Switch("FAN", &fan, nil)
-
-ui.Done()
-ui.End()`,
+const mark = (name) => {
+  const rows = MARKS[name].trim().split("\n");
+  const runs = rows.flatMap((row, y) => Array.from(row.matchAll(/#+/g), (m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`));
+  return `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${runs.join("")}"/></svg>`;
 };
 const tabs = document.querySelector("#tabs");
 const sample = document.querySelector("#sample code");
 const choose = (name, focus) => {
   sample.textContent = samples[name];
   for (const tab of tabs.children) {
-    const on = tab.textContent === name;
+    const on = tab.dataset.name === name;
     tab.setAttribute("aria-selected", on);
     tab.tabIndex = on ? 0 : -1;
     if (on && focus) tab.focus();
@@ -602,7 +481,9 @@ for (const name of Object.keys(samples)) {
   const tab = document.createElement("button");
   tab.type = "button";
   tab.role = "tab";
-  tab.textContent = name;
+  tab.dataset.name = name;
+  tab.innerHTML = MARKED[name].map(mark).join("");
+  tab.append(t(name));
   tab.setAttribute("aria-controls", "sample");
   tab.addEventListener("click", () => choose(name));
   tabs.append(tab);
@@ -611,7 +492,7 @@ tabs.addEventListener("keydown", (e) => {
   const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
   if (!step) return;
   const names = Object.keys(samples);
-  const at = names.indexOf(document.activeElement.textContent);
+  const at = names.indexOf(document.activeElement.dataset.name);
   choose(names[(at + step + names.length) % names.length], true);
 });
 choose("C and Arduino");
@@ -622,7 +503,26 @@ const set = (id, text) => {
   said[id] = text;
   document.getElementById(id).textContent = text;
 };
-const state = (s) => (s.drive ? (s.drive.full ? "Cleaning" : "Refreshing") : s.result === 2 ? "Waiting" : "Holding");
+const STATES = { full: t("Cleaning"), part: t("Refreshing"), waiting: t("Waiting"), holding: t("Holding") };
+const state = (s) => (s.drive ? (s.drive.full ? STATES.full : STATES.part) : s.result === 2 ? STATES.waiting : STATES.holding);
+
+const DOTS = t("dots");
+const chosen = document.querySelector("#lang");
+for (const link of document.querySelectorAll(".langs a")) {
+  chosen.append(new Option(link.textContent, link.lang, false, link.lang === lang));
+  link.addEventListener("click", (e) => {
+    e.preventDefault();
+    speakIn(link.lang);
+  });
+}
+const speakIn = (next) => {
+  try {
+    localStorage.setItem("lang", next);
+  } catch {}
+  const link = document.querySelector(`.langs a[lang="${next}"]`);
+  location.href = link.pathname + location.search + location.hash;
+};
+chosen.addEventListener("change", () => speakIn(chosen.value));
 
 let resizing = 0;
 addEventListener("resize", () => {
@@ -632,7 +532,7 @@ addEventListener("resize", () => {
 
 function loop(now) {
   for (const s of screens) s.tick(now);
-  set("hero-size", `${hero.dots[0]}×${hero.dots[1]} dots`);
+  set("hero-size", `${hero.dots[0]}×${hero.dots[1]} ${DOTS}`);
   set("now", state(paper));
   set("partial", String(paper.partials));
   set("full", String(paper.fulls));

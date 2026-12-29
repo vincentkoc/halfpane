@@ -1,5 +1,7 @@
 @font-face { font-family: "JetBrains Mono"; src: url(mono.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(mono-more.woff2) format("woff2"); font-display: swap; unicode-range: U+A1-AF, U+B4-D6, U+D8-17F, U+401-451, U+2013-2014, U+2018, U+201A-201E, U+2026, U+20AC, U+2116; }
 :root {
+  --letters: "JetBrains Mono", ui-monospace, monospace;
   --ground: rgb(7 7 10);
   --raised: rgb(20 21 26);
   --line: rgb(46 48 57);
@@ -17,9 +19,14 @@
 :root:is([data-view="epaper"], [data-view="four"], [data-view="six"]) { --ground: rgb(206 208 203); --raised: rgb(193 195 190); --line: rgb(168 171 165); --ink: rgb(28 30 32); --quiet: rgb(70 74 74); --link: rgb(32 58 128); --accent: rgb(124 28 26); color-scheme: light; }
 :root[data-view="epaper"] { --link: rgb(28 30 32); --accent: rgb(28 30 32); }
 
+:root:lang(zh) { --letters: "JetBrains Mono", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; }
+:root:lang(ja) { --letters: "JetBrains Mono", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic", sans-serif; line-break: strict; }
+:lang(ja) :is(h1, h2, p) { word-break: auto-phrase; }
+:root:lang(ko) { --letters: "JetBrains Mono", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", sans-serif; word-break: keep-all; }
+
 * { box-sizing: border-box; margin: 0; }
 html { scroll-padding-top: calc(var(--head) + 24px); scroll-behavior: smooth; background: var(--ground); -webkit-text-size-adjust: 100%; }
-body { font: 15px/25px "JetBrains Mono", ui-monospace, monospace; color: var(--ink); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
+body { font: 15px/25px var(--letters); color: var(--ink); overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration: none; }
 h1, h2, h3 { font-weight: 500; text-wrap: balance; }
 h1 span { white-space: nowrap; }
@@ -52,6 +59,12 @@ header nav a:hover, #index a:hover { color: var(--ink); }
 #menu { appearance: none; height: 40px; padding: 0 34px 0 14px; border-radius: 9px; color: var(--ink); background: var(--raised) no-repeat right 12px center / 10px 6px; font-size: 16px; cursor: pointer; }
 .menu { position: relative; }
 .menu::after { content: ""; position: absolute; right: 14px; top: 15px; width: 6px; height: 6px; border: solid var(--ink); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+.lang { position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 9px; color: var(--quiet); background: var(--raised); }
+.lang:hover { color: var(--ink); }
+.lang:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: 3px; }
+.lang svg { width: 18px; height: 18px; }
+.lang select { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.lang option { color: initial; }
 
 section { padding: 104px var(--edge) 0; }
 .hero { padding-top: 28px; }
@@ -82,7 +95,7 @@ figcaption, .status { color: var(--quiet); font-size: 13px; line-height: 22px; }
 .shots .device { display: grid; place-items: center; width: 100%; height: calc(100% - 34px); }
 .shots figcaption { margin-top: 12px; }
 .shots .prose { align-self: center; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 16px 24px; margin-top: 28px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 16px 24px; margin-top: 28px; }
 .facts dt { color: var(--quiet); font-size: 13px; }
 .facts dd { font-size: 21px; line-height: 30px; }
 .ladder { display: flex; flex-wrap: wrap; align-items: end; gap: 28px 40px; }
@@ -114,14 +127,24 @@ figcaption b { font-weight: 700; color: var(--ink); }
 
 .code { min-width: 0; background: var(--raised); border-radius: 14px; }
 #tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 12px 12px 0; }
-#tabs button { min-height: 36px; padding: 0 12px; border-radius: 7px; color: var(--quiet); font-size: 13px; }
+#tabs svg { width: 16px; height: 16px; fill: currentColor; shape-rendering: crispEdges; }
+#tabs button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 7px; color: var(--quiet); font-size: 13px; }
 #tabs button[aria-selected="true"] { background: var(--ground); color: var(--ink); }
 pre { font: inherit; padding: 20px 24px 24px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; line-height: 22px; }
-footer { margin-top: 120px; padding: 28px var(--edge) 44px; color: var(--quiet); border-top: 1px solid var(--line); }
+footer { display: flex; flex-wrap: wrap; gap: 8px 40px; margin-top: 120px; padding: 28px var(--edge) 44px; color: var(--quiet); border-top: 1px solid var(--line); }
+footer p a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+footer a:hover { color: var(--link); }
+.langs { display: flex; flex-wrap: wrap; gap: 4px 20px; width: 100%; margin-top: 12px; }
+.langs a { min-height: 25px; }
+.langs a[aria-current] { color: var(--ink); }
 
 @media (max-width: 1480px) {
   #view { display: none; }
   .menu { display: flex; }
+}
+@media (max-width: 1760px) {
+  :root:not(:lang(en)) #view { display: none; }
+  :root:not(:lang(en)) .menu { display: flex; }
 }
 @media (max-width: 1240px) { #pocket-list { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
@@ -134,13 +157,17 @@ footer { margin-top: 120px; padding: 28px var(--edge) 44px; color: var(--quiet);
   .menu span { display: none; }
   header, header nav { gap: 18px; }
 }
-@media (max-width: 820px) { header nav { display: none; } }
+@media (max-width: 920px) { header nav { display: none; } }
+@media (max-width: 1100px) { :root:not(:lang(en)) header nav { display: none; } }
 @media (max-width: 760px) {
   :root { --head: 60px; }
   .intro { margin-top: 36px; }
   #cards { gap: 36px 24px; }
 }
 @media (max-width: 520px) {
+  header { gap: 12px; }
+  .menu { min-width: 0; }
+  #menu { width: 100%; max-width: 160px; text-overflow: ellipsis; }
   #pocket-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   #pocket-list .device { padding: 4px; border-radius: 5px; }
 }

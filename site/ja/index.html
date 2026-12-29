@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halfpane：電子ペーパーと小さな画面のための UI キット</title>
+<meta name="description" content="電子ペーパー、OLED、TFT の画面に合わせて変わるメーター、ダイヤル、フェーダー、スコープ。C で書かれ、Rust、Go、MicroPython 版もあります。">
+<meta name="theme-color" content="#07070a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%2307070a' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23f0efe6' d='M1 1h3v6H1z'/%3E%3Cpath fill='%236cddaa' d='M5 4h2v3H5z'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://halfpane.com/ja/">
+<link rel="alternate" hreflang="x-default" href="https://halfpane.com/">
+<link rel="alternate" hreflang="en" href="https://halfpane.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://halfpane.com/zh-CN/">
+<link rel="alternate" hreflang="ja" href="https://halfpane.com/ja/">
+<link rel="alternate" hreflang="ko" href="https://halfpane.com/ko/">
+<link rel="alternate" hreflang="es" href="https://halfpane.com/es/">
+<link rel="alternate" hreflang="fr" href="https://halfpane.com/fr/">
+<link rel="alternate" hreflang="de" href="https://halfpane.com/de/">
+<link rel="alternate" hreflang="ru" href="https://halfpane.com/ru/">
+<meta property="og:title" content="Halfpane：電子ペーパーと小さな画面のための UI キット">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://halfpane.com/ja/">
+<meta property="og:image" content="https://halfpane.com/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<link rel="preload" href="../halfpane.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="modulepreload" href="../catalog.js">
+<script type="module" src="../site.js"></script>
+</head>
+<body>
+<header>
+  <a class="name" href="#top" translate="no">HALFPANE</a>
+  <nav aria-label="ページ内の項目">
+    <a href="#paper">電子ペーパー</a><a href="#pictures">画像</a><a href="#catalog">カタログ</a><a href="#recipes">作例</a><a href="#pocket">ポケット</a><a href="#panels">パネル</a><a href="#start">はじめる</a>
+  </nav>
+  <fieldset id="view">
+    <legend>すべての画面の表示</legend>
+  </fieldset>
+  <label class="menu"><span>画面</span><select id="menu"></select></label>
+  <label class="lang"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM8 1.5c-4 4-4 9 0 13M8 1.5c4 4 4 9 0 13M1.5 8h13"/></svg><select id="lang" aria-label="言語"></select></label>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div id="hero-stage"><div class="fits"><div class="device"><canvas id="hero" tabindex="0" role="application" aria-label="動作中のデモパネル"></canvas><button id="grip" type="button" aria-label="パネルの大きさを変更します。矢印キーかドラッグで操作してください。"></button></div>
+    <p class="status"><span id="hero-size"></span><span>角をドラッグして大きさを変更</span></p></div></div>
+    <div class="intro">
+      <h1><span>電子ペーパー</span>と小さな画面のための UI キット</h1>
+      <div>
+        <p>Halfpane は、マイコンにはんだ付けするような小さな画面に、メーター、ダイヤル、フェーダー、スコープを描きます。表示したいものを伝えるだけで、どこまで細かく表示できるか、どのピクセルが変わったか、電子ペーパーをいつ更新するかを判断します。</p>
+        <p>コアは依存関係のない 1 つの C ファイルです。Rust、Go、TinyGo、MicroPython も同じコアを使います。このページの画面はすべて、その C ファイルをブラウザーで動かしたものです。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="paper">
+    <h2>電子ペーパーのために</h2>
+    <div class="split">
+      <div class="prose">
+        <p>電子ペーパーは電源がなくても表示を保ちますが、更新には時間がかかり、うっすらと残像が残ります。Halfpane は操作が落ち着くまで待ち、変わった部分だけを送り、残像がたまったら全体を更新します。</p>
+        <p>このパネルのボタンは 1 つだけです。短く押すと次の項目へ移動します。長押しで選択し、短く押して値を変え、もう一度長押しすると確定します。</p>
+        <button id="one" type="button">ボタン</button>
+        <dl class="facts">
+          <div><dt>現在の状態</dt><dd id="now">保持中</dd></div>
+          <div><dt>部分更新</dt><dd id="partial">0</dd></div>
+          <div><dt>全体更新</dt><dd id="full">0</dd></div>
+          <div><dt>前回の更新範囲</dt><dd id="area">100%</dd></div>
+        </dl>
+      </div>
+      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="電子ペーパーを再現したパネル上のサーモスタット"></canvas></div><figcaption>296×128、白黒</figcaption></figure>
+    </div>
+    <h3>同じメーターを 5 つの大きさで</h3>
+    <div class="ladder" id="ladder"></div>
+  </section>
+
+  <section id="pictures">
+    <h2>画像</h2>
+    <div class="shots" id="shots">
+      <div class="prose">
+        <p>小さな画面の多くは数色しか表示できません。Halfpane は色を点で混ぜるので、白黒しか出せないパネルでも写真は写真に見えます。</p>
+        <p>描画しながら拡大縮小とディザリングを行い、パネルが実際に出せる色を使います。スクリプトを使って、パソコンで画像を準備することもできます。</p>
+        <label class="pick"><input type="file" id="pick" accept="image/*">自分の画像を試す</label>
+        <p class="note">画像はブラウザーの外に出ません。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="catalog">
+    <h2>カタログ</h2>
+    <p class="lead">ウィジェットはすべて動いています。クリックやドラッグ、キーボードで操作できます。</p>
+    <div class="browse">
+      <nav id="index" aria-label="ウィジェット"></nav>
+      <div id="cards"></div>
+    </div>
+  </section>
+
+  <section id="recipes">
+    <h2>作例</h2>
+    <p class="lead">カタログのウィジェットで作った、実際のパネルと同じ大きさの画面です。</p>
+    <div class="recipes" id="recipe-list"></div>
+  </section>
+
+  <section id="pocket">
+    <h2>ポケット</h2>
+    <p class="lead">48×64 ドットの画面を 40 種類。各ドットはオンかオフだけです。</p>
+    <div id="pocket-list"></div>
+  </section>
+
+  <section id="panels">
+    <h2>パネル</h2>
+    <p class="lead">同じウィジェットに広い場所を与えると、いっぱいに広がります。</p>
+    <div id="panel-list"></div>
+  </section>
+
+  <section id="start">
+    <h2>はじめる</h2>
+    <div class="split even">
+      <div class="prose">
+        <p>Halfpane に渡すのは、メモリーのブロック、数行分のピクセルのバッファー、ピクセルを画面へ送る関数です。あとはループのたびに画面全体を記述します。変化がなければすぐに戻ります。</p>
+        <p>プログラムに入るのは使う部分だけです。Cortex-M0+ では、文字だけなら 10 kB、ウィジェット 8 個で 21 kB です（フォントを除く）。</p>
+        <p>なめらかな文字、アイコン、日本語・中国語・韓国語の文字は追加フォントです。使う文字だけを収めたフォントをスクリプトで作れます。</p>
+        <p>画面の内容を言葉でプログラムに伝えられるので、音声やスクリーンリーダーに使えます。右から左へのレイアウトにも対応しています。</p>
+        <h3>実機での速度</h3>
+        <p>1.54 インチ、240×240 のカラー画面を付けた ESP32-S3 で、なめらかな文字を使って測定しました。</p>
+        <dl class="facts">
+          <div><dt>画面全体</dt><dd>14〜17 ミリ秒</dd></div>
+          <div><dt>全画面の写真</dt><dd>39 ミリ秒</dd></div>
+          <div><dt>1 つの値</dt><dd>2 ミリ秒</dd></div>
+          <div><dt>天気の画面</dt><dd>584 バイト</dd></div>
+        </dl>
+      </div>
+      <div class="code">
+        <div role="tablist" aria-label="言語" id="tabs"></div>
+        <pre id="sample" role="tabpanel" tabindex="0"><code></code></pre>
+      </div>
+    </div>
+  </section>
+</main>
+<p id="keys" class="unseen">矢印キーで項目を移動します。Enter で選択し、矢印キーで値を変え、もう一度 Enter で確定します。</p>
+<p id="say" class="unseen" aria-live="polite"></p>
+<footer>
+  <p>制作：<a href="https://vincent.build/">Vincent Builds</a>。MIT ライセンスで無料で使えます。</p>
+  <p><a href="https://github.com/vincentkoc/halfpane">GitHub の Halfpane</a></p>
+  <nav class="langs" aria-label="言語"><a href="../" lang="en" hreflang="en">English</a><a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="./" aria-current="page" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="../fr/" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="../ru/" lang="ru" hreflang="ru">Русский</a></nav>
+</footer>
+</body>
+</html>
