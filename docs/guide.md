@@ -110,6 +110,10 @@ Halfpane then decides when to refresh:
 
 When `hp_end` returns `HP_IDLE` or `HP_WAITING`, sleep for `hp_wake_ms`.
 
+### Panels mounted on their side
+
+Many small e-paper panels are tall, but their boards hold them sideways. Set `format` to `HP_FMT_1V` and each strip already has the byte order the panel wants, so you need no frame buffer. If the picture is upside down, reverse the bytes in each row and the bits in each byte. The [MagTag example](../examples/magtag/main/main.c) does this.
+
 ### Look after the panel
 
 E-paper can be damaged by the way it is driven. The ready-made panels start with safe settings:
