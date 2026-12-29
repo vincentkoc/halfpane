@@ -375,7 +375,7 @@ static inline void demo_console(hp_ui *ui, demo_state *d) {
   if (!wide) {
     static const int16_t stack[7] = {-9, 5, 6, 5, 5, 3, -9};
     hp_rows(ui, 7, stack);
-    hp_status(ui, "BISTABLE", &badges[2], 2, NULL);
+    hp_status(ui, "HALFPANE", &badges[2], 2, NULL);
     hp_cols(ui, 2, NULL);
     hp_fader(ui, "GAIN", &d->gain, -240, 120, &gain);
     hp_meter(ui, "PEAK", d->peak, 0, 100, &peak);
@@ -398,7 +398,7 @@ static inline void demo_console(hp_ui *ui, demo_state *d) {
     return;
   }
   hp_rows(ui, 3, split);
-  hp_status(ui, "BISTABLE", badges, 4, NULL);
+  hp_status(ui, "HALFPANE", badges, 4, NULL);
   hp_cols(ui, 3, thirds);
   hp_rows(ui, 3, NULL);
   hp_fader(ui, "GAIN", &d->gain, -240, 120, &gain);

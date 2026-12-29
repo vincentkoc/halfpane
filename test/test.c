@@ -187,7 +187,7 @@ static int widget_at(hp_ui *ui, int kind, model *m, int flavor) {
     }
   switch (kind) {
     case 0: hp_label(ui, "The quick brown fox jumps over it", &o); return 0;
-    case 1: hp_title(ui, "Bistable", &o); return 0;
+    case 1: hp_title(ui, "Halfpane", &o); return 0;
     case 2: hp_value(ui, "TEMP", m->v[0], &o); return 0;
     case 3: hp_meter(ui, "GAIN", m->v[1], 0, 1000, &o); return 0;
     case 4: hp_scale(ui, "TUNE", m->v[1], 0, 1000, &o); return 0;

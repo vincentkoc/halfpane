@@ -143,7 +143,7 @@ static void board_scene(hp_ui *ui, int battery, bool charging, int chip, const i
   hp_opt degrees = {.unit = "\xC2\xB0" "C", .decimals = 1, .history = history, .history_len = 48};
   hp_opt kb = {.unit = "KB", .ink = HP_A};
   hp_rows(ui, 2, split);
-  hp_status(ui, "BISTABLE", badges, 2, NULL);
+  hp_status(ui, "HALFPANE", badges, 2, NULL);
   hp_auto(ui, 4, 50, 30);
   hp_meter(ui, "BATTERY", battery, 0, 100, &percent);
   hp_value(ui, "CHIP", chip, &degrees);
