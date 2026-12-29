@@ -70,6 +70,7 @@ jobs:
       - run: tinygo build -size short -target=pico -o /tmp/pico.elf ./go/parity
       - run: tinygo build -size short -target=esp32c3-generic -o /tmp/c3.elf ./go/parity
       - run: tinygo build -size short -target=esp32s3-generic -o /tmp/s3.elf ./go/parity
+      - run: tinygo build -size short -target=xiao-esp32c3 -o /tmp/xiao.elf ./examples/xiao-epaper
 
   micropython:
     runs-on: ubuntu-24.04
