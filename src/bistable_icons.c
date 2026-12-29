@@ -1,3 +1,4 @@
+/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
 #include "bistable_icons.h"
 
 const uint8_t bi_icons[BI_ICONS_SIZE] = {

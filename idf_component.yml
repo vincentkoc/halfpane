@@ -1,4 +1,4 @@
 version: "0.1.0"
 description: UI that holds still. An adaptive UI kit for e-ink, small screens and DIY hardware.
 url: https://github.com/vincentkoc/bistable
-license: MIT
+license: MIT AND OFL-1.1

@@ -3,12 +3,12 @@ name = "bistable"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.77"
-license = "MIT"
+license = "MIT AND OFL-1.1"
 description = "UI that holds still. An adaptive UI kit for e-ink, small screens and DIY hardware."
 repository = "https://github.com/vincentkoc/bistable"
 categories = ["embedded", "gui", "no-std"]
 keywords = ["eink", "epaper", "embedded", "ui", "oled"]
-include = ["src/**", "csrc/**", "build.rs", "Cargo.toml"]
+include = ["src/**", "csrc/**", "build.rs", "Cargo.toml", "LICENSE", "OFL-JetBrainsMono.txt"]
 publish = false
 
 [features]

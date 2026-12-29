@@ -42,6 +42,7 @@ SHA256 = {
 }
 LANGS = ("zh_hans", "zh_tw", "ja", "ko")
 SMALL, LARGE = (8, 7), (16, 14)
+LICENCE = "/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */\n"
 NOTICE = "Fusion Pixel Font by TakWolf, SIL Open Font License 1.1, see fonts/OFL.txt"
 
 
@@ -140,10 +141,10 @@ def make_icons():
     )
     src = ROOT / "src"
     (src / "bistable_icons.h").write_text(
-        ICON_HEADER.replace("@SIZE@", str(len(data))).replace("@NAMES@", names)
+        LICENCE + ICON_HEADER.replace("@SIZE@", str(len(data))).replace("@NAMES@", names)
     )
     (src / "bistable_icons.c").write_text(
-        f'#include "bistable_icons.h"\n\nconst uint8_t bi_icons[BI_ICONS_SIZE] = {{\n{c_bytes(data)}\n}};\n'
+        LICENCE + f'#include "bistable_icons.h"\n\nconst uint8_t bi_icons[BI_ICONS_SIZE] = {{\n{c_bytes(data)}\n}};\n'
     )
     rust = "\n".join(
         f'/// {name.replace("_", " ").capitalize()}.\npub const {name}: &CStr = c"\\u{{{code:X}}}";'
@@ -350,10 +351,13 @@ def make_smooth(path):
     for i in range(len(signs)):
         out.append(field(np.array(draw(i, fine)) > 127, 16, 14))
     data = pack_smooth(out)
-    (ROOT / "src" / "bistable_smooth.h").write_text(SMOOTH_HEADER % len(data))
-    notice = "Letters from JetBrains Mono, SIL Open Font License 1.1, see fonts/OFL-JetBrainsMono.txt"
+    (ROOT / "src" / "bistable_smooth.h").write_text(LICENCE + SMOOTH_HEADER % len(data))
+    notice = (
+        "Icons: Copyright (c) 2026 Vincent Koc. Letters: Copyright 2020 The JetBrains Mono Project Authors,\n"
+        " * see fonts/OFL-JetBrainsMono.txt. SPDX-License-Identifier: MIT AND OFL-1.1"
+    )
     (ROOT / "src" / "bistable_smooth.c").write_text(
-        f'#include "bistable_smooth.h"\n\n/* {notice} */\nconst uint8_t bi_smooth[BI_SMOOTH_SIZE] = {{\n{c_bytes(data)}\n}};\n'
+        f'/* {notice} */\n#include "bistable_smooth.h"\n\nconst uint8_t bi_smooth[BI_SMOOTH_SIZE] = {{\n{c_bytes(data)}\n}};\n'
     )
     print(f"{len(data):,} bytes")
 

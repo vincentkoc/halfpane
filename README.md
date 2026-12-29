@@ -81,7 +81,7 @@ Every control works by touch, keys, an encoder or a single button.
 | ESP-IDF 5.4.2 | Both examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | E-paper panels | Simulator only |
-| Arduino Mega 2560 | 218 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
+| Arduino Mega 2560 | 224 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
 | Raspberry Pi Pico | All three Arduino sketches build, and so does the TinyGo test. Not yet run on a board |
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
 | TinyGo 0.45 | Same pixels as C on a Mac. Builds for the Pico, ESP32-C3 and ESP32-S3 |
@@ -94,13 +94,13 @@ A program carries only the parts it uses. These are whole programs for a Cortex-
 
 | Program | clang 22 `-Os` | `-Oz` |
 |---|---|---|
-| Text only | 9,914 | 9,714 |
-| One picture | 13,580 | 13,384 |
-| Meter, fader and switch | 16,276 | 15,992 |
-| Eight widgets | 19,680 | 19,304 |
-| Everything | 56,935 | 55,923 |
+| Text only | 9,998 | 9,790 |
+| One picture | 13,664 | 13,460 |
+| Meter, fader and switch | 16,360 | 16,068 |
+| Eight widgets | 19,764 | 19,380 |
+| Everything | 57,185 | 56,137 |
 
-On an ESP32-S3, everything takes 57,651 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960.
+On an ESP32-S3, everything takes 57,860 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960. The six certification marks take 1,072.
 
 This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 
@@ -122,6 +122,16 @@ tools/speed.sh
 
 `tools/sketches.sh` runs the Arduino sketches on your computer. `tools/avr.sh` needs `avr-gcc`, and compares a simulated Mega with your computer. `tools/speed.sh` draws the example pages with your last commit and with your changes, and compares pixels and time.
 
+## Safety
+
+Bistable is not certified for anything. Don't use it where a wrong, late or missing reading could hurt someone, such as in aircraft, vehicles, medical devices or alarms. The flight and health widgets are for simulators, models and hobby projects.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
+
 ## Licence
 
 MIT. Chinese, Japanese and Korean glyphs come from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) under the [SIL Open Font License](fonts/OFL.txt). The smooth letters come from [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) under the [same licence](fonts/OFL-JetBrainsMono.txt).
+
+If your product uses the smooth letters or the Chinese, Japanese or Korean glyphs, include their licence text with it, for example in the manual or on an about page. The same goes for the MIT licence.
+
+QR Code is a registered trademark of DENSO WAVE INCORPORATED. Certification marks belong to their owners.

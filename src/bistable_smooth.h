@@ -1,3 +1,4 @@
+/* Bistable. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
 #ifndef BISTABLE_SMOOTH_H
 #define BISTABLE_SMOOTH_H
 
