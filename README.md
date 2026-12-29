@@ -77,7 +77,7 @@ Every control works by touch, keys, an encoder or a single button. Your program 
 
 | Where | Result |
 |---|---|
-| ESP32-S3, 240×240 ST7789 color screen | An earlier version runs, and its 27 test screens match the desktop build pixel for pixel. Not yet repeated with right-to-left and the read-out |
+| ESP32-S3, 240×240 ST7789 color screen | Runs. 28 test screens match the desktop build pixel for pixel |
 | ESP-IDF 5.4.2 | Both examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | E-paper panels | Simulator only |
@@ -86,7 +86,7 @@ Every control works by touch, keys, an encoder or a single button. Your program 
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
 | TinyGo 0.45 | Same pixels as C on a Mac. Builds for the Pico, ESP32-C3 and ESP32-S3 |
 
-On that ESP32-S3 board, drawing and sending the whole screen takes 14 to 21 ms with smooth letters, depending on the screen. A photo that fills the screen takes 58 ms. Changing one value takes about 3 ms. The example draws one strip [while it sends the one before](docs/guide.md#send-while-drawing). It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
+On that ESP32-S3 board, drawing and sending the whole screen takes 14 to 17 ms with smooth letters, depending on the screen. A photo that fills the screen takes 39 ms. Changing one value takes about 2 ms. The example draws one strip [while it sends the one before](docs/guide.md#send-while-drawing). It runs at 240 MHz and is compiled with `-O2`. A weather screen uses 584 bytes of the memory block.
 
 ### Size
 
@@ -94,13 +94,13 @@ A program carries only the parts it uses. These are whole programs for a Cortex-
 
 | Program | clang 22 `-Os` | `-Oz` |
 |---|---|---|
-| Text only | 10,478 | 10,258 |
-| One picture | 14,196 | 13,980 |
-| Meter, fader and switch | 17,060 | 16,752 |
-| Eight widgets | 20,640 | 20,264 |
-| Everything | 61,323 | 59,940 |
+| Text only | 10,502 | 10,266 |
+| One picture | 14,588 | 14,336 |
+| Meter, fader and switch | 17,048 | 16,684 |
+| Eight widgets | 20,592 | 20,192 |
+| Everything | 61,825 | 60,488 |
 
-On an ESP32-S3, everything takes 62,632 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960. The six certification marks take 1,072.
+On an ESP32-S3, everything takes 63,148 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960. The six certification marks take 1,072.
 
 This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 
