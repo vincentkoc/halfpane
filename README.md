@@ -11,7 +11,7 @@ The core is one C99 file with no dependencies, no heap and no floats. Rust, Go, 
 | For | How |
 |---|---|
 | Arduino IDE | Search for **Halfpane** in the Library Manager |
-| PlatformIO | Add `https://github.com/vincentkoc/halfpane.git` to `lib_deps` |
+| PlatformIO | Add `vincentkoc/Halfpane` to `lib_deps` |
 | ESP-IDF | `idf.py add-dependency "vincentkoc/halfpane"` |
 | Rust | `cargo add halfpane` |
 | Go and TinyGo | `go get github.com/vincentkoc/halfpane/go@latest` |
