@@ -71,17 +71,17 @@ The [guide](docs/guide.md) covers layout, e-paper, input, color, pictures, icons
 | Controls | Fader, Knob, Balance, Ruler, Stepper, Range, XY pad, Pads, List, Select, Input, Steps, Switch, Press |
 | Layout | Rows, Columns, Auto, Group |
 
-Every control works by touch, keys, an encoder or a single button.
+Every control works by touch, keys, an encoder or a single button. Your program can [read out what is on the screen](docs/guide.md#speech-and-screen-readers), and the layout can run [from right to left](docs/guide.md#right-to-left).
 
 ## What has been tested
 
 | Where | Result |
 |---|---|
-| ESP32-S3, 240×240 ST7789 color screen | Runs. 27 test screens match the desktop build pixel for pixel |
+| ESP32-S3, 240×240 ST7789 color screen | An earlier version runs, and its 27 test screens match the desktop build pixel for pixel. Not yet repeated with right-to-left and the read-out |
 | ESP-IDF 5.4.2 | Both examples build |
 | Rust, Go, MicroPython (desktop build), WebAssembly | Same pixels as C |
 | E-paper panels | Simulator only |
-| Arduino Mega 2560 | 224 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
+| Arduino Mega 2560 | 230 test screens match the desktop build on a simulated chip. Two of the three sketches fit and build |
 | Raspberry Pi Pico | All three Arduino sketches build, and so does the TinyGo test. Not yet run on a board |
 | MicroPython native module | Builds for the ESP32-S3. The x86-64 version gives the same pixels as C. Not yet run on a board |
 | TinyGo 0.45 | Same pixels as C on a Mac. Builds for the Pico, ESP32-C3 and ESP32-S3 |
@@ -94,13 +94,13 @@ A program carries only the parts it uses. These are whole programs for a Cortex-
 
 | Program | clang 22 `-Os` | `-Oz` |
 |---|---|---|
-| Text only | 9,998 | 9,790 |
-| One picture | 13,664 | 13,460 |
-| Meter, fader and switch | 16,360 | 16,068 |
-| Eight widgets | 19,764 | 19,380 |
-| Everything | 57,185 | 56,137 |
+| Text only | 10,478 | 10,258 |
+| One picture | 14,196 | 13,980 |
+| Meter, fader and switch | 17,060 | 16,752 |
+| Eight widgets | 20,640 | 20,264 |
+| Everything | 61,323 | 59,940 |
 
-On an ESP32-S3, everything takes 57,860 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960. The six certification marks take 1,072.
+On an ESP32-S3, everything takes 62,633 bytes with gcc 14.2 `-Os`. The icon font adds 2,374 bytes, the smooth letters 14,174 and all 14 drawings 4,960. The six certification marks take 1,072 and the Hebrew letters 276.
 
 This needs `-ffunction-sections` and `--gc-sections`, which Arduino, ESP-IDF and Cargo already use. To save about 1,300 bytes more, [build for one kind of screen](docs/guide.md#make-it-smaller). The target is 24,576 bytes for the eight-widget program, and `tools/size.sh` checks it.
 

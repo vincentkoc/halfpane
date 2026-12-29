@@ -58,6 +58,30 @@ Choosing the field opens a keyboard inside its cell. A large cell shows every ke
 
 If your device has a real keyboard, pass each character to `bi_type` while the field is open. Send 8 to delete and 13 to finish.
 
+## Speech and screen readers
+
+Give the panel a `tell` function and Bistable calls it for each widget on the screen, in order, while you draw. `bi_say` turns that into words, such as `MIX, 40 %` or `FAN, ON`. This speaks the selected control when you move to it or change it:
+
+```c
+static void tell(void *user, const bi_about *about) {
+  static char last[64];
+  char now[64];
+  if (!about->selected) return;
+  bi_say(about, now, sizeof now);
+  if (strcmp(now, last)) speak(strcpy(last, now));
+}
+
+panel.tell = tell;
+```
+
+`speak` is yours: a speech chip, recorded words, or a message to a phone. To read the whole screen, keep every call instead of only the selected one. `bi_about` also holds the kind of widget, its number and limits, and where it is.
+
+A screen reader that moves by itself can call `bi_pick` with the `id` of a control to select it. A `kind` of `BI_IS_BUTTON` or higher is a control.
+
+Graphs and pictures only give their label, so label them. `ON` and `OFF` are always in English. For another language, look at `kind` and `value` and choose your own words.
+
+For people with low vision, raise `zoom`, use a theme with strong contrast, and don't rely on color alone.
+
 ## Send while drawing
 
 If your board can send pixels in the background, for example with DMA, set `BI_TWO_STRIPS`. Bistable then splits the strip in two, and draws into one half while you send the other. Each half must hold at least one row.
@@ -264,7 +288,21 @@ bi_font(&ui, my_font, sizeof my_font);
 bi_value(&ui, "温度", 215, &celsius);
 ```
 
-`--lang` is `zh_hans`, `zh_tw`, `ja` or `ko`. Each character takes 37 bytes, or 9 with `--small`. `--common` includes the everyday set for a language, which takes 88 to 204 kB. A screen can use up to four fonts, counting the icons but not the smooth letters.
+`--lang` is `zh_hans`, `zh_tw`, `ja` or `ko`. Each character takes 37 bytes, or 9 with `--small`. `--common` includes the everyday set for a language, which takes 88 to 204 kB. A screen can use up to five fonts, counting the icons but not the smooth letters.
+
+## Right to left
+
+```c
+#include "bistable_hebrew.h"
+bi_font(&ui, bi_hebrew, sizeof bi_hebrew);
+bi_rtl(&ui, true);
+```
+
+This turns the whole layout around: columns, labels, faders, meters, switches and touch. Numbers and Latin words still read from left to right, on their own or inside Hebrew text. Graphs, dials, maps, step rows and keyboards keep their direction. You can switch at any time between frames.
+
+The Hebrew font has the 27 letters, geresh, gershayim and the shekel sign, without vowel points. To change a letter, edit `fonts/hebrew.txt` and run `tools/font.py hebrew`. The on-screen keyboard only types ASCII.
+
+**Arabic is not supported yet.** The layout turns around, but Arabic letters change shape where they join. Bistable doesn't do that and has no Arabic letters.
 
 ## Make it smaller
 
@@ -281,11 +319,11 @@ Two settings remove more. Give them to the compiler when it builds `bistable.c`:
 
 ## Other languages
 
-**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(bistable::icons::font())` for icons and `ui.font(bistable::smooth())` for smooth letters. Wrap pixels with `Picture::new`.
+**Rust:** add the crate in `rust/`. Implement `Device` for your display, then call `ui.frame`. Call `ui.font(bistable::icons::font())` for icons, `ui.font(bistable::smooth())` for smooth letters and `ui.font(bistable::hebrew())` for Hebrew. Implement `Device::tell` for speech. Wrap pixels with `Picture::new`.
 
-**Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons and `ui.Smooth()` for smooth letters. `NewPicture` copies its pixels, so free it when you are done.
+**Go and TinyGo:** import `github.com/vincentkoc/bistable/go`. Call `ui.Icons()` for icons, `ui.Smooth()` for smooth letters and `ui.Hebrew()` for Hebrew. Add a `Tell` method to your device for speech. `NewPicture` copies its pixels, so free it when you are done.
 
-**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. Add `bistable_art.py` for drawings and `bistable_certs.py` for certification marks. RGB565 screens then get smooth letters on their own. `tools/image.py` writes a picture as a Python module when the output ends in `.py`. The native module leaves them out to save memory.
+**MicroPython:** build `mpy/` into your firmware with `USER_C_MODULES`, and copy `bistable.py` and `bistable_icons.py` to the board. Add `bistable_art.py` for drawings, `bistable_certs.py` for certification marks and `bistable_hebrew.py` for Hebrew. Give your device a `tell` method for speech. RGB565 screens then get smooth letters on their own. `tools/image.py` writes a picture as a Python module when the output ends in `.py`. The native module leaves them out to save memory.
 
 **Arduino:** copy this folder into your libraries folder.
 
