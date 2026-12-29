@@ -1335,9 +1335,10 @@ static void test_paging(void) {
 }
 
 static uint32_t screen_hash(const device *d) {
+  bool layered = d->panel.format == HP_FMT_BWR;
   uint32_t h = 2166136261u;
   for (int y = 0; y < d->panel.h; y++)
-    for (int x = 0; x < d->panel.w; x++) h = hash_byte(h, d->screen[y][x]);
+    for (int x = 0; x < d->panel.w; x++) h = hash_byte(h, layered ? d->next[y][x] | d->red[y][x] << 1 : d->screen[y][x]);
   return h;
 }
 
