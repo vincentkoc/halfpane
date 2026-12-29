@@ -4,13 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   core:
@@ -33,9 +34,6 @@ jobs:
   rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: rust
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi
@@ -44,6 +42,7 @@ jobs:
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
       - run: cargo build --release --all-features --target thumbv6m-none-eabi
+      - run: cargo package --locked
 
   go:
     runs-on: ubuntu-24.04
@@ -55,6 +54,14 @@ jobs:
           go-version: "1.25"
           cache: false
       - run: go vet ./go/...
+      - name: Works after go mod vendor
+        run: |
+          mkdir -p "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          cp "$GITHUB_WORKSPACE/go/parity/main.go" .
+          go mod init example.com/app
+          go mod edit -require github.com/vincentkoc/halfpane@v0.0.0 -replace "github.com/vincentkoc/halfpane=$GITHUB_WORKSPACE"
+          go mod vendor
+          test "$(go run -mod=vendor .)" = "$(cat "$GITHUB_WORKSPACE/test/parity.txt")"
       - run: test "$(go run ./go/parity)" = "$(cat test/parity.txt)"
       - uses: acifani/setup-tinygo@v2
         with:
@@ -86,14 +93,21 @@ jobs:
           make -s -C "$MPY_DIR/ports/unix" -j4 BUILD=build-plain MICROPY_PY_SSL=0 MICROPY_SSL_MBEDTLS=0 MICROPY_PY_FFI=0 MICROPY_PY_BTREE=0 MICROPY_PY_BLUETOOTH=0 FROZEN_MANIFEST=
           make -C mpy ARCH=x64
           "$MPY_DIR/ports/unix/build-plain/micropython" mpy/test_parity.py
-      - name: RP2040, Cortex-M4 and ESP32-C3 modules
-        run: for arch in armv6m armv7emsp rv32imc; do make -C mpy clean ARCH=$arch && make -C mpy ARCH=$arch && ls -l mpy/_halfpane.mpy; done
-      - name: ESP32 and ESP32-S3 module
+      - name: Modules for each processor
         run: |
           curl -fsSL https://github.com/espressif/crosstool-NG/releases/download/esp-14.2.0_20241119/xtensa-esp-elf-14.2.0_20241119-x86_64-linux-gnu.tar.xz | tar -xJ -C .scratch
-          PATH="$PWD/.scratch/xtensa-esp-elf/bin:$PATH" make -C mpy clean ARCH=xtensawin
-          PATH="$PWD/.scratch/xtensa-esp-elf/bin:$PATH" make -C mpy ARCH=xtensawin
-          ls -l mpy/_halfpane.mpy
+          export PATH="$PWD/.scratch/xtensa-esp-elf/bin:$PATH"
+          for arch in armv6m armv7emsp rv32imc xtensawin; do
+            make -C mpy clean ARCH=$arch
+            make -C mpy ARCH=$arch
+            mkdir -p "modules/$arch" && cp mpy/_halfpane.mpy "modules/$arch/"
+          done
+          python3 tools/mip.py modules build/mip v0.0.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: micropython-modules
+          path: modules
+          retention-days: 7
 
   arduino:
     runs-on: ubuntu-24.04
@@ -116,6 +130,32 @@ jobs:
       - run: arduino-cli core update-index && arduino-cli core install "${{ matrix.core }}"
       - run: arduino-cli lib install "${{ matrix.libs }}"
       - run: arduino-cli compile --warnings default -b "${{ matrix.board }}" --library Halfpane "Halfpane/examples/${{ matrix.sketch }}"
+
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Halfpane
+      - run: Halfpane/tools/version.py
+      - name: keywords.txt is up to date
+        run: Halfpane/tools/keywords.py && git -C Halfpane diff --exit-code
+      - uses: arduino/arduino-lint-action@v2
+        with:
+          path: Halfpane
+          library-manager: submit
+          compliance: specification
+      - run: pip install --break-system-packages platformio==6.2.0 idf-component-manager==3.1.3
+      - name: PlatformIO package holds only the library
+        run: |
+          pio pkg pack -o pio.tar.gz Halfpane
+          tar tzf pio.tar.gz | sort
+          ! tar tzf pio.tar.gz | grep -E '^(\./)?(site|test|tools|rust|go|mpy)/'
+      - name: ESP-IDF package holds only the library
+        run: |
+          cd Halfpane && compote component pack --name halfpane --dest-dir ../idf
+          ! find ../idf -type d | grep -E '/(site|test|tools|rust|go|mpy)$'
 
   avr:
     runs-on: ubuntu-24.04
@@ -142,5 +182,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq clang lld
+      - run: node tools/site.mjs --check
       - run: OUT=build/halfpane.wasm tools/wasm.sh
       - run: node test/web.mjs build/halfpane.wasm && node test/web.mjs site/halfpane.wasm

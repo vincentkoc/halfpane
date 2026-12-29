@@ -1,0 +1,35 @@
+name: Something is wrong
+description: A bug, a crash or a screen that looks wrong
+body:
+  - type: input
+    id: board
+    attributes:
+      label: Board and screen
+      placeholder: ESP32-S3 with a 2.9-inch black and white e-paper panel, SSD1680
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Halfpane version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options: [C or C++, Arduino, ESP-IDF, Rust, Go or TinyGo, MicroPython, Website]
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Add a photo if it is about how something looks.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Smallest program that shows it
+      render: c
