@@ -1445,18 +1445,18 @@ SHARED void ticks(hp_ui *ui, int x, int y, int w, int h) {
 }
 
 static int fitting(const hp_ui *ui, const char *s, int size, int max_w, int *bytes) {
-  int w = 0, space = imax(size, 1), g, word_w = 0, word = 0;
+  int w = 0, space = imax(size, 1), g, word_w = 0, whole = 0;
   *bytes = 0;
   while (s && (g = next_glyph(ui, &s)) >= 0) {
     int step = size ? advance_of(g) * size : 4;
     if (!g) {
       word_w = w;
-      word = *bytes;
+      whole = *bytes;
     }
     if (w + step - space > max_w) {
-      if (word) {
+      if (whole) {
         w = word_w;
-        *bytes = word;
+        *bytes = whole;
       }
       break;
     }

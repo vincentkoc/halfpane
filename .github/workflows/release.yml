@@ -49,6 +49,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Halfpane ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*
           gh release edit "$GITHUB_REF_NAME" --draft=false
 
@@ -59,7 +62,7 @@ jobs:
     steps:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.25"
+          go-version: "1.26"
           cache: false
       - run: GOPROXY=https://proxy.golang.org go list -m "github.com/vincentkoc/halfpane@$GITHUB_REF_NAME"
 

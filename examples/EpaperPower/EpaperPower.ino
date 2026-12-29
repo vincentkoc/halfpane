@@ -1,9 +1,9 @@
 #include <GxEPD2_BW.h>
 #include <halfpane.h>
 
-const int CS = 5, DC = 17, RST = 16, BUSY = 4;
+const int PIN_CS = 5, PIN_DC = 17, PIN_RST = 16, PIN_BUSY = 4;
 
-GxEPD2_290_GDEY029T94 epd(CS, DC, RST, BUSY);
+GxEPD2_290_GDEY029T94 epd(PIN_CS, PIN_DC, PIN_RST, PIN_BUSY);
 hp_ui ui;
 hp_panel panel;
 uint32_t memory[512];

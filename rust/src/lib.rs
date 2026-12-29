@@ -1609,19 +1609,23 @@ impl<'f> Frame<'f> {
 
     control!(
         /// A slider.
-        fader, hp_fader
+        fader,
+        hp_fader
     );
     control!(
         /// A tall ruler with a tag that carries the number.
-        ruler, hp_ruler
+        ruler,
+        hp_ruler
     );
     control!(
         /// A dial.
-        knob, hp_knob
+        knob,
+        hp_knob
     );
     control!(
         /// A number with minus and plus.
-        stepper, hp_stepper
+        stepper,
+        hp_stepper
     );
 
     /// Two values on a pad.
