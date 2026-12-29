@@ -1,4 +1,4 @@
-#ifdef BISTABLE_NATMOD
+#ifdef HALFPANE_NATMOD
 #include "py/dynruntime.h"
 #else
 #include "py/runtime.h"
@@ -7,7 +7,7 @@
 #include "../src/halfpane_icons.h"
 #include "../src/halfpane_smooth.h"
 
-#ifdef BISTABLE_NATMOD
+#ifdef HALFPANE_NATMOD
 void *memset(void *s, int c, size_t n) {
   volatile unsigned char *p = s;
   while (n--) *p++ = (unsigned char)c;
@@ -133,7 +133,7 @@ static mp_obj_t font(mp_obj_t o, mp_obj_t data) {
   hp_ui *ui = &screen_of(o)->ui;
   if (data == mp_const_none) return mp_obj_new_bool(hp_font(ui, hp_icons, HP_ICONS_SIZE));
   if (data == mp_const_true) {
-#ifdef BISTABLE_NATMOD
+#ifdef HALFPANE_NATMOD
     return mp_const_false;
 #else
     return mp_obj_new_bool(hp_font(ui, hp_smooth, HP_SMOOTH_SIZE));
@@ -464,7 +464,7 @@ static mp_obj_t widget(size_t n, const mp_obj_t *a) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(widget_obj, 4, 9, widget);
 
-#ifdef BISTABLE_NATMOD
+#ifdef HALFPANE_NATMOD
 mp_obj_t mpy_init(mp_obj_fun_bc_t *self, size_t n_args, size_t n_kw, mp_obj_t *args) {
   MP_DYNRUNTIME_INIT_ENTRY
   mp_store_global(MP_QSTR_size, MP_OBJ_FROM_PTR(&size_obj));
@@ -482,7 +482,7 @@ mp_obj_t mpy_init(mp_obj_fun_bc_t *self, size_t n_args, size_t n_kw, mp_obj_t *a
 }
 #else
 static const mp_rom_map_elem_t globals_table[] = {
-    {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__bistable)},
+    {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__halfpane)},
     {MP_ROM_QSTR(MP_QSTR_size), MP_ROM_PTR(&size_obj)},
     {MP_ROM_QSTR(MP_QSTR_init), MP_ROM_PTR(&init_obj)},
     {MP_ROM_QSTR(MP_QSTR_font), MP_ROM_PTR(&font_obj)},
@@ -497,9 +497,9 @@ static const mp_rom_map_elem_t globals_table[] = {
 };
 static MP_DEFINE_CONST_DICT(globals, globals_table);
 
-const mp_obj_module_t bistable_module = {
+const mp_obj_module_t halfpane_module = {
     .base = {&mp_type_module},
     .globals = (mp_obj_dict_t *)&globals,
 };
-MP_REGISTER_MODULE(MP_QSTR__bistable, bistable_module);
+MP_REGISTER_MODULE(MP_QSTR__halfpane, halfpane_module);
 #endif

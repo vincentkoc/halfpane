@@ -87,13 +87,13 @@ jobs:
           make -C mpy ARCH=x64
           "$MPY_DIR/ports/unix/build-plain/micropython" mpy/test_parity.py
       - name: RP2040, Cortex-M4 and ESP32-C3 modules
-        run: for arch in armv6m armv7emsp rv32imc; do make -C mpy clean ARCH=$arch && make -C mpy ARCH=$arch && ls -l mpy/_bistable.mpy; done
+        run: for arch in armv6m armv7emsp rv32imc; do make -C mpy clean ARCH=$arch && make -C mpy ARCH=$arch && ls -l mpy/_halfpane.mpy; done
       - name: ESP32 and ESP32-S3 module
         run: |
           curl -fsSL https://github.com/espressif/crosstool-NG/releases/download/esp-14.2.0_20241119/xtensa-esp-elf-14.2.0_20241119-x86_64-linux-gnu.tar.xz | tar -xJ -C .scratch
           PATH="$PWD/.scratch/xtensa-esp-elf/bin:$PATH" make -C mpy clean ARCH=xtensawin
           PATH="$PWD/.scratch/xtensa-esp-elf/bin:$PATH" make -C mpy ARCH=xtensawin
-          ls -l mpy/_bistable.mpy
+          ls -l mpy/_halfpane.mpy
 
   arduino:
     runs-on: ubuntu-24.04

@@ -2,7 +2,7 @@
 
 from array import array
 
-import _bistable as _b
+import _halfpane as _b
 
 MONO, MONO_PAGES, GRAY2, BLACK_RED, RGB565, INK_BYTES, INDEX2, INDEX4 = range(8)
 DARK, LIGHT, AMBER = range(3)
@@ -65,7 +65,7 @@ class UI:
     ``tell(said, id, kind, value, second, selected, editing, area)``. It is called for each widget on the
     screen, in order, while you draw. ``said`` is all of it in words, and a ``kind`` from ``BUTTON`` on is
     a control. Color screens get smooth letters
-    when Bistable is built into the firmware.
+    when Halfpane is built into the firmware.
 
     Color e-paper refreshes as a whole and rests 180 seconds between refreshes. All e-paper refreshes
     once a day. ``full_only``, ``rest_ms`` and ``renew_ms`` change that, and a warning is printed when
@@ -104,7 +104,7 @@ class UI:
                            (2, "e-paper should refresh at least once a day (renew_ms)"),
                            (4, "ghosts are never cleared, or this panel should only refresh as a whole (full_only)")):
             if risks & bit:
-                print("bistable: check your panel's data sheet,", about)
+                print("halfpane: check your panel's data sheet,", about)
         self._fonts = []
         self._drawn = []
         self._drawing = []
@@ -284,7 +284,7 @@ class UI:
         return bytes(buffer).split(b"\0", 1)[0].decode()
 
     def art(self, label, art, frame=0, **opt):
-        """A drawing from bistable_art, or your own (bits, width, height, frames), one bit per pixel."""
+        """A drawing from halfpane_art, or your own (bits, width, height, frames), one bit per pixel."""
         self._drawing.append(art[0])
         self._w(46, label, opt, art[0], art[1], art[2], art[3], frame)
 

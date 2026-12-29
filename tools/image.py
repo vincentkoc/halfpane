@@ -75,7 +75,7 @@ def main():
         out.write_bytes(data)
     elif out.suffix == ".py":
         rows = "\n".join(f"    {bytes(data[i:i + 32])!r}" for i in range(0, len(data), 32))
-        out.write_text(f"import bistable\n\n{name} = bistable.Picture(\n{rows},\n    {w}, {h}, bistable.{kind[3:]})\n")
+        out.write_text(f"import halfpane\n\n{name} = halfpane.Picture(\n{rows},\n    {w}, {h}, halfpane.{kind[3:]})\n")
     else:
         rows = ",\n    ".join(",".join(map(str, data[i : i + 40])) for i in range(0, len(data), 40))
         out.write_text(f"static const uint8_t {name}_px[{len(data)}] = {{\n    {rows}}};\n"

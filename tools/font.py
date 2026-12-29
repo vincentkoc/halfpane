@@ -156,7 +156,7 @@ def make_icons():
     go = "\n".join(f'\tIcon{title(name).ljust(widest)} = "\\u{code:X}"' for code, name, _ in icons)
     (ROOT / "go" / "icons.go").write_text(f"package halfpane\n\n// Icons to use in any text after calling UI.Icons.\nconst (\n{go}\n)\n")
     py = "\n".join(f'{name} = "\\u{code:x}"' for code, name, _ in icons)
-    (ROOT / "mpy" / "bistable_icons.py").write_text(f'"""Icons to use in any text."""\n\n{py}\n')
+    (ROOT / "mpy" / "halfpane_icons.py").write_text(f'"""Icons to use in any text."""\n\n{py}\n')
     print(f"{len(icons)} icons, {len(data)} bytes")
 
 

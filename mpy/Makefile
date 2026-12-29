@@ -1,9 +1,9 @@
-MOD = _bistable
-SRC = bistable_mp.c core.c
+MOD = _halfpane
+SRC = halfpane_mp.c core.c
 ARCH ?= x64
 LINK_RUNTIME = 1
-CFLAGS_EXTRA = -DBISTABLE_NATMOD
-CFLAGS += -DBISTABLE_NATMOD
+CFLAGS_EXTRA = -DHALFPANE_NATMOD
+CFLAGS += -DHALFPANE_NATMOD
 include $(MPY_DIR)/py/dynruntime.mk
 
-$(BUILD)/core.o $(BUILD)/bistable_mp.o: $(wildcard ../src/*)
+$(BUILD)/core.o $(BUILD)/halfpane_mp.o: $(wildcard ../src/*)

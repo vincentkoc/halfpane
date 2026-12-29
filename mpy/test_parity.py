@@ -1,7 +1,7 @@
 import sys
 
 sys.path.insert(0, "mpy")
-import bistable
+import halfpane
 
 
 class Hash:
@@ -14,7 +14,7 @@ class Hash:
 
 
 device = Hash()
-ui = bistable.UI(device, 296, 128)
+ui = halfpane.UI(device, 296, 128)
 ui.begin(0)
 with ui.rows(2):
     with ui.cols(3):
@@ -26,13 +26,13 @@ with ui.rows(2):
         assert ui.select("MODE", 1, ("A", "B", "C")) == 1
         assert ui.fader("MIX", 40, 0, 100) == 40
         ui.lamp("LINK", True)
-assert ui.end() == bistable.DREW
+assert ui.end() == halfpane.DREW
 want = open("test/parity.txt").read().strip()
 got = "%08x" % device.value
 assert got == want, (got, want)
 
 level = 40
-for key in (None, bistable.NEXT, bistable.OK, bistable.NEXT, bistable.OK):
+for key in (None, halfpane.NEXT, halfpane.OK, halfpane.NEXT, halfpane.OK):
     if key is not None:
         ui.key(key)
     ui.begin(0)
@@ -41,11 +41,11 @@ for key in (None, bistable.NEXT, bistable.OK, bistable.NEXT, bistable.OK):
         event = ui.event
         with ui.cols(4):
             ui.spark("S", (1, 5, 2, 9), history=None)
-            ui.scope("R", ((10, 20, bistable.PLUS, bistable.INK),), 30)
-            ui.timeline(("X", "Y"), ((3, 1, bistable.TICK, bistable.A),), 0, 9, 4)
+            ui.scope("R", ((10, 20, halfpane.PLUS, halfpane.INK),), 30)
+            ui.timeline(("X", "Y"), ((3, 1, halfpane.TICK, halfpane.A),), 0, 9, 4)
             assert ui.xy("P", 1, 2, 0, 9) == (1, 2)
     ui.end()
-assert level == 41 and event == bistable.COMMITTED
+assert level == 41 and event == halfpane.COMMITTED
 
 try:
     ui.begin(0)
@@ -57,18 +57,18 @@ except ValueError:
     pass
 print("ok micropython", got)
 
-ui = bistable.UI(Hash(), 160, 80, format=bistable.RGB565, colors=bistable.LIGHT)
-import bistable_icons as icons
+ui = halfpane.UI(Hash(), 160, 80, format=halfpane.RGB565, colors=halfpane.LIGHT)
+import halfpane_icons as icons
 
 ui.begin(0)
 with ui.rows((-9, 1, 1)):
     ui.status("KITCHEN", ("09:41", icons.WIFI_3, icons.BATTERY_2))
-    ui.icon(icons.SUN, "SUNNY", ink=bistable.B)
+    ui.icon(icons.SUN, "SUNNY", ink=halfpane.B)
     assert ui.steps("KCK", 0x11, 16, 3) == 0x11
-assert ui.end() == bistable.DREW
+assert ui.end() == halfpane.DREW
 print("ok micropython icons")
 
-ui = bistable.UI(Hash(), 320, 240, format=bistable.RGB565, memory=4096, rows=4)
+ui = halfpane.UI(Hash(), 320, 240, format=halfpane.RGB565, memory=4096, rows=4)
 ui.begin(0)
 with ui.auto(12, 70, 40):
     ui.gauge("CPU", 40, 0, 100)
@@ -83,16 +83,16 @@ with ui.auto(12, 70, 40):
     assert ui.list("MODE", 1, ("A", "B", "C")) == 1
     assert ui.pads("PADS", ("1", "2", "3", "4"), 2) == -1
     assert ui.range("LOOP", 20, 80, 0, 100) == (20, 80)
-assert ui.end() == bistable.DREW
+assert ui.end() == halfpane.DREW
 print("ok micropython widgets")
 
 import gc
 
-ui = bistable.UI(Hash(), 320, 240, memory=4096)
-photo = bistable.Picture(bytes(range(200)) * 6, 40, 30, bistable.PIC_GRAY)
+ui = halfpane.UI(Hash(), 320, 240, memory=4096)
+photo = halfpane.Picture(bytes(range(200)) * 6, 40, 30, halfpane.PIC_GRAY)
 ready = ui.dither(photo, 100, 60)
-assert (ready.width, ready.height, ready.format) == (80, 60, bistable.PIC_CODES)
-for now, want in enumerate((bistable.DREW, bistable.IDLE, bistable.DREW)):
+assert (ready.width, ready.height, ready.format) == (80, 60, halfpane.PIC_CODES)
+for now, want in enumerate((halfpane.DREW, halfpane.IDLE, halfpane.DREW)):
     photo.stamp = now // 2
     ui.begin(now)
     with ui.auto(5, 90, 90):
@@ -105,18 +105,18 @@ for now, want in enumerate((bistable.DREW, bistable.IDLE, bistable.DREW)):
     assert ui.end() == want
 try:
     ui.begin(9)
-    ui.image(None, bistable.Picture(b"abc", 40, 30))
+    ui.image(None, halfpane.Picture(b"abc", 40, 30))
     raise SystemExit("a short picture was accepted")
 except ValueError:
     pass
-color = bistable.UI(Hash(), 320, 240, format=bistable.RGB565)
+color = halfpane.UI(Hash(), 320, 240, format=halfpane.RGB565)
 assert color.dither(photo, 100, 60) is photo
 print("ok micropython pictures")
 
-ui = bistable.UI(Hash(), 320, 240, memory=4096)
-band = bistable.Picture(bytearray(32 * 8), 32, 8, bistable.PIC_GRAY)
+ui = halfpane.UI(Hash(), 320, 240, memory=4096)
+band = halfpane.Picture(bytearray(32 * 8), 32, 8, halfpane.PIC_GRAY)
 name = "ab"
-for now, want in enumerate((bistable.DREW, bistable.DREW, bistable.WAITING)):
+for now, want in enumerate((halfpane.DREW, halfpane.DREW, halfpane.WAITING)):
     if now == 1:
         band.pixels[33] = 255
         ui.touch(20, 180, True)
@@ -129,18 +129,18 @@ for now, want in enumerate((bistable.DREW, bistable.DREW, bistable.WAITING)):
         with ui.cols(2):
             ui.waterfall("BAND", band, 3)
             ui.callout(0, 0, (("HZ", "440"),))
-            ui.trail(None, ((-50, -50, 0, 0), (0, 20, 0, 0), (60, 40, bistable.DIAMOND, bistable.D)))
+            ui.trail(None, ((-50, -50, 0, 0), (0, 20, 0, 0), (60, 40, halfpane.DIAMOND, halfpane.D)))
         name = ui.input("NAME", name, 3)
         event = ui.event
     assert ui.end() == want
-assert name == "abd" and event == bistable.COMMITTED, name
+assert name == "abd" and event == halfpane.COMMITTED, name
 print("ok micropython text")
 
-import bistable_art as art
+import halfpane_art as art
 
-ui = bistable.UI(Hash(), 320, 240, memory=8192)
+ui = halfpane.UI(Hash(), 320, 240, memory=8192)
 square = (b"\xf0\x90\x90\xf0\x00\x60\x60\x00", 4, 4, 2)
-for now, want in enumerate((bistable.DREW, bistable.IDLE, bistable.DREW)):
+for now, want in enumerate((halfpane.DREW, halfpane.IDLE, halfpane.DREW)):
     ui.begin(now)
     with ui.auto(12, 70, 50):
         ui.plate("TR", "4", "ST")
@@ -174,12 +174,12 @@ print("ok micropython studio")
 
 class Listener(Hash):
     def tell(self, said, id, kind, value, second, selected, editing, area):
-        self.heard.append((said, id, kind >= bistable.BUTTON, selected))
+        self.heard.append((said, id, kind >= halfpane.BUTTON, selected))
 
 
 for rtl in (False, True):
     device = Listener()
-    ui = bistable.UI(device, 128, 64, bistable.MONO_PAGES)
+    ui = halfpane.UI(device, 128, 64, halfpane.MONO_PAGES)
     ui.rtl(rtl)
     for step in range(2):
         device.heard = []
