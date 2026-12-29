@@ -54,13 +54,19 @@
     </div>
   </section>
 
+  <section class="makers">
+    <p>适用于以下厂商的开发板。目前已在一块 ESP32-S3 开发板、Adafruit MagTag 和 Seeed 7.5 英寸电子纸屏上实际运行。</p>
+    <ul id="makers"></ul>
+    <p class="note">所有名称归各自所有者所有，他们与 Halfpane 无关。</p>
+  </section>
+
   <section id="paper">
     <h2>为电子纸而做</h2>
     <div class="split">
       <div class="prose">
         <p>电子纸断电后仍能保留画面，但每次更新都要花时间，还会留下淡淡的残影。Halfpane 会等控件停止变化，只发送改动的部分，并在残影累积后执行一次全刷。</p>
-        <p>这块面板只有一个按钮。短按移到下一个控件；长按选中它，之后短按改变数值，再次长按确认。</p>
-        <button id="one" type="button">按钮</button>
+        <p>很多电子纸设备只有一个按键，所以一个按键就能操作所有控件。用这台设备上的圆形按键试试。</p>
+        <ol class="ways"><li>轻按，移到下一个控件。</li><li>长按，选中它。</li><li>轻按，修改数值。</li><li>再次长按，确认并放开。</li></ol>
         <dl class="facts">
           <div><dt>当前状态</dt><dd id="now">保持</dd></div>
           <div><dt>局部刷新</dt><dd id="partial">0</dd></div>
@@ -68,7 +74,7 @@
           <div><dt>最近更新</dt><dd id="area">100%</dd></div>
         </dl>
       </div>
-      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="模拟电子纸面板上的恒温器"></canvas></div><figcaption>296×128，黑白</figcaption></figure>
+      <figure class="stage"><div class="gadget"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="模拟电子纸面板上的恒温器"></canvas></div><button id="one" type="button"><i></i><span>轻按或长按</span></button></div><figcaption>296×128，黑白</figcaption></figure>
     </div>
     <h3>同一个仪表的五种尺寸</h3>
     <div class="ladder" id="ladder"></div>
@@ -140,8 +146,7 @@
 <p id="keys" class="unseen">方向键在控件之间移动。按回车键选中控件，用方向键调整，再按回车键确认。</p>
 <p id="say" class="unseen" aria-live="polite"></p>
 <footer>
-  <p>由 <a href="https://vincent.build/">Vincent Builds</a> 制作。以 MIT 许可证免费使用。</p>
-  <p><a href="https://github.com/vincentkoc/halfpane">GitHub 上的 Halfpane</a></p>
+  <p>由 <a class="web" href="https://vincent.build/">Vincent Koc</a> 制作，前往 <a class="github" href="https://github.com/vincentkoc/halfpane">GitHub 上的 Halfpane</a> 获取。以 MIT 许可证免费使用。</p>
   <nav class="langs" aria-label="语言"><a href="../" lang="en" hreflang="en">English</a><a href="./" aria-current="page" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="../fr/" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="../ru/" lang="ru" hreflang="ru">Русский</a></nav>
 </footer>
 </body>

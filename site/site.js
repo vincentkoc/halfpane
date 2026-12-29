@@ -1,4 +1,4 @@
-import { ALBUM, CARDS, CATALOG, MARKED, MARKS, PANELS, RECIPES, SIZES, VIEWS, samples } from "./catalog.js";
+import { ALBUM, BOARDS, CARDS, CATALOG, MAKERS, MARKED, MARKS, PANELS, RECIPES, SIZES, VIEWS, samples } from "./catalog.js";
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const screens = [];
@@ -315,6 +315,7 @@ grip.addEventListener("pointerdown", (e) => {
 });
 grip.addEventListener("pointermove", (e) => {
   if (!grab || !grip.hasPointerCapture(e.pointerId)) return;
+  grip.classList.add("used");
   resize(grab.w + (e.clientX - grab.x) / DOT(), grab.h + (e.clientY - grab.y) / DOT());
 });
 grip.addEventListener("lostpointercapture", () => (grab = null));
@@ -322,11 +323,18 @@ grip.addEventListener("keydown", (e) => {
   const by = { ArrowRight: [8, 0], ArrowLeft: [-8, 0], ArrowDown: [0, 8], ArrowUp: [0, -8] }[e.key];
   if (!by) return;
   e.preventDefault();
+  grip.classList.add("used");
   resize(hero.dots[0] + by[0], hero.dots[1] + by[1]);
 });
 
 const paperStage = document.querySelector("#paper .stage");
-const paper = touchable(new Screen(document.querySelector("#epaper"), "epaper", 2, () => [296, 128, Math.min((room(paperStage) - BEZEL) / 296, 2.5)], { follow: false }));
+const gadget = document.querySelector(".gadget");
+const besides = () => {
+  const style = getComputedStyle(gadget), key = gadget.querySelector("button");
+  const edges = gadget.offsetWidth - gadget.clientWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  return edges + (style.flexDirection === "row" ? key.offsetWidth + parseFloat(style.columnGap) : 0);
+};
+const paper = touchable(new Screen(document.querySelector("#epaper"), "epaper", 2, () => [296, 128, Math.min((room(paperStage) - BEZEL - besides()) / 296, 2.5)], { follow: false }));
 const one = document.querySelector("#one");
 const press = (down) => {
   ui.button(paper.id, down ? 1 : 0, time());
@@ -434,7 +442,7 @@ const panels = document.querySelector("#panel-list");
 for (const [name, about, kind, h, scene] of PANELS) {
   const figure = make(`<figure class="panel"><figcaption><b>${t(name)}</b><span>${t(about)}</span></figcaption><div class="device"><canvas tabindex="0" role="application" aria-label="${t(name)}"></canvas></div></figure>`);
   panels.append(figure);
-  touchable(new Screen(figure.querySelector("canvas"), kind, scene, fill(panels, kind === "six" ? 400 : 720, h)));
+  touchable(new Screen(figure.querySelector("canvas"), kind, scene, fill(panels, 720, h)));
 }
 
 const view = document.querySelector("#view");
@@ -461,11 +469,13 @@ menu.addEventListener("change", () => show(menu.value, true));
 arrange(screens);
 show(new URL(location).searchParams.get("view") || "");
 
-const mark = (name) => {
-  const rows = MARKS[name].trim().split("\n");
+const mark = (picture) => {
+  const rows = picture.trim().split("\n");
   const runs = rows.flatMap((row, y) => Array.from(row.matchAll(/#+/g), (m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`));
-  return `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${runs.join("")}"/></svg>`;
+  return `<svg viewBox="0 0 ${rows.length} ${rows.length}" aria-hidden="true"><path d="${runs.join("")}"/></svg>`;
 };
+const makers = document.querySelector("#makers");
+for (const [name, board] of MAKERS) makers.append(make(`<li>${mark(BOARDS[name])}<b translate="no">${name}</b><span>${t(board)}</span></li>`));
 const tabs = document.querySelector("#tabs");
 const sample = document.querySelector("#sample code");
 const choose = (name, focus) => {
@@ -482,7 +492,7 @@ for (const name of Object.keys(samples)) {
   tab.type = "button";
   tab.role = "tab";
   tab.dataset.name = name;
-  tab.innerHTML = MARKED[name].map(mark).join("");
+  tab.innerHTML = MARKED[name].map((m) => mark(MARKS[m])).join("");
   tab.append(t(name));
   tab.setAttribute("aria-controls", "sample");
   tab.addEventListener("click", () => choose(name));

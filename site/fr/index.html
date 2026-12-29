@@ -54,13 +54,19 @@
     </div>
   </section>
 
+  <section class="makers">
+    <p>Conçu pour les cartes de ces fabricants. Il a fonctionné jusqu’ici sur une carte ESP32-S3, un Adafruit MagTag et l’écran à papier électronique de 7,5 pouces de Seeed.</p>
+    <ul id="makers"></ul>
+    <p class="note">Tous les noms appartiennent à leurs propriétaires, qui n’ont aucun lien avec Halfpane.</p>
+  </section>
+
   <section id="paper">
     <h2>Conçu pour le papier électronique</h2>
     <div class="split">
       <div class="prose">
         <p>Le papier électronique garde son image sans courant, mais chaque mise à jour prend du temps et laisse une légère trace. Halfpane attend qu’une commande cesse de bouger, n’envoie que la partie modifiée et lance un rafraîchissement complet quand les traces s’accumulent.</p>
-        <p>Ce panneau n’a qu’un bouton. Un appui court passe à la commande suivante. Un appui long la sélectionne, les appuis courts changent sa valeur et un autre appui long la valide.</p>
-        <button id="one" type="button">Bouton</button>
+        <p>Beaucoup d’appareils à papier électronique n’ont qu’un bouton. Un seul bouton suffit donc pour tous les réglages. Essayez avec le bouton rond de celui-ci.</p>
+        <ol class="ways"><li>Appuyez pour passer au réglage suivant.</li><li>Maintenez pour le sélectionner.</li><li>Appuyez pour le modifier.</li><li>Maintenez à nouveau pour le valider.</li></ol>
         <dl class="facts">
           <div><dt>État</dt><dd id="now">Au repos</dd></div>
           <div><dt>Rafraîchissements partiels</dt><dd id="partial">0</dd></div>
@@ -68,7 +74,7 @@
           <div><dt>Dernière mise à jour</dt><dd id="area">100%</dd></div>
         </dl>
       </div>
-      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Thermostat sur un écran à papier électronique simulé"></canvas></div><figcaption>296×128, noir et blanc</figcaption></figure>
+      <figure class="stage"><div class="gadget"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Thermostat sur un écran à papier électronique simulé"></canvas></div><button id="one" type="button"><i></i><span>Appuyez ou maintenez</span></button></div><figcaption>296×128, noir et blanc</figcaption></figure>
     </div>
     <h3>Le même indicateur en cinq tailles</h3>
     <div class="ladder" id="ladder"></div>
@@ -140,8 +146,7 @@
 <p id="keys" class="unseen">Les flèches passent d’une commande à l’autre. Entrée en sélectionne une, les flèches la modifient et Entrée la valide.</p>
 <p id="say" class="unseen" aria-live="polite"></p>
 <footer>
-  <p>Réalisé par <a href="https://vincent.build/">Vincent Builds</a>. Utilisation gratuite sous licence MIT.</p>
-  <p><a href="https://github.com/vincentkoc/halfpane">Halfpane sur GitHub</a></p>
+  <p>Créé par <a class="web" href="https://vincent.build/">Vincent Koc</a>. Obtenez <a class="github" href="https://github.com/vincentkoc/halfpane">Halfpane sur GitHub</a>. Utilisation gratuite sous licence MIT.</p>
   <nav class="langs" aria-label="Langue"><a href="../" lang="en" hreflang="en">English</a><a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="./" aria-current="page" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="../ru/" lang="ru" hreflang="ru">Русский</a></nav>
 </footer>
 </body>

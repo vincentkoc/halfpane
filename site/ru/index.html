@@ -54,13 +54,19 @@
     </div>
   </section>
 
+  <section class="makers">
+    <p>Создан для плат этих производителей. Пока он работал на плате ESP32-S3, Adafruit MagTag и 7,5-дюймовой панели Seeed.</p>
+    <ul id="makers"></ul>
+    <p class="note">Все названия принадлежат их владельцам, которые не связаны с Halfpane.</p>
+  </section>
+
   <section id="paper">
     <h2>Создано для электронной бумаги</h2>
     <div class="split">
       <div class="prose">
         <p>Электронная бумага хранит изображение без питания, но каждое обновление занимает время и оставляет слабый след. Halfpane ждёт, пока элемент перестанет меняться, отправляет только изменившуюся часть и полностью обновляет экран, когда следы накапливаются.</p>
-        <p>У этой панели одна кнопка. Короткое нажатие переходит к следующему элементу. Долгое выбирает его, короткие меняют значение, ещё одно долгое подтверждает.</p>
-        <button id="one" type="button">Кнопка</button>
+        <p>У многих устройств с электронной бумагой всего одна кнопка, поэтому одной кнопкой можно управлять всем. Попробуйте круглую кнопку на этом устройстве.</p>
+        <ol class="ways"><li>Нажмите, чтобы перейти к следующему элементу.</li><li>Удерживайте, чтобы выбрать его.</li><li>Нажмите, чтобы изменить значение.</li><li>Удерживайте ещё раз, чтобы сохранить.</li></ol>
         <dl class="facts">
           <div><dt>Состояние</dt><dd id="now">Без изменений</dd></div>
           <div><dt>Частичные обновления</dt><dd id="partial">0</dd></div>
@@ -68,7 +74,7 @@
           <div><dt>Последнее обновление</dt><dd id="area">100%</dd></div>
         </dl>
       </div>
-      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Термостат на имитации панели с электронной бумагой"></canvas></div><figcaption>296×128, чёрно-белый</figcaption></figure>
+      <figure class="stage"><div class="gadget"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="Термостат на имитации панели с электронной бумагой"></canvas></div><button id="one" type="button"><i></i><span>Нажмите или удерживайте</span></button></div><figcaption>296×128, чёрно-белый</figcaption></figure>
     </div>
     <h3>Один индикатор в пяти размерах</h3>
     <div class="ladder" id="ladder"></div>
@@ -140,8 +146,7 @@
 <p id="keys" class="unseen">Стрелки переключают элементы. Enter выбирает элемент, стрелки меняют его, Enter подтверждает.</p>
 <p id="say" class="unseen" aria-live="polite"></p>
 <footer>
-  <p>Автор: <a href="https://vincent.build/">Vincent Builds</a>. Бесплатно по лицензии MIT.</p>
-  <p><a href="https://github.com/vincentkoc/halfpane">Halfpane на GitHub</a></p>
+  <p>Автор: <a class="web" href="https://vincent.build/">Vincent Koc</a>. Скачать: <a class="github" href="https://github.com/vincentkoc/halfpane">Halfpane на GitHub</a>. Бесплатно по лицензии MIT.</p>
   <nav class="langs" aria-label="Язык"><a href="../" lang="en" hreflang="en">English</a><a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="../fr/" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="./" aria-current="page" lang="ru" hreflang="ru">Русский</a></nav>
 </footer>
 </body>

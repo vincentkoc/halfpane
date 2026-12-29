@@ -54,13 +54,19 @@
     </div>
   </section>
 
+  <section class="makers">
+    <p>次のメーカーのボードで使えるように作っています。これまでに ESP32-S3 ボード、Adafruit MagTag、Seeed の 7.5 インチ電子ペーパーで動作しました。</p>
+    <ul id="makers"></ul>
+    <p class="note">名称はすべて各所有者のものです。各社は Halfpane に関わっていません。</p>
+  </section>
+
   <section id="paper">
     <h2>電子ペーパーのために</h2>
     <div class="split">
       <div class="prose">
         <p>電子ペーパーは電源がなくても表示を保ちますが、更新には時間がかかり、うっすらと残像が残ります。Halfpane は操作が落ち着くまで待ち、変わった部分だけを送り、残像がたまったら全体を更新します。</p>
-        <p>このパネルのボタンは 1 つだけです。短く押すと次の項目へ移動します。長押しで選択し、短く押して値を変え、もう一度長押しすると確定します。</p>
-        <button id="one" type="button">ボタン</button>
+        <p>電子ペーパー機器の多くはボタンが一つだけです。そこで、一つのボタンですべての部品を操作できるようにしました。この機器の丸いボタンで試してください。</p>
+        <ol class="ways"><li>短く押すと、次の部品に移ります。</li><li>長押しすると、選択します。</li><li>短く押すと、値が変わります。</li><li>もう一度長押しすると、確定します。</li></ol>
         <dl class="facts">
           <div><dt>現在の状態</dt><dd id="now">保持中</dd></div>
           <div><dt>部分更新</dt><dd id="partial">0</dd></div>
@@ -68,7 +74,7 @@
           <div><dt>前回の更新範囲</dt><dd id="area">100%</dd></div>
         </dl>
       </div>
-      <figure class="stage"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="電子ペーパーを再現したパネル上のサーモスタット"></canvas></div><figcaption>296×128、白黒</figcaption></figure>
+      <figure class="stage"><div class="gadget"><div class="device"><canvas id="epaper" tabindex="0" role="application" aria-label="電子ペーパーを再現したパネル上のサーモスタット"></canvas></div><button id="one" type="button"><i></i><span>短く押すか長押し</span></button></div><figcaption>296×128、白黒</figcaption></figure>
     </div>
     <h3>同じメーターを 5 つの大きさで</h3>
     <div class="ladder" id="ladder"></div>
@@ -140,8 +146,7 @@
 <p id="keys" class="unseen">矢印キーで項目を移動します。Enter で選択し、矢印キーで値を変え、もう一度 Enter で確定します。</p>
 <p id="say" class="unseen" aria-live="polite"></p>
 <footer>
-  <p>制作：<a href="https://vincent.build/">Vincent Builds</a>。MIT ライセンスで無料で使えます。</p>
-  <p><a href="https://github.com/vincentkoc/halfpane">GitHub の Halfpane</a></p>
+  <p>制作：<a class="web" href="https://vincent.build/">Vincent Koc</a>。入手先：<a class="github" href="https://github.com/vincentkoc/halfpane">GitHub の Halfpane</a>。MIT ライセンスで無料で使えます。</p>
   <nav class="langs" aria-label="言語"><a href="../" lang="en" hreflang="en">English</a><a href="../zh-CN/" lang="zh-CN" hreflang="zh-CN">简体中文</a><a href="./" aria-current="page" lang="ja" hreflang="ja">日本語</a><a href="../ko/" lang="ko" hreflang="ko">한국어</a><a href="../es/" lang="es" hreflang="es">Español</a><a href="../fr/" lang="fr" hreflang="fr">Français</a><a href="../de/" lang="de" hreflang="de">Deutsch</a><a href="../ru/" lang="ru" hreflang="ru">Русский</a></nav>
 </footer>
 </body>
