@@ -30,6 +30,12 @@ enum { BUTTON_UP, BUTTON_DOWN, BUTTON_HELD };
 #define SHARED static
 #endif
 
+#if defined(__OPTIMIZE_SIZE__) || !defined(__OPTIMIZE__)
+#define QUICK static
+#else
+#define QUICK static inline
+#endif
+
 static const uint8_t font5[97][5] = {
     {0x00, 0x00, 0x00, 0x00, 0x00}, {0x21, 0x08, 0x42, 0x00, 0x80}, {0x52, 0x94, 0x00, 0x00, 0x00}, {0x52, 0xBE, 0xAF, 0xA9, 0x40},
     {0x23, 0xE8, 0xE2, 0xF8, 0x80}, {0xC6, 0x44, 0x44, 0x4C, 0x60}, {0x64, 0xA8, 0x8A, 0xC9, 0xA0}, {0x21, 0x08, 0x00, 0x00, 0x00},
@@ -354,16 +360,11 @@ static int row_bytes(int format, int w) {
   }
 }
 
-static uint32_t root(uint32_t v) {
-  uint32_t r = 0;
-  for (uint32_t b = (uint32_t)1 << 30; b; b >>= 2) {
-    if (v >= r + b) {
-      v -= r + b;
-      r = (r >> 1) + b;
-    } else {
-      r >>= 1;
-    }
-  }
+static uint32_t root(uint32_t v, uint32_t guess) {
+  if (guess < 2) guess = 2;
+  uint32_t r = (guess + v / guess) / 2;
+  if (r > 65535u) r = 65535u;
+  while (r * r > v) r = (r + v / r) / 2;
   return r;
 }
 
@@ -426,7 +427,7 @@ static void draw_box(const raster *r, int x, int y, int w, int h, int round, int
         if (far <= within_rim) {
           end = imin(imax(x + w - j, X + 1), b.x + b.w);
         } else {
-          int depth = round * 8 - (int)root((uint32_t)far * 64u);
+          int depth = round * 8 - (int)root((uint32_t)far * 64u, (uint32_t)round * 8u);
           out = cover_of(depth);
           in = cover_of(depth - thick * 16);
         }
@@ -447,10 +448,12 @@ static void draw_box(const raster *r, int x, int y, int w, int h, int round, int
 
 static void draw_line(const raster *r, int x0, int y0, int x1, int y1, int half, int ink) {
   int pad = half + 16;
-  int32_t dx = x1 - x0, dy = y1 - y0, len = (int32_t)root((uint32_t)(dx * dx) + (uint32_t)(dy * dy));
+  int32_t dx = x1 - x0, dy = y1 - y0, len;
   int left = (imin(x0, x1) - pad) >> 4, top = (imin(y0, y1) - pad) >> 4;
   bi_rect b = within(r, left, top, ((imax(x0, x1) + pad) >> 4) - left + 1, ((imax(y0, y1) + pad) >> 4) - top + 1);
-  int32_t wide = pad * len, solid = (half - 8) * len, steep = dy < 0 ? -dy : dy;
+  int32_t steep = dy < 0 ? -dy : dy;
+  len = (int32_t)root((uint32_t)(dx * dx) + (uint32_t)(dy * dy), (uint32_t)(steep + (dx < 0 ? -dx : dx)));
+  int32_t wide = pad * len, solid = (half - 8) * len;
   for (int Y = b.y; Y < b.y + b.h; Y++) {
     int32_t py = Y * 16 + 8 - y0;
     int from = b.x, to = b.x + b.w;
@@ -468,7 +471,7 @@ static void draw_line(const raster *r, int x0, int y0, int x1, int y1, int half,
       } else {
         int32_t qy = along > 0 ? py - dy : py;
         if (along > 0) px -= dx;
-        far = (int32_t)root((uint32_t)(px * px) + (uint32_t)(qy * qy));
+        far = (int32_t)root((uint32_t)(px * px) + (uint32_t)(qy * qy), (uint32_t)pad);
       }
       pixel(r, X, Y, ink, cover_of(half - far), false);
     }
@@ -500,7 +503,8 @@ static void draw_arc(const void *at, const bi_cmd *c, const uint8_t *data) {
         pixel(r, X, Y, c->ink, cover, false);
         continue;
       }
-      int32_t far = (int32_t)root((uint32_t)d), depth = outer - far < far - inner ? outer - far : far - inner;
+      int32_t near = d > full_to ? outer : inner > 1 ? inner : 1, far = (int32_t)root((uint32_t)d, (uint32_t)near);
+      int32_t depth = outer - far < far - inner ? outer - far : far - inner;
       pixel(r, X, Y, c->ink, cover_of(depth) * cover / FULL, false);
     }
 }
@@ -573,14 +577,42 @@ static void load_row(letter *l, int v) {
   if (to == w - 1) out[w + 1] = out[w];
 }
 
+static void draw_exact(const raster *r, const uint8_t *next, int h, int x, int y, int ink) {
+  const uint8_t *row = next;
+  bool rich = IS(r->format, BI_FMT_565);
+  for (int end = imin(y + h, r->y1); y < end; y++) {
+    int from = *next >> 4, to = *next & 15;
+    if (*next != ROW_AGAIN) row = next;
+    next += to < from ? 1 : 2 + (to - from) / 2;
+    if (y < r->y0) continue;
+    from = x + (*row >> 4);
+    to = imin(x + (*row & 15), r->x1 - 1);
+    const uint8_t *data = row + 1;
+    for (int X = from; X <= to; X++) {
+      int depth = (X - from) & 1 ? *data++ & 15 : *data >> 4;
+      if (depth < 6 || X < r->x0) continue;
+      int cover = depth > 9 ? FULL : 8 * depth - 44;
+      if (rich)
+        blend565(r->px + (y - r->by) * r->stride + (X - r->bx) * 2, r->palette[ink], cover);
+      else
+        pixel(r, X, y, ink, cover, false);
+    }
+  }
+}
+
 static void draw_field(const raster *r, const uint8_t *field, int w, int h, int x, int y, int W, int H, int ink) {
   bi_rect b = within(r, x, y, W, H);
   letter l;
   int slope = imax(H * 16 / h, 8), hop = w * 16 / W, spare = w * 16 % W, held = -9;
   int32_t first = (int32_t)(2 * (b.x - x) + 1) * (w * 8);
+  int start = (int)(first / W) + 8, over = (int)(first % W);
   int blank = -((FULL * 256 + slope - 1) / slope), solid = imin(-blank, 1920);
   bool rich = IS(r->format, BI_FMT_565);
   if (empty(b)) return;
+  if (W == w && H == h) {
+    draw_exact(r, field, h, x, y, ink);
+    return;
+  }
   l.next = field;
   l.seen = -1;
   l.w = w;
@@ -592,7 +624,7 @@ static void draw_field(const raster *r, const uint8_t *field, int w, int h, int 
     if (v != held) load_row(&l, v + 1);
     held = v;
     const uint8_t *above = l.cells[v & 1], *below = l.cells[(v + 1) & 1];
-    int end = imax(l.ends[0], l.ends[1]), u = (int)(first / W) + 8, rest = (int)(first % W);
+    int end = imax(l.ends[0], l.ends[1]), u = start, rest = over;
     uint8_t *p = r->px + (Y - r->by) * r->stride + (b.x - r->bx) * 2;
     if (!end) continue;
     for (int X = b.x; X < b.x + b.w; X++, p += 2) {
@@ -702,8 +734,10 @@ static int spark_y(const bi_cmd *c, const uint8_t *data, int col, int z) {
 static void plot(const raster *r, const bi_cmd *c, const uint8_t *data, int half, bool filled) {
   int z = r->zoom;
   bi_rect b = within(r, r->x, r->y, r->w, r->h);
+  int now = spark_y(c, data, b.x - r->x - 1, z);
   for (int X = b.x; X < b.x + b.w; X++) {
-    int now = spark_y(c, data, X - r->x, z), before = spark_y(c, data, X - r->x - 1, z);
+    int before = now;
+    now = spark_y(c, data, X - r->x, z);
     int top = imin(now, before) - z * half, bottom = imax(now, before) + z * half;
     for (int Y = imax(b.y, top >> 4); Y < b.y + b.h; Y++) {
       int cover = imin(bottom, Y * 16 + 16) - imax(top, Y * 16);
@@ -893,21 +927,21 @@ static int nearest(const int c[3], unsigned allowed) {
 
 static int bright(const int c[3]) { return (int)(((int32_t)c[0] * 77 + (int32_t)c[1] * 150 + (int32_t)c[2] * 29) >> 8); }
 
-static void split565(unsigned v, int c[3]) {
+QUICK void split565(unsigned v, int c[3]) {
   c[0] = (int)(v >> 11) * 33 >> 2;
   c[1] = (int)(v >> 5 & 63) * 65 >> 4;
   c[2] = (int)(v & 31) * 33 >> 2;
 }
 
-static void fetch(const bi_picture *p, int x, int y, int c[3]) {
+QUICK void fetch(const bi_picture *p, int x, int y, int c[3]) {
   x = (int)clamp32(x, 0, p->w - 1);
   y = (int)clamp32(y, 0, p->h - 1);
+  int v;
   if (p->format == BI_PIC_565) {
     const uint8_t *s = p->px + ((size_t)y * p->w + (size_t)x) * 2;
     split565((unsigned)s[0] << 8 | s[1], c);
     return;
   }
-  int v;
   if (p->format == BI_PIC_CODES) {
     v = p->px[(size_t)y * ((p->w + 1u) / 2u) + (size_t)(x >> 1)] >> (x & 1 ? 0 : 4) & 7;
     for (int i = 0; i < 3; i++) c[i] = real[v][i];
@@ -923,60 +957,66 @@ static void fetch(const bi_picture *p, int x, int y, int c[3]) {
 static bool dotted(const bi_picture *p) { return p->format == BI_PIC_1 || p->format == BI_PIC_CODES; }
 
 typedef struct {
-  int x, y;
-  uint32_t outer[4], green[4];
-} patch;
+  const bi_picture *p;
+  int32_t step, offset[4];
+  int n, share, x, y;
+  uint32_t left[3], right[3];
+} sampler;
 
-static uint32_t between(const uint32_t at[4], uint32_t across, uint32_t down) {
-  uint32_t over = (at[0] * (256 - across) + at[1] * across) >> 8 & 0xFF00FFu;
-  uint32_t under = (at[2] * (256 - across) + at[3] * across) >> 8 & 0xFF00FFu;
-  return (over * (256 - down) + under * down) >> 8 & 0xFF00FFu;
+QUICK uint32_t between(uint32_t a, uint32_t b, uint32_t part) { return ((a << 8) + (b - a) * part) >> 8 & 0xFF00FFu; }
+
+QUICK void load_column(sampler *s, int x, int y) {
+  int above[3], below[3];
+  fetch(s->p, x, y, above);
+  fetch(s->p, x, y + 1, below);
+  s->right[0] = (uint32_t)above[0] << 16 | (uint32_t)above[2];
+  s->right[1] = (uint32_t)below[0] << 16 | (uint32_t)below[2];
+  s->right[2] = (uint32_t)above[1] << 16 | (uint32_t)below[1];
 }
 
-static void keep_pixel(patch *held, int i, const bi_picture *p, int x, int y) {
-  int c[3];
-  fetch(p, x, y, c);
-  held->outer[i] = (uint32_t)c[0] << 16 | (uint32_t)c[2];
-  held->green[i] = (uint32_t)c[1];
+static void load_square(sampler *s, int x, int y) {
+  if (x != s->x + 1 || y != s->y) load_column(s, x, y);
+  for (int i = 0; i < 3; i++) s->left[i] = s->right[i];
+  load_column(s, x + 1, y);
+  s->x = x;
+  s->y = y;
 }
 
-static void sample(const bi_picture *p, patch *held, int32_t u, int32_t v, int32_t step, int c[3]) {
-  if (step == 256 || dotted(p)) {
-    fetch(p, (int)((u + step / 2) >> 8), (int)((v + step / 2) >> 8), c);
+static void start_sampling(sampler *s, const bi_picture *p, int32_t step) {
+  s->p = p;
+  s->step = step;
+  s->x = s->y = -9;
+  s->n = step == 256 || dotted(p) ? 1 : step < 256 ? 0 : step > 512 ? 4 : 3;
+  s->share = s->n == 4 ? 4096 : 7282;
+  for (int i = 0; i < s->n; i++) s->offset[i] = step * (2 * i + 1) / (2 * s->n);
+}
+
+static void sample(sampler *s, int32_t u, int32_t v, int c[3]) {
+  int n = s->n;
+  if (n == 1) {
+    fetch(s->p, (int)((u + s->offset[0]) >> 8), (int)((v + s->offset[0]) >> 8), c);
     return;
   }
-  if (step < 256) {
-    int32_t right = u + step / 2 + 128, low = v + step / 2 + 128;
-    int x = (int)(right >> 8) - 1, y = (int)(low >> 8) - 1;
-    if (x != held->x || y != held->y) {
-      bool next = x == held->x + 1 && y == held->y;
-      for (int i = 0; i < 4; i += 2) {
-        if (next) {
-          held->outer[i] = held->outer[i + 1];
-          held->green[i] = held->green[i + 1];
-        } else {
-          keep_pixel(held, i, p, x, y + i / 2);
-        }
-        keep_pixel(held, i + 1, p, x + 1, y + i / 2);
-      }
-      held->x = x;
-      held->y = y;
-    }
-    uint32_t across = (uint32_t)right & 255u, down = (uint32_t)low & 255u, outer = between(held->outer, across, down);
+  if (!n) {
+    u += s->step / 2 + 128;
+    v += s->step / 2 + 128;
+    int x = (int)(u >> 8) - 1, y = (int)(v >> 8) - 1;
+    if (x != s->x || y != s->y) load_square(s, x, y);
+    uint32_t at[3], down = (uint32_t)v & 255u;
+    for (int i = 0; i < 3; i++) at[i] = between(s->left[i], s->right[i], (uint32_t)u & 255u);
+    uint32_t outer = between(at[0], at[1], down);
     c[0] = (int)(outer >> 16);
-    c[1] = (int)between(held->green, across, down);
+    c[1] = (int)between(at[2] >> 16, at[2] & 255u, down);
     c[2] = (int)(outer & 255u);
     return;
   }
-  int n = step > 512 ? 4 : 3, sum[3] = {0, 0, 0};
-  int32_t offset[4];
-  for (int i = 0; i < n; i++) offset[i] = step * (2 * i + 1) / (2 * n);
+  int32_t sum[3] = {0, 0, 0};
   for (int i = 0; i < n; i++)
     for (int k = 0; k < n; k++) {
-      fetch(p, (int)((u + offset[k]) >> 8), (int)((v + offset[i]) >> 8), c);
+      fetch(s->p, (int)((u + s->offset[k]) >> 8), (int)((v + s->offset[i]) >> 8), c);
       for (int j = 0; j < 3; j++) sum[j] += c[j];
     }
-  for (int j = 0; j < 3; j++) c[j] = sum[j] / (n * n);
+  for (int j = 0; j < 3; j++) c[j] = (int)(sum[j] * s->share >> 16);
 }
 
 typedef struct {
@@ -1007,6 +1047,7 @@ static int even_out(int v, bool paper) {
 typedef struct {
   uint8_t n, code[8];
   int32_t pull[8][8];
+  uint32_t color, mix;
 } blend;
 
 static int32_t alike(const uint8_t *a, const uint8_t *b) {
@@ -1016,6 +1057,7 @@ static int32_t alike(const uint8_t *a, const uint8_t *b) {
 static void plan_blend(blend *m, int format) {
   unsigned allowed = colors_of(format);
   m->n = 0;
+  m->color = BI_NEVER;
   if (!IS(format, BI_FMT_BWR) && !by_code(format)) return;
   for (int i = 0; i < 8; i++)
     if (allowed >> i & 1u) m->code[m->n++] = (uint8_t)i;
@@ -1023,7 +1065,7 @@ static void plan_blend(blend *m, int format) {
     for (int k = 0; k < m->n; k++) m->pull[i][k] = alike(real[m->code[i]], real[m->code[k]]);
 }
 
-static int blend_of(const blend *m, const int c[3], int threshold) {
+static uint32_t mix_of(const blend *m, const int c[3]) {
   static const uint8_t by_light[8] = {0, 5, 3, 4, 6, 7, 2, 1};
   int32_t far[8], drift[8];
   uint8_t count[8] = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -1046,19 +1088,29 @@ static int blend_of(const blend *m, const int c[3], int threshold) {
       best = i;
     }
   }
-  const uint8_t *code = by_light;
-  for (int left = threshold >> 5; left >= count[*code]; code++) left -= count[*code];
-  return *code;
+  uint32_t mix = 0;
+  for (int i = 7; i >= 0; i--)
+    for (int k = count[by_light[i]]; k > 0; k--) mix = mix << 4 | by_light[i];
+  return mix;
 }
 
-static void put_color(const raster *r, const blend *m, int X, int Y, int c[3], bool ready) {
-  int f = r->format, t = noise[(Y & 31) << 5 | (X & 31)];
-  if (IS(f, BI_FMT_565)) {
-    uint32_t red = (uint32_t)imin(c[0] + (t >> 5), 255), green = (uint32_t)imin(c[1] + (t >> 6), 255);
-    uint32_t blue = (uint32_t)imin(c[2] + (t >> 5), 255);
-    put565(r->px + (Y - r->by) * r->stride + (X - r->bx) * 2, red >> 3 << 11 | green >> 2 << 5 | blue >> 3);
-    return;
+static int blend_of(blend *m, const int c[3], int threshold) {
+  uint32_t color = (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | (uint32_t)c[2];
+  if (m->color != color) {
+    m->color = color;
+    m->mix = mix_of(m, c);
   }
+  return (int)(m->mix >> (threshold >> 5) * 4 & 15u);
+}
+
+QUICK void mix565(uint8_t *p, const int c[3], int t) {
+  uint32_t red = (uint32_t)imin(c[0] + (t >> 5), 255), green = (uint32_t)imin(c[1] + (t >> 6), 255);
+  uint32_t blue = (uint32_t)imin(c[2] + (t >> 5), 255);
+  put565(p, red >> 3 << 11 | green >> 2 << 5 | blue >> 3);
+}
+
+static void put_color(const raster *r, blend *m, int X, int Y, int c[3], bool ready) {
+  int f = r->format, t = noise[(Y & 31) << 5 | (X & 31)];
   bool paper = lights_up(r);
   if (!ready)
     for (int i = 0; i < 3; i++) c[i] = even_out(c[i], paper);
@@ -1075,6 +1127,31 @@ static void put_color(const raster *r, const blend *m, int X, int Y, int c[3], b
   }
 }
 
+static void enlarge565(sampler *s, uint8_t *out, const uint8_t *grain, int X, int end, int32_t u, int32_t v) {
+  uint32_t step = (uint32_t)s->step, down;
+  u += s->step / 2 + 128;
+  v += s->step / 2 + 128;
+  down = (uint32_t)v & 255u;
+  while (X < end) {
+    load_square(s, (int)(u >> 8) - 1, (int)(v >> 8) - 1);
+    uint32_t at[3], by[3], part = (uint32_t)u & 255u;
+    for (int i = 0; i < 3; i++) {
+      by[i] = s->right[i] - s->left[i];
+      at[i] = (s->left[i] << 8) + by[i] * part;
+      by[i] *= step;
+    }
+    for (; X < end && part < 256; X++, part += step, u += s->step, out += 2) {
+      uint32_t over = at[0] >> 8 & 0xFF00FFu, under = at[1] >> 8 & 0xFF00FFu, outer = between(over, under, down);
+      int c[3];
+      c[0] = (int)(outer >> 16);
+      c[1] = (int)between(at[2] >> 24, at[2] >> 8 & 255u, down);
+      c[2] = (int)(outer & 255u);
+      mix565(out, c, grain[X & 31]);
+      for (int i = 0; i < 3; i++) at[i] += by[i];
+    }
+  }
+}
+
 static void op_image(const void *at, const bi_cmd *c, const uint8_t *data) {
   const raster *r = at;
   bi_picture p;
@@ -1086,14 +1163,27 @@ static void op_image(const void *at, const bi_cmd *c, const uint8_t *data) {
   placing to = place(&p, r->w, r->h);
   int x = r->x + to.x, y = r->y + to.y, rgb[3];
   bi_rect b = within(r, x, y, to.w, to.h);
-  patch held = {-9, -9, {0}, {0}};
+  sampler s;
   blend m;
+  bool rich = IS(r->format, BI_FMT_565);
+  start_sampling(&s, &p, to.step);
   plan_blend(&m, r->format);
-  for (int Y = b.y; Y < b.y + b.h; Y++)
-    for (int X = b.x; X < b.x + b.w; X++) {
-      sample(&p, &held, to.u + (X - x) * to.step, to.v + (Y - y) * to.step, to.step, rgb);
-      put_color(r, &m, X, Y, rgb, dotted(&p));
+  for (int Y = b.y; Y < b.y + b.h; Y++) {
+    uint8_t *out = rich ? r->px + (Y - r->by) * r->stride + (b.x - r->bx) * 2 : NULL;
+    const uint8_t *grain = noise + ((Y & 31) << 5);
+    int32_t u = to.u + (b.x - x) * to.step, v = to.v + (Y - y) * to.step;
+    if (!s.n && rich) {
+      enlarge565(&s, out, grain, b.x, b.x + b.w, u, v);
+      continue;
     }
+    for (int X = b.x; X < b.x + b.w; X++, u += to.step) {
+      sample(&s, u, v, rgb);
+      if (rich)
+        mix565(out + (X - b.x) * 2, rgb, grain[X & 31]);
+      else
+        put_color(r, &m, X, Y, rgb, dotted(&p));
+    }
+  }
 }
 
 static void color_of(const raster *r, int ink, int c[3]) {
@@ -1117,10 +1207,13 @@ static void op_heat(const void *at, const bi_cmd *c, const uint8_t *data) {
   color_of(r, BI_INK, stops[2]);
   bi_rect b = within(r, x, y, w, h);
   blend m;
+  bool rich = IS(r->format, BI_FMT_565);
   plan_blend(&m, r->format);
   for (int Y = b.y; Y < b.y + b.h; Y++) {
     int row = newest - (int)((int32_t)(Y - y) * rows / h), last = -1, shade[3] = {0, 0, 0};
     const uint8_t *line = cells + (size_t)(row < 0 ? row + rows : row) * (size_t)across;
+    uint8_t *out = rich ? r->px + (Y - r->by) * r->stride + (b.x - r->bx) * 2 : NULL;
+    const uint8_t *grain = noise + ((Y & 31) << 5);
     int32_t first = (int32_t)(b.x - x) * across;
     int at_col = (int)(first / w), rest = (int)(first % w);
     for (int X = b.x; X < b.x + b.w; X++, rest += across) {
@@ -1131,6 +1224,10 @@ static void op_heat(const void *at, const bi_cmd *c, const uint8_t *data) {
         int part = v < 160 ? v : v - 160, whole = v < 160 ? 160 : 95;
         for (int i = 0; i < 3; i++) shade[i] = lo[i] + (hi[i] - lo[i]) * part / whole;
         last = v;
+      }
+      if (rich) {
+        mix565(out + (X - b.x) * 2, shade, grain[X & 31]);
+        continue;
       }
       for (int i = 0; i < 3; i++) rgb[i] = shade[i];
       put_color(r, &m, X, Y, rgb, false);
@@ -1281,7 +1378,7 @@ SHARED uint8_t *emit(bi_ui *ui, int op, bi_draw draw, uint32_t style, int x, int
   return ui->arena + c->data;
 }
 
-static void lend(uint8_t *out, const uint8_t *data, const uint16_t *numbers, int n) {
+SHARED void lend(uint8_t *out, const uint8_t *data, const uint16_t *numbers, int n) {
   union {
     const uint8_t *at;
     uint8_t raw[sizeof(uint8_t *)];
@@ -1307,18 +1404,20 @@ static void tint(bi_ui *ui, int x, int y, int w, int h, int ink) { shape(ui, x, 
 
 static void solid(bi_ui *ui, int x, int y, int w, int h) { fill(ui, x, y, w, h, BI_INK); }
 
-SHARED void box(bi_ui *ui, int x, int y, int w, int h, int round, int ink, int edge) {
-  if (w > 0 && h > 0) emit(ui, OP_BOX, op_box, look(ink, edge, imin(round, 255)), x, y, w, h, 0);
+static unsigned edge_of(int ink, int edge, int round) { return (unsigned)(ink | edge << 4) | (unsigned)imin(round, 255) << 8; }
+
+SHARED void box(bi_ui *ui, int x, int y, int w, int h, unsigned style) {
+  if (w > 0 && h > 0) emit(ui, OP_BOX, op_box, look((int)(style & 15u), (int)(style >> 4 & 15u), (int)(style >> 8)), x, y, w, h, 0);
 }
 
-SHARED void well(bi_ui *ui, int x, int y, int w, int h, int round) { box(ui, x, y, w, h, round, NO_INK, BI_MUTED); }
+static void well(bi_ui *ui, int x, int y, int w, int h, int round) { box(ui, x, y, w, h, edge_of(NO_INK, BI_MUTED, round)); }
 
 static void dots(bi_ui *ui, int x, int y, int w, int h, int across, int down) {
   if (w > 0 && h > 0) emit(ui, OP_DOTS, op_dots, look(BI_MUTED, across, down), x, y, w, h, 0);
 }
 
 SHARED void ring(bi_ui *ui, int x, int y, int radius, int ink) {
-  if (radius > 0) box(ui, x - radius, y - radius, 2 * radius + 1, 2 * radius + 1, 2 * radius + 1, ink, BI_MUTED);
+  if (radius > 0) box(ui, x - radius, y - radius, 2 * radius + 1, 2 * radius + 1, edge_of(ink, BI_MUTED, 2 * radius + 1));
 }
 
 static void arc_from(bi_ui *ui, int x, int y, int radius, int from, int sweep, int thick, int ink) {
@@ -1378,17 +1477,17 @@ static bool rightward(uint32_t c) {
   return (c >= 0x590 && c < 0x900) || (c >= 0xFB1D && c < 0xFE00) || (c >= 0xFE70 && c < 0xFF00);
 }
 
-static void face(bi_ui *ui, bi_rect r) {
+SHARED void face(bi_ui *ui, bi_rect r) {
   ui->mirror = (int16_t)(ui->order ? 2 * r.x + r.w : 0);
   ui->tx = ui->mirror ? (int16_t)(ui->mirror - 1 - ui->touch_x) : ui->touch_x;
 }
 
-SHARED bi_rect placed(const bi_ui *ui, bi_rect r) {
+static bi_rect placed(const bi_ui *ui, bi_rect r) {
   if (ui->mirror) r.x = (int16_t)(ui->mirror - r.x - r.w);
   return r;
 }
 
-static bi_rect steady(bi_ui *ui, bi_rect r) {
+SHARED bi_rect steady(bi_ui *ui, bi_rect r) {
   r = placed(ui, r);
   ui->mirror = 0;
   ui->tx = ui->touch_x;
@@ -1402,9 +1501,11 @@ SHARED int together(bi_ui *ui, int x, int w, const char *tail) {
   return x;
 }
 
-static void glyphs(bi_ui *ui, int x, int y, int size, int ink, const char *s, int n) {
+static int type_of(int size, int ink) { return ink | size << 4; }
+
+static void glyphs(bi_ui *ui, int x, int y, int style, const char *s, int n) {
   if (n <= 0) return;
-  uint8_t *out = emit(ui, OP_TEXT, draw_text, look(ink, size, 0), x, y, 0, 0, n);
+  uint8_t *out = emit(ui, OP_TEXT, draw_text, look(style & 15, style >> 4, 0), x, y, 0, 0, n);
   if (!out) return;
   if (ui->order)
     ui->order(ui, out, s, n);
@@ -1412,13 +1513,13 @@ static void glyphs(bi_ui *ui, int x, int y, int size, int ink, const char *s, in
     for (int i = 0; i < n;) i += put_glyph(out + i, next_glyph(ui, &s));
 }
 
-SHARED void text(bi_ui *ui, int x, int y, int size, int ink, const char *s, int max_w) {
+SHARED void text(bi_ui *ui, int x, int y, int style, const char *s, int max_w) {
   int n;
-  fitting(ui, s, size, max_w, &n);
-  glyphs(ui, x, y, size, ink, s, n);
+  fitting(ui, s, style >> 4, max_w, &n);
+  glyphs(ui, x, y, style, s, n);
 }
 
-SHARED void words(bi_ui *ui, int x, int y, const char *s, int max_w) { text(ui, x, y, 1, BI_INK, s, max_w); }
+SHARED void words(bi_ui *ui, int x, int y, const char *s, int max_w) { text(ui, x, y, type_of(1, BI_INK), s, max_w); }
 
 static void range_text(bi_ui *ui, int x, int y, int w, int32_t lo, int32_t hi, int decimals) {
   char a[16], b[16];
@@ -1426,19 +1527,19 @@ static void range_text(bi_ui *ui, int x, int y, int w, int32_t lo, int32_t hi, i
   format_number(b, hi, decimals);
   int bw = tiny_w(b);
   if (tiny_w(a) + bw + 4 > w) return;
-  text(ui, x, y, 0, BI_MUTED, a, w);
-  text(ui, x + w - bw, y, 0, BI_MUTED, b, bw);
+  text(ui, x, y, type_of(0, BI_MUTED), a, w);
+  text(ui, x + w - bw, y, type_of(0, BI_MUTED), b, bw);
 }
 
 SHARED void number(bi_ui *ui, int x, int y, int size, const char *s, int max_w) {
   int need = size ? advance(ui, s) * size - size : tiny_w(s);
   bool fits = need <= max_w;
-  text(ui, x, y, fits ? size : 0, BI_INK, fits ? s : "#", max_w);
+  text(ui, x, y, type_of(fits ? size : 0, BI_INK), fits ? s : "#", max_w);
 }
 
 SHARED void label_text(bi_ui *ui, int x, int y, const char *s, int max_w, bool inverse) {
-  if (inverse) box(ui, x - 1, y - 1, imin(text_w(ui, s), max_w) + 2, ROW, 0, BI_INK, 0);
-  text(ui, x, y, 1, inverse ? BI_PAPER : BI_INK, s, max_w);
+  if (inverse) box(ui, x - 1, y - 1, imin(text_w(ui, s), max_w) + 2, ROW, edge_of(BI_INK, 0, 0));
+  text(ui, x, y, type_of(1, inverse ? BI_PAPER : BI_INK), s, max_w);
 }
 
 SHARED bi_rect titled(bi_ui *ui, bi_rect r, const char *label) {
@@ -1465,7 +1566,7 @@ SHARED int largest(int wide, int room, int high, int most) {
 static void chosen(bi_ui *ui, int x, int y, int w, int h, int ink) {
   int f = ui->panel->format;
   bool plain = f == BI_FMT_1H || f == BI_FMT_1V || f == BI_FMT_BWR || f == BI_FMT_2I;
-  box(ui, x, y, w, h, 0, plain && ink != BI_C ? BI_INK : ink, 0);
+  box(ui, x, y, w, h, edge_of(plain && ink != BI_C ? BI_INK : ink, 0, 0));
 }
 
 static bi_box *top(bi_ui *ui) { return &ui->stack[ui->depth - 1]; }
@@ -1635,11 +1736,11 @@ static widget open(bi_ui *ui, const char *label, bool interactive, const bi_opt 
   int gutter = (int)clamp32(w.r.w - 12, 0, ui->panel->w / zoom_of(ui->panel) < 60 ? 2 : 4);
   w.r = rect(w.r.x + gutter, w.r.y, w.r.w - gutter, w.r.h);
   if (w.focus && ui->focus_on)
-    box(ui, w.area.x, w.area.y, imax(gutter / 2, 1), imin(w.area.h, 24), 2, BI_INK, 0);
+    box(ui, w.area.x, w.area.y, imax(gutter / 2, 1), imin(w.area.h, 24), edge_of(BI_INK, 0, 2));
   return w;
 }
 
-static void announce(const bi_ui *ui, bi_about *a, bi_rect r) {
+SHARED void announce(const bi_ui *ui, bi_about *a, bi_rect r) {
   const bi_panel *p = ui->panel;
   int z = zoom_of(p);
   if (!p->tell || empty(r)) return;
@@ -1664,7 +1765,7 @@ SHARED void tell(const bi_ui *ui, const widget *w, int kind, const char *text, i
   announce(ui, &a, w->area);
 }
 
-static void tell_text(const bi_ui *ui, uint32_t id, bi_rect r, const char *label, const char *text) {
+SHARED void tell_text(const bi_ui *ui, uint32_t id, bi_rect r, const char *label, const char *text) {
   bi_about a = {NULL, NULL, NULL, 0, 0, 0, 0, 0, {0, 0, 0, 0}, BI_IS_TEXT, 0, 0, false};
   a.label = label;
   a.text = text;
@@ -1677,7 +1778,7 @@ SHARED void finish(bi_ui *ui, const widget *w, int kind, const char *text, int32
   close_item(ui);
 }
 
-static void finish_plain(bi_ui *ui, const widget *w, int kind) { finish(ui, w, kind, NULL, 0, 0, 0); }
+SHARED void finish_plain(bi_ui *ui, const widget *w, int kind) { finish(ui, w, kind, NULL, 0, 0, 0); }
 
 static const char *on_name(bool on) { return on ? "ON" : "OFF"; }
 
@@ -1687,7 +1788,7 @@ static int accent(const bi_opt *o, int fallback) { return o->ink && o->ink < BI_
 
 static int32_t step_of(const bi_opt *o) { return o->step > 0 ? o->step : 1; }
 
-static bool nudge(bi_ui *ui, int32_t *v, int32_t lo, int32_t hi, int32_t step) {
+SHARED bool nudge(bi_ui *ui, int32_t *v, int32_t lo, int32_t hi, int32_t step) {
   int32_t before = *v;
   int n = ui->adjust;
   if (hi < lo) hi = lo;
@@ -1787,8 +1888,8 @@ static void rail(bi_ui *ui, int x, int y, int w) {
   solid(ui, x + w - 1, y + 1, 1, 5);
 }
 
-static void draw_bar(bi_ui *ui, bi_rect b, bool vertical, int kind, int32_t v, int32_t lo, int32_t hi,
-                     const bi_opt *o) {
+static void draw_bar(bi_ui *ui, bi_rect b, bool vertical, int kind, const int32_t span[3], const bi_opt *o) {
+  int32_t v = span[0], lo = span[1], hi = span[2];
   int len = vertical ? b.h : b.w;
   int ink = accent(o, kind == KIND_FADER ? BI_D : BI_A);
   if (kind == KIND_FADER) {
@@ -1807,7 +1908,7 @@ static void draw_bar(bi_ui *ui, bi_rect b, bool vertical, int kind, int32_t v, i
   }
   if (kind == KIND_SCALE) {
     ticks(ui, b.x, b.y, b.w, imin(b.h, 5));
-    box(ui, b.x + scale_to(v, lo, hi, b.w - 1) - 1, b.y, 3, b.h, 2, ink == BI_A ? BI_INK : ink, 0);
+    box(ui, b.x + scale_to(v, lo, hi, b.w - 1) - 1, b.y, 3, b.h, edge_of(ink == BI_A ? BI_INK : ink, 0, 2));
     return;
   }
   int at = scale_to(v, lo, hi, len - 2);
@@ -1835,9 +1936,9 @@ static void draw_value(bi_ui *ui, int x, int y, int w, int size, const char *num
   if (uw) x = together(ui, x, nw + uw, unit);
   number(ui, x, y, size, num, right ? nw : w);
   if (uw && size)
-    text(ui, x + nw + 3, y + TH * (size - 1), 1, BI_MUTED, unit, uw);
+    text(ui, x + nw + 3, y + TH * (size - 1), type_of(1, BI_MUTED), unit, uw);
   else if (uw)
-    text(ui, x + nw + 3, y, 0, BI_MUTED, unit, uw);
+    text(ui, x + nw + 3, y, type_of(0, BI_MUTED), unit, uw);
   ui->mirror = (int16_t)mirror;
 }
 
@@ -1851,8 +1952,10 @@ SHARED bool granted(int *room, int *more, int need, bool wide) {
   return true;
 }
 
-static reading read_out(bi_ui *ui, bi_rect r, const char *label, int32_t v, int32_t lo, int32_t hi,
-                        const bi_opt *o, int kind, bool edit) {
+static reading read_out(bi_ui *ui, const widget *w, const int32_t span[3], int kind, bool edit) {
+  bi_rect r = w->r;
+  const char *label = w->label;
+  const bi_opt *o = w->o;
   reading out;
   char num[16];
   int dec = o->decimals;
@@ -1863,7 +1966,7 @@ static reading read_out(bi_ui *ui, bi_rect r, const char *label, int32_t v, int3
   out.vertical = false;
   if (r.h < 5 || r.w < 3) return out;
   if (label && !*label) label = NULL;
-  format_number(num, v, dec);
+  format_number(num, span[0], dec);
   int vw = text_w(ui, num), uw = unit ? 3 + text_w(ui, unit) : 0, lw = text_w(ui, label);
   int parts = tiny_w(num) <= r.w ? BI_PART_VALUE : 0;
   int cap = o->max_parts ? o->max_parts : 99;
@@ -1873,7 +1976,7 @@ static reading read_out(bi_ui *ui, bi_rect r, const char *label, int32_t v, int3
     int bar_w = r.x + r.w - vw - uw - 6 - x;
     if (label) label_text(ui, r.x, r.y, label, lw, edit);
     out.track = rect(x, r.y + (kind == KIND_METER ? 1 : 0), bar_w, kind == KIND_METER ? 5 : TH);
-    draw_bar(ui, out.track, false, kind, v, lo, hi, o);
+    draw_bar(ui, out.track, false, kind, span, o);
     draw_value(ui, r.x, r.y, r.w, 1, num, unit, true);
     ui->parts = (uint8_t)(BI_PART_VALUE | BI_PART_GRAPHIC | BI_PART_LABEL);
     return out;
@@ -1886,7 +1989,7 @@ static reading read_out(bi_ui *ui, bi_rect r, const char *label, int32_t v, int3
       if (label && lw <= r.w)
         label_text(ui, r.x, y, label, r.w, edit);
       else if (label)
-        text(ui, r.x, y, 0, BI_INK, label, r.w);
+        text(ui, r.x, y, type_of(0, BI_INK), label, r.w);
       y += ROW + 1;
       parts |= BI_PART_LABEL;
     }
@@ -1894,7 +1997,7 @@ static reading read_out(bi_ui *ui, bi_rect r, const char *label, int32_t v, int3
     int bw = imin(r.w, kind == KIND_FADER ? 7 : 10);
     out.track = rect(r.x, y, bw, bottom - TH - 3 - y);
     out.vertical = true;
-    draw_bar(ui, out.track, true, kind, v, lo, hi, o);
+    draw_bar(ui, out.track, true, kind, span, o);
     ui->parts = (uint8_t)(parts | BI_PART_GRAPHIC);
     return out;
   }
@@ -1932,7 +2035,7 @@ static reading read_out(bi_ui *ui, bi_rect r, const char *label, int32_t v, int3
   if (has_graph) {
     y += 2;
     out.track = rect(r.x, y, r.w, graph_h + thicker);
-    draw_bar(ui, out.track, false, kind, v, lo, hi, o);
+    draw_bar(ui, out.track, false, kind, span, o);
     y += graph_h + thicker;
   }
   if (has_scale) {
@@ -1943,7 +2046,7 @@ static reading read_out(bi_ui *ui, bi_rect r, const char *label, int32_t v, int3
     } else {
       y += 1;
     }
-    range_text(ui, r.x, y, r.w, lo, hi, dec);
+    range_text(ui, r.x, y, r.w, span[1], span[2], dec);
     y += 5;
   }
   if (has_history) {
@@ -2054,7 +2157,7 @@ void bi_begin(bi_ui *ui, uint32_t now_ms) {
   push(ui, rect(ui->order ? pad : left, pad, w - pad - left, h - 2 * pad), BOX_ONE, 1, 2166136261u);
 }
 
-static bool changed(const bi_ui *ui, int i) {
+SHARED bool changed(const bi_ui *ui, int i) {
   if (i >= ui->item_n || i >= ui->shown_n) return true;
   return ui->items[i].hash != ui->shown[i].hash;
 }
@@ -2390,7 +2493,7 @@ SHARED void set_parts(bi_ui *ui, int level, int first, int second, int third) {
 }
 
 SHARED void on_off(bi_ui *ui, int right, int y, bool on) {
-  text(ui, right - (on ? 11 : 17), y, 1, on ? BI_B : BI_MUTED, on_name(on), 17);
+  text(ui, right - (on ? 11 : 17), y, type_of(1, on ? BI_B : BI_MUTED), on_name(on), 17);
 }
 
 static void split(bi_ui *ui, int kind, int n, const int16_t *weights) {
@@ -2478,7 +2581,7 @@ void bi_group(bi_ui *ui, const char *title) {
     open_item(ui, r, BI_STATIC);
     face(ui, r);
     int tw = imin(text_w(ui, title), r.w - 12);
-    box(ui, r.x, r.y + 3, r.w, r.h - 3, 5, NO_INK, BI_MUTED);
+    box(ui, r.x, r.y + 3, r.w, r.h - 3, edge_of(NO_INK, BI_MUTED, 5));
     if (tw > 0) {
       fill(ui, r.x + 4, r.y, tw + 4, TH, BI_PAPER);
       words(ui, r.x + 6, r.y, title, tw);
@@ -2505,7 +2608,7 @@ void bi_title(bi_ui *ui, const char *s, const bi_opt *o) {
   o = w.o;
   int size = largest(advance(ui, s) - 1, w.r.w, w.r.h, 4);
   if (w.r.h >= TH) {
-    text(ui, w.r.x, w.r.y, size, accent(o, BI_INK), s, w.r.w);
+    text(ui, w.r.x, w.r.y, type_of(size, accent(o, BI_INK)), s, w.r.w);
     ui->parts = BI_PART_LABEL;
   }
   finish_plain(ui, &w, BI_IS_TEXT);
@@ -2543,7 +2646,7 @@ static void wrap(bi_ui *ui, bi_rect r, const char *s, int ink) {
       break;
     }
     if (p == s) break;
-    glyphs(ui, r.x, y, 1, ink, s, coded(ui, s, p));
+    glyphs(ui, r.x, y, type_of(1, ink), s, coded(ui, s, p));
     s = p;
     while (*s == ' ') s++;
     if (*s == '\n') s++;
@@ -2565,11 +2668,11 @@ void bi_notice(bi_ui *ui, const char *icon, const char *s, const bi_opt *o) {
   if (r.w >= 11 && r.h >= TH + 6) {
     int size = r.h >= 2 * TH + 6 && r.w >= 2 * wide + 60 ? 2 : 1;
     bool shown = wide > 0 && r.w >= size * wide + 30;
-    box(ui, r.x, r.y, r.w, r.h, 6, BI_GROUND, BI_MUTED);
-    box(ui, r.x, r.y, 3, r.h, 3, ink, 0);
+    box(ui, r.x, r.y, r.w, r.h, edge_of(BI_GROUND, BI_MUTED, 6));
+    box(ui, r.x, r.y, 3, r.h, edge_of(ink, 0, 3));
     int x = r.x + 7;
     if (shown) {
-      text(ui, x, r.y + 3, size, ink, icon, size * wide);
+      text(ui, x, r.y + 3, type_of(size, ink), icon, size * wide);
       x += size * wide + 3;
       ui->parts = BI_PART_GRAPHIC;
     }
@@ -2595,12 +2698,12 @@ static void figure(bi_ui *ui, const char *label, const char *main, const char *t
       y += ROW + (size > 1);
     int mirror = ui->mirror;
     if (tailed) x = together(ui, x, big + tw, tail);
-    text(ui, x, y, size, accent(w.o, BI_INK), main, big);
-    if (tailed) text(ui, x + big + 4, y + TH * (size - 1), 1, ink, tail, tw);
+    text(ui, x, y, type_of(size, accent(w.o, BI_INK)), main, big);
+    if (tailed) text(ui, x + big + 4, y + TH * (size - 1), type_of(1, ink), tail, tw);
     ui->mirror = (int16_t)mirror;
     parts = BI_PART_VALUE | (named ? BI_PART_LABEL : 0) | (tailed ? BI_PART_SCALE : 0);
   } else if (r.h >= 5 && tiny_w(main) <= r.w) {
-    text(ui, r.x, r.y, 0, accent(w.o, BI_INK), main, r.w);
+    text(ui, r.x, r.y, type_of(0, accent(w.o, BI_INK)), main, r.w);
     parts = BI_PART_VALUE;
   }
   ui->parts = (uint8_t)parts;
@@ -2652,7 +2755,7 @@ void bi_table(bi_ui *ui, const char *const *names, const char *const *values, in
   for (int i = 0; names && values && i < rows; i++) {
     int y = r.y + i * pitch, vw = text_w(ui, values[i]);
     if (vw > r.w) continue;
-    text(ui, r.x + r.w - vw, y, 1, accent(w.o, BI_INK), values[i], vw);
+    text(ui, r.x + r.w - vw, y, type_of(1, accent(w.o, BI_INK)), values[i], vw);
     ui->parts |= BI_PART_VALUE;
     if (r.w - vw - 6 >= 17) {
       label_text(ui, r.x, y, names[i], r.w - vw - 6, false);
@@ -2669,7 +2772,7 @@ void bi_log(bi_ui *ui, const char *const *lines, int n, const bi_opt *o) {
   bi_rect r = w.r;
   int rows = lines ? (int)clamp32((r.h + 2) / ROW, 0, imax(n, 0)) : 0;
   for (int i = 0; i < rows && r.w >= 17; i++) {
-    text(ui, r.x, r.y + i * ROW, 1, i == rows - 1 ? accent(w.o, BI_INK) : BI_MUTED, lines[n - rows + i], r.w);
+    text(ui, r.x, r.y + i * ROW, type_of(1, i == rows - 1 ? accent(w.o, BI_INK) : BI_MUTED), lines[n - rows + i], r.w);
     ui->parts = BI_PART_LABEL;
   }
   for (int i = 0; i < rows; i++) tell_text(ui, w.id + (uint32_t)i, w.area, lines[n - rows + i], NULL);
@@ -2679,21 +2782,24 @@ void bi_log(bi_ui *ui, const char *const *lines, int n, const bi_opt *o) {
 void bi_value(bi_ui *ui, const char *label, int32_t v, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_STATIC);
   o = w.o;
-  read_out(ui, w.r, label, v, 0, 0, o, KIND_VALUE, false);
+  const int32_t span[3] = {v, 0, 0};
+  read_out(ui, &w, span, KIND_VALUE, false);
   finish(ui, &w, BI_IS_READING, NULL, v, 0, 0);
 }
 
 void bi_meter(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_LIVE);
   o = w.o;
-  read_out(ui, w.r, label, v, lo, hi, o, KIND_METER, false);
+  const int32_t span[3] = {v, lo, hi};
+  read_out(ui, &w, span, KIND_METER, false);
   finish(ui, &w, BI_IS_READING, NULL, v, lo, hi);
 }
 
 void bi_scale(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, const bi_opt *o) {
   widget w = open(ui, label, false, o, BI_LIVE);
   o = w.o;
-  read_out(ui, w.r, label, v, lo, hi, o, KIND_SCALE, false);
+  const int32_t span[3] = {v, lo, hi};
+  read_out(ui, &w, span, KIND_SCALE, false);
   finish(ui, &w, BI_IS_READING, NULL, v, lo, hi);
 }
 
@@ -2762,7 +2868,7 @@ void bi_gauge(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, c
     int wide = size ? (vw + 1) * size - size : tiny_w(num), high = size ? TH * size : 5;
     number(ui, cx - wide / 2, cy - high / 2, size, num, wide);
     if (o->unit && size && text_w(ui, o->unit) <= inner / 2 && cy + high / 2 + 3 + TH <= r.y + r.h)
-      text(ui, cx - text_w(ui, o->unit) / 2, cy + high / 2 + 3, 1, BI_MUTED, o->unit, inner);
+      text(ui, cx - text_w(ui, o->unit) / 2, cy + high / 2 + 3, type_of(1, BI_MUTED), o->unit, inner);
     parts = BI_PART_VALUE | BI_PART_GRAPHIC | (named ? BI_PART_LABEL : 0);
   } else if (r.h >= 5 && tiny_w(num) <= r.w) {
     plain_number(ui, r, num);
@@ -2794,10 +2900,10 @@ void bi_keys(bi_ui *ui, const char *label, int low, int n, uint32_t down, const 
         int left = r.x + part_of(at, r.w, white), k = r.w / white;
         if (pass && dark) {
           int half = imax(k / 3, 1), from = imax(left - half - 1, r.x), to = imin(left + half, r.x + r.w);
-          box(ui, from - (from > r.x), r.y, to - from + 1 + (from > r.x), h * 3 / 5, 2, on ? accent(w.o, BI_A) : BI_PAPER, BI_MUTED);
+          box(ui, from - (from > r.x), r.y, to - from + 1 + (from > r.x), h * 3 / 5, edge_of(on ? accent(w.o, BI_A) : BI_PAPER, BI_MUTED, 2));
         } else if (!pass && !dark) {
           int right = r.x + part_of(at + 1, r.w, white);
-          box(ui, left, r.y, right - left - 1, h, 3, on ? accent(w.o, BI_A) : BI_INK, 0);
+          box(ui, left, r.y, right - left - 1, h, edge_of(on ? accent(w.o, BI_A) : BI_INK, 0, 3));
         }
         at += !dark;
       }
@@ -2816,7 +2922,7 @@ void bi_lamp(bi_ui *ui, const char *label, bool on, const bi_opt *o) {
     if (label && r.w >= 11 + 11) level = 2;
     if (level == 2 && r.w >= 11 + lw + 6 + 17) level = 3;
     level = capped(o, level);
-    box(ui, r.x, r.y, 7, 7, 7, on ? accent(o, BI_B) : BI_GROUND, BI_MUTED);
+    box(ui, r.x, r.y, 7, 7, edge_of(on ? accent(o, BI_B) : BI_GROUND, BI_MUTED, 7));
     if (level >= 2) words(ui, r.x + 11, r.y, label, r.w - 11);
     if (level >= 3) on_off(ui, r.x + r.w, r.y, on);
     set_parts(ui, level, BI_PART_GRAPHIC, BI_PART_LABEL, BI_PART_VALUE);
@@ -2835,7 +2941,7 @@ void bi_icon(bi_ui *ui, const char *icon, const char *label, const bi_opt *o) {
   if (named) size = imax(below, beside);
   if (size > 1) size = imin(size & ~1, 16);
   if (size > 0) {
-    text(ui, r.x, r.y, size, accent(o, BI_INK), icon, r.w);
+    text(ui, r.x, r.y, type_of(size, accent(o, BI_INK)), icon, r.w);
     if (named && beside >= below)
       words(ui, r.x + size * wide + 4, r.y + (size - 1) * TH / 2, label, lw);
     else if (named)
@@ -2860,13 +2966,13 @@ void bi_status(bi_ui *ui, const char *title, const char *const *items, int n, co
     int k = text_w(ui, items[--n]) * size;
     if (right - k - keep < r.x) break;
     keep = (imin(text_w(ui, title), 23) + 4) * size;
-    text(ui, right - k, r.y, size, accent(o, BI_INK), items[n], k);
+    text(ui, right - k, r.y, type_of(size, accent(o, BI_INK)), items[n], k);
     right -= k + gap;
     shown = BI_PART_VALUE;
   }
   int bytes, fit = size > 0 && (shown || !items) ? fitting(ui, title, size, right - r.x, &bytes) : 0;
   if (fit && (bytes > 2 || fit == text_w(ui, title) * size)) {
-    text(ui, r.x, r.y, size, BI_INK, title, fit);
+    text(ui, r.x, r.y, type_of(size, BI_INK), title, fit);
     shown |= BI_PART_LABEL;
   }
   ui->parts = (uint8_t)shown;
@@ -2940,9 +3046,8 @@ int bi_press(bi_ui *ui, const char *label, const bi_opt *o) {
     if (framed && !down)
       well(ui, r.x, r.y, r.w, h, 0);
     else
-      box(ui, r.x, r.y, r.w, h, 0, BI_INK, 0);
-    text(ui, r.x + (r.w - tw) / 2, r.y + (h - TH) / 2, 1, framed && !down ? BI_INK : BI_PAPER, label,
-         room);
+      box(ui, r.x, r.y, r.w, h, edge_of(BI_INK, 0, 0));
+    text(ui, r.x + (r.w - tw) / 2, r.y + (h - TH) / 2, type_of(1, framed && !down ? BI_INK : BI_PAPER), label, room);
     ui->parts = (uint8_t)(BI_PART_LABEL | (framed ? BI_PART_GRAPHIC : 0));
   }
   finish_plain(ui, &w, BI_IS_BUTTON);
@@ -2965,10 +3070,10 @@ int bi_switch(bi_ui *ui, const char *label, bool *on, const bi_opt *o) {
     level = capped(o, level);
     int x = level == 1 ? r.x : r.x + r.w - 15;
     if (*on)
-      box(ui, x, r.y, 15, 7, 0, accent(o, BI_B), 0);
+      box(ui, x, r.y, 15, 7, edge_of(accent(o, BI_B), 0, 0));
     else
       well(ui, x, r.y, 15, 7, 0);
-    box(ui, x + (*on ? 8 : 2), r.y + (*on ? 1 : 2), *on ? 6 : 5, *on ? 5 : 3, 0, *on ? BI_PAPER : BI_INK, 0);
+    box(ui, x + (*on ? 8 : 2), r.y + (*on ? 1 : 2), *on ? 6 : 5, *on ? 5 : 3, edge_of(*on ? BI_PAPER : BI_INK, 0, 0));
     if (level >= 2) words(ui, r.x, r.y, label, r.w - 21 - (level == 3 ? 21 : 0));
     if (level >= 3) on_off(ui, x - 4, r.y, *on);
     set_parts(ui, level, BI_PART_CONTROLS, BI_PART_LABEL, BI_PART_VALUE);
@@ -3010,7 +3115,7 @@ int bi_select(bi_ui *ui, const char *label, const char *const *names, int n, int
       if (i >= n) {
         bool on = at == *index;
         if (on) chosen(ui, spot.x, spot.y, spot.w, ROW, accent(o, BI_A));
-        text(ui, x + (how == 3 ? 2 : 3), spot.y + 1, 1, on ? BI_PAPER : BI_INK, names[at], k);
+        text(ui, x + (how == 3 ? 2 : 3), spot.y + 1, type_of(1, on ? BI_PAPER : BI_INK), names[at], k);
       } else if (w.tap && inside(spot, ui->tx, ui->ty)) {
         event = *index != at ? BI_COMMITTED : event;
         *index = at;
@@ -3061,12 +3166,12 @@ int bi_list(bi_ui *ui, const char *label, const char *const *names, int n, int32
     for (int i = 0; i < rows; i++) {
       bool on = first + i == *index;
       if (on) chosen(ui, r.x, y + i * pitch, wide, pitch, accent(w.o, BI_A));
-      text(ui, r.x + 3, y + i * pitch + (pitch - TH) / 2, 1, on ? BI_PAPER : BI_INK, names[first + i], wide - 6);
+      text(ui, r.x + 3, y + i * pitch + (pitch - TH) / 2, type_of(1, on ? BI_PAPER : BI_INK), names[first + i], wide - 6);
     }
     if (rows < n) {
       int tall = rows * pitch, bar = imax(part_of(tall, rows, n), 5);
       fill(ui, r.x + r.w - 2, y, 1, tall, BI_MUTED);
-      box(ui, r.x + r.w - 3, y + part_of(tall - bar, first, n - rows), 3, bar, 0, BI_INK, 0);
+      box(ui, r.x + r.w - 3, y + part_of(tall - bar, first, n - rows), 3, bar, edge_of(BI_INK, 0, 0));
     }
     set_parts(ui, named ? 2 : 1, BI_PART_VALUE, BI_PART_LABEL, 0);
   }
@@ -3095,7 +3200,7 @@ int bi_pads(bi_ui *ui, const char *label, const char *const *names, int n, int a
         chosen(ui, pad.x, pad.y, pad.w, pad.h, accent(w.o, BI_A));
       else
         well(ui, pad.x, pad.y, pad.w, pad.h, 0);
-      text(ui, pad.x + (pad.w - tw) / 2, pad.y + (pad.h - TH) / 2, 1, lit || hit == i ? BI_PAPER : BI_INK, names[i], tw);
+      text(ui, pad.x + (pad.w - tw) / 2, pad.y + (pad.h - TH) / 2, type_of(1, lit || hit == i ? BI_PAPER : BI_INK), names[i], tw);
     }
     set_parts(ui, named ? 2 : 1, BI_PART_CONTROLS, BI_PART_LABEL, 0);
   }
@@ -3142,8 +3247,8 @@ int bi_range(bi_ui *ui, const char *label, int32_t *from, int32_t *to, int32_t l
     if (level >= 2) {
       int x = beside ? r.x + lw + 6 : r.x, row = y - ROW;
       bw = text_w(ui, b);
-      text(ui, x, row, 1, w.edit && ui->edit == 1 ? BI_A : BI_INK, a, text_w(ui, a));
-      text(ui, r.x + r.w - bw, row, 1, w.edit && ui->edit == 2 ? BI_A : BI_INK, b, bw);
+      text(ui, x, row, type_of(1, w.edit && ui->edit == 1 ? BI_A : BI_INK), a, text_w(ui, a));
+      text(ui, r.x + r.w - bw, row, type_of(1, w.edit && ui->edit == 2 ? BI_A : BI_INK), b, bw);
     }
     rail(ui, r.x, y, r.w);
     fill(ui, r.x + pa, y + 2, pb - pa + 1, 3, accent(o, BI_D));
@@ -3163,13 +3268,15 @@ int bi_fader(bi_ui *ui, const char *label, int32_t *v, int32_t lo, int32_t hi, c
   if (w.hot) {
     bool recording = ui->recording;
     ui->recording = false;
-    reading at = read_out(ui, w.r, label, *v, lo, hi, o, KIND_FADER, w.edit);
+    const int32_t before[3] = {*v, lo, hi};
+    reading at = read_out(ui, &w, before, KIND_FADER, w.edit);
     ui->recording = recording;
     int len = (at.vertical ? at.track.h : at.track.w) - 7;
     int p = at.vertical ? at.track.y + at.track.h - 4 - ui->ty : ui->tx - at.track.x - 3;
     event = drag_value(ui, v, scale_from(p, len, lo, hi, step_of(o)), NULL, 0);
   }
-  read_out(ui, w.r, label, *v, lo, hi, o, KIND_FADER, w.edit || w.hot);
+  const int32_t span[3] = {*v, lo, hi};
+  read_out(ui, &w, span, KIND_FADER, w.edit || w.hot);
   finish(ui, &w, BI_IS_SLIDER, NULL, *v, lo, hi);
   return event;
 }
@@ -3212,7 +3319,7 @@ int bi_stepper(bi_ui *ui, const char *label, int32_t *v, int32_t lo, int32_t hi,
     solid(ui, x + bw - 6, y + 2, 1, 5);
     int nw = text_w(ui, num);
     if (w.edit && level == 2) solid(ui, x + (bw - nw) / 2 - 1, y, nw + 2, ROW);
-    text(ui, x + (bw - nw) / 2, y + 1, 1, w.edit && level == 2 ? BI_PAPER : BI_INK, num, nw);
+    text(ui, x + (bw - nw) / 2, y + 1, type_of(1, w.edit && level == 2 ? BI_PAPER : BI_INK), num, nw);
   } else if (level) {
     plain_number(ui, r, num);
   }
@@ -3324,7 +3431,7 @@ static void axis(bi_ui *ui, int x, int y, const char *name, int32_t v, int decim
   if (edit)
     label_text(ui, x, y, name, 5, true);
   else
-    text(ui, x, y, 1, BI_MUTED, name, 5);
+    text(ui, x, y, type_of(1, BI_MUTED), name, 5);
   number(ui, x + 9, y, 1, num, w);
 }
 
@@ -3435,7 +3542,8 @@ bool bi_dither(const bi_panel *panel, const bi_picture *from, int w, int h, uint
   unsigned allowed = colors_of(panel->format);
   bool paper = panel->flags & BI_PAPER_IS_1 || panel->format == BI_FMT_2I || panel->format == BI_FMT_4I;
   int row = (at.w + 2) * 3;
-  patch held = {-9, -9, {0}, {0}};
+  sampler s;
+  start_sampling(&s, from, at.step);
   size_t stride = ((size_t)at.w + 1) / 2;
   for (int i = 0; i < row * 2; i++) work[i] = 0;
   for (size_t i = 0; i < stride * (size_t)at.h; i++) px[i] = 0;
@@ -3446,7 +3554,7 @@ bool bi_dither(const bi_panel *panel, const bi_picture *from, int w, int h, uint
     for (int n = 0; n < at.w; n++) {
       int x = way > 0 ? n : at.w - 1 - n, c[3];
       int16_t *here = now + (x + 1) * 3, *under = next + (x + 1) * 3;
-      sample(from, &held, at.u + x * at.step, at.v + y * at.step, at.step, c);
+      sample(&s, at.u + x * at.step, at.v + y * at.step, c);
       for (int i = 0; i < 3; i++) c[i] = (int)clamp32(even_out(c[i], paper) + here[i] / 16, -64, 319);
       if (allowed == ONLY_MONO || allowed == ONLY_GRAY) c[0] = c[1] = c[2] = bright(c);
       int code = nearest(c, allowed);
@@ -3469,7 +3577,7 @@ bool bi_dither(const bi_panel *panel, const bi_picture *from, int w, int h, uint
   return true;
 }
 
-static int degrees_to(int32_t degrees) {
+SHARED int degrees_to(int32_t degrees) {
   int32_t d = degrees % 360;
   return (int)((d < 0 ? d + 360 : d) * 256 / 360);
 }
@@ -3486,7 +3594,7 @@ void bi_horizon(bi_ui *ui, const char *label, int pitch, int roll, const bi_opt 
     r = steady(ui, r);
     int turn = degrees_to(-(roll % 360)), cx = r.x + r.w / 2, cy = r.y + r.h / 2, wing = imax(r.w / 8, 4);
     emit(ui, OP_HORIZON, op_horizon, look(accent(o, BI_A), turn, (int)clamp32(pitch, -90, 90)), r.x, r.y, r.w, r.h, 0);
-    box(ui, r.x, r.y, r.w, r.h, 0, NO_INK, BI_MUTED);
+    box(ui, r.x, r.y, r.w, r.h, edge_of(NO_INK, BI_MUTED, 0));
     if (imin(r.w, r.h) >= 48) {
       int radius = imin(r.w, r.h) / 2 - 3;
       for (int i = -2; i <= 2; i++) needle(ui, cx, cy, 192 + i * 21, radius - (i ? 3 : 5), radius, 2, BI_INK);
@@ -3546,10 +3654,10 @@ void bi_tape(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, co
       if (small) wide = tiny_w(name);
       int x = tall ? r.x + 7 : spot - wide / 2, y = tall ? spot - (small ? 2 : 3) : top + (high - 6 - TH) / 2;
       bool hidden = x < bx + bw && x + wide > bx && y < by + bh && y + TH > by;
-      if (!hidden && x >= r.x && x + wide <= r.x + r.w && y >= top && y + TH <= r.y + r.h) text(ui, x, y, small ? 0 : 1, BI_MUTED, name, wide);
+      if (!hidden && x >= r.x && x + wide <= r.x + r.w && y >= top && y + TH <= r.y + r.h) text(ui, x, y, type_of(small ? 0 : 1, BI_MUTED), name, wide);
     }
-    box(ui, bx, by, bw, bh, 0, BI_PAPER, accent(o, BI_D));
-    text(ui, bx + (bw - vw) / 2, by + (bh - TH) / 2, 1, BI_INK, num, vw);
+    box(ui, bx, by, bw, bh, edge_of(BI_PAPER, accent(o, BI_D), 0));
+    text(ui, bx + (bw - vw) / 2, by + (bh - TH) / 2, type_of(1, BI_INK), num, vw);
     parts |= BI_PART_GRAPHIC;
     ui->mirror = (int16_t)mirror;
     r = all;
@@ -3557,7 +3665,7 @@ void bi_tape(bi_ui *ui, const char *label, int32_t v, int32_t lo, int32_t hi, co
       fill(ui, r.x, r.y, r.w, ROW + 1, BI_PAPER);
       int lw = imin(text_w(ui, label), r.w), uw = text_w(ui, o->unit);
       label_text(ui, r.x, r.y, label, lw, false);
-      if (uw && lw + 4 + uw <= r.w) text(ui, r.x + r.w - uw, r.y, 1, BI_MUTED, o->unit, uw);
+      if (uw && lw + 4 + uw <= r.w) text(ui, r.x + r.w - uw, r.y, type_of(1, BI_MUTED), o->unit, uw);
       parts |= BI_PART_LABEL;
     }
   } else if (parts) {
@@ -3594,7 +3702,7 @@ void bi_compass(bi_ui *ui, const char *label, int heading, int bug, const bi_opt
     if (radius >= 22)
       for (int i = 0; i < 4; i++) {
         int a = i * 64 - turn - 64, far = radius - 9;
-        text(ui, cx + part_of(sine(a + 64), far, 255) - 2, cy + part_of(sine(a), far, 255) - 3, 1, i ? BI_INK : BI_C, points[i], 5);
+        text(ui, cx + part_of(sine(a + 64), far, 255) - 2, cy + part_of(sine(a), far, 255) - 3, type_of(1, i ? BI_INK : BI_C), points[i], 5);
       }
     if (bug >= 0) {
       int a = degrees_to(bug) - turn - 64;
@@ -3686,11 +3794,11 @@ void bi_callout(bi_ui *ui, int x, int y, const char *const *names, const char *c
   open_item(ui, f, o && o->motion ? o->motion : BI_LIVE);
   ui->mirror = 0;
   emit(ui, OP_LINE, op_line, look(ink, 0, 4), px * 4 + 2, py * 4 + 2, edge * 4 + 2, meet_y * 4 + 2, 0);
-  box(ui, bx, by, w, h, 0, BI_PAPER, ink);
-  box(ui, px - 1, py - 1, 3, 3, 0, ink, 0);
+  box(ui, bx, by, w, h, edge_of(BI_PAPER, ink, 0));
+  box(ui, px - 1, py - 1, 3, 3, edge_of(ink, 0, 0));
   for (int i = 0; i < lines; i++) {
     int k = text_w(ui, values[i]);
-    text(ui, bx + 3, by + 2 + i * ROW, 1, BI_MUTED, names[i], name_w);
+    text(ui, bx + 3, by + 2 + i * ROW, type_of(1, BI_MUTED), names[i], name_w);
     words(ui, bx + w - 3 - k, by + 2 + i * ROW, values[i], k);
   }
   for (int i = 0; i < lines; i++) tell_text(ui, make_id(ui, names[i]), f, names[i], values[i]);
@@ -3699,7 +3807,7 @@ void bi_callout(bi_ui *ui, int x, int y, const char *const *names, const char *c
 
 static void centered(bi_ui *ui, int middle, int y, int size, int ink, const char *s, int max_w) {
   int bytes, w = fitting(ui, s, size, max_w, &bytes);
-  text(ui, middle - w / 2, y, size, ink, s, max_w);
+  text(ui, middle - w / 2, y, type_of(size, ink), s, max_w);
 }
 
 void bi_plate(bi_ui *ui, const char *label, const char *big, const char *note, const bi_opt *o) {
@@ -3714,11 +3822,11 @@ void bi_plate(bi_ui *ui, const char *label, const char *big, const char *note, c
     int size = largest(one - 1, room - 4, side - 4, 12);
     int wide = named ? imin(imax(one * size - size + 4, side), room) : r.w, tall = named ? side : imin(side, TH * size + 6);
     int x = r.x + r.w - wide;
-    box(ui, x, r.y, wide, tall, 0, accent(w.o, BI_INK), 0);
-    text(ui, x + (wide - one * size + size) / 2, r.y + (tall - TH * size) / 2, size, BI_PAPER, big, one * size);
+    box(ui, x, r.y, wide, tall, edge_of(accent(w.o, BI_INK), 0, 0));
+    text(ui, x + (wide - one * size + size) / 2, r.y + (tall - TH * size) / 2, type_of(size, BI_PAPER), big, one * size);
     int grown = largest(lw, r.w - wide - 3, (side / ROW - 1) * TH, 4);
-    if (named) text(ui, r.x, r.y, grown, BI_INK, label, (lw + 1) * grown);
-    if (noted) text(ui, r.x, r.y + side - TH, 1, BI_INK, note, nw);
+    if (named) text(ui, r.x, r.y, type_of(grown, BI_INK), label, (lw + 1) * grown);
+    if (noted) text(ui, r.x, r.y + side - TH, type_of(1, BI_INK), note, nw);
     ui->parts = (uint8_t)(BI_PART_VALUE | (named ? BI_PART_LABEL : 0) | (noted ? BI_PART_SCALE : 0));
   }
   w.label = label;
@@ -3740,8 +3848,8 @@ void bi_levels(bi_ui *ui, const char *label, const char *const *names, const int
     for (int i = 0; out && i < n; i++) out[i] = (uint8_t)scale_to(values[i], lo, hi, 255);
     for (int i = 0; named && i < n; i++) {
       int middle = x + i * pitch + wide / 2, tw = text_w(ui, names[i]);
-      if (i == at) box(ui, middle - tw / 2 - 1, r.y + r.h - ROW, tw + 2, ROW, 0, BI_INK, 0);
-      text(ui, middle - tw / 2, r.y + r.h - TH - 1, 1, i == at ? BI_PAPER : BI_INK, names[i], tw);
+      if (i == at) box(ui, middle - tw / 2 - 1, r.y + r.h - ROW, tw + 2, ROW, edge_of(BI_INK, 0, 0));
+      text(ui, middle - tw / 2, r.y + r.h - TH - 1, type_of(1, i == at ? BI_PAPER : BI_INK), names[i], tw);
     }
     if (named) ui->parts |= BI_PART_VALUE;
   } else {
@@ -3787,11 +3895,11 @@ int bi_balance(bi_ui *ui, const char *label, const char *low, const char *high, 
       fill(ui, middle + part_of(i, half, 5), y + (tall - long_tick) / 2, 1, long_tick, i ? BI_MUTED : BI_INK);
     }
     if (off) fill(ui, off < 0 ? middle + off : middle, y + tall / 2, off < 0 ? -off : off, 1, accent(o, BI_INK));
-    box(ui, middle + off - 1, y, 3, tall, 0, accent(o, BI_INK), 0);
+    box(ui, middle + off - 1, y, 3, tall, edge_of(accent(o, BI_INK), 0, 0));
   }
   if (level >= 2) {
     int nw = text_w(ui, num);
-    text(ui, beside != turned ? r.x + r.w - nw : r.x, y - ROW, 1, BI_INK, num, nw);
+    text(ui, beside != turned ? r.x + r.w - nw : r.x, y - ROW, type_of(1, BI_INK), num, nw);
   }
   if (level == 3) {
     int hw = text_w(ui, high), base = r.y + imin(r.h, y - r.y + tall + ROW + 1) - TH;
@@ -3827,7 +3935,7 @@ int bi_ruler(bi_ui *ui, const char *label, int32_t *v, int32_t lo, int32_t hi, c
     int x = r.x + 6, ink = accent(o, BI_INK);
     for (int i = 0; i < 3; i++) fill(ui, x + i, at - i, 1, 2 * i + 1, ink);
     fill(ui, x + 3, at - ROW / 2, vw + 2, ROW, ink);
-    text(ui, x + 4, at - TH / 2, 1, BI_PAPER, num, vw);
+    text(ui, x + 4, at - TH / 2, type_of(1, BI_PAPER), num, vw);
     if (named) label_text(ui, r.x, r.y, label, r.w, w.edit || w.hot);
     parts = BI_PART_VALUE | BI_PART_GRAPHIC | (named ? BI_PART_LABEL : 0);
   } else if (r.h >= 5 && tiny_w(num) <= r.w) {
@@ -3910,14 +4018,14 @@ void bi_hints(bi_ui *ui, const char *const *names, const int32_t *values, int n,
     fill(ui, cx, r.y, 1, n * pitch - 2, BI_MUTED);
     for (int i = 0; i < n; i++) {
       int cy = r.y + i * pitch + (pitch - 2) / 2, ink = accent(w.o, BI_INK);
-      box(ui, cx - d / 2, cy - d / 2, d, d, d, BI_PAPER, BI_INK);
+      box(ui, cx - d / 2, cy - d / 2, d, d, edge_of(BI_PAPER, BI_INK, d));
       if (values)
         needle(ui, cx, cy, 96 + scale_to(values[i], 0, 100, 192), 1, d / 2 - 1, d >= 15 ? 6 : 4, ink);
       else
-        box(ui, cx - d / 4, cy - d / 4, d / 2 | 1, d / 2 | 1, d, ink, 0);
+        box(ui, cx - d / 4, cy - d / 4, d / 2 | 1, d / 2 | 1, edge_of(ink, 0, d));
       if (r.w < d + 8 + 17) continue;
       hair(ui, cx + d / 2 + 2, cy, 3, 1);
-      text(ui, r.x + d + 6, cy - TH / 2, 1, BI_INK, names[i], r.w - d - 6);
+      text(ui, r.x + d + 6, cy - TH / 2, type_of(1, BI_INK), names[i], r.w - d - 6);
       ui->parts = BI_PART_LABEL;
     }
     ui->parts |= BI_PART_GRAPHIC;
@@ -4089,7 +4197,7 @@ SHARED bool type_key(char *s, size_t size, int c) {
 static void draw_key(bi_ui *ui, bi_rect k, const char *name, int size, bool lit, int ink) {
   int wide = size ? text_w(ui, name) : tiny_w(name), high = size ? TH : 5;
   if (lit) chosen(ui, k.x, k.y, k.w, k.h, ink);
-  text(ui, k.x + (k.w - wide + 1) / 2, k.y + (k.h - high + 1) / 2, size, lit ? BI_PAPER : BI_INK, name, wide);
+  text(ui, k.x + (k.w - wide + 1) / 2, k.y + (k.h - high + 1) / 2, type_of(size, lit ? BI_PAPER : BI_INK), name, wide);
 }
 
 int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o) {
@@ -4196,9 +4304,9 @@ int bi_input(bi_ui *ui, const char *label, char *s, size_t size, const bi_opt *o
       label_text(ui, whole.x, r.y, label, r.w, live && !grid);
       ui->mirror = (int16_t)now;
     }
-    if (pad) box(ui, r.x, y, r.w, 13, 0, NO_INK, live ? ink : BI_MUTED);
+    if (pad) box(ui, r.x, y, r.w, 13, edge_of(NO_INK, live ? ink : BI_MUTED, 0));
     int ty = y + (field - TH) / 2, tw = text_w(ui, tail);
-    text(ui, r.x + pad, ty, 1, BI_INK, tail, space);
+    text(ui, r.x + pad, ty, type_of(1, BI_INK), tail, space);
     int caret = r.x + pad + tw + (tw ? 2 : 0);
     if (!live && !pad && !*tail) solid(ui, r.x, y + TH - 1, imin(r.w, 11), 1);
     if (live && !inline_key) fill(ui, caret, ty - 1, 1, TH + 2, ink);

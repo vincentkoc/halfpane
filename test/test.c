@@ -724,6 +724,28 @@ static void test_limits(void) {
   CHECK(scale_from(100, 100, INT32_MIN, INT32_MAX, 1) == INT32_MAX, "wide range back");
 }
 
+static uint32_t slow_root(uint32_t v) {
+  uint32_t low = 0, high = 65535;
+  while (low < high) {
+    uint32_t mid = (low + high + 1) / 2;
+    if (mid * mid <= v)
+      low = mid;
+    else
+      high = mid - 1;
+  }
+  return low;
+}
+
+static void test_root(void) {
+  uint32_t seed = 1;
+  for (int i = 0; i < 400000; i++) {
+    seed = seed * 1664525u + 1013904223u;
+    uint32_t v = i < 5000 ? (uint32_t)i : i < 5100 ? UINT32_MAX - (uint32_t)(i - 5000) : seed >> (i & 31), right = slow_root(v);
+    const uint32_t guesses[] = {1, right ? right : 1, right + 16, right * 2 + 1, 65535, (seed >> 16) + 1};
+    for (int k = 0; k < 6; k++) CHECK(root(v, guesses[k]) == right, "root of %u from %u", v, guesses[k]);
+  }
+}
+
 static void test_fonts(void) {
   rig *r = make(bi_panel_web(160, 60, 1), 0);
   bi_ui *ui = &r->ui;
@@ -1407,7 +1429,7 @@ int main(int argc, char **argv) {
                {"edit", test_wrap_and_revert}, {"touch", test_touch},     {"refresh", test_refresh_plan},
                {"limits", test_limits},       {"care", test_care},           {"contrast", test_contrast},
                      {"paging", test_paging},
-               {"fonts", test_fonts},         {"colors", test_colors}, {"qr", test_qr}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures}, {"input", test_input}, {"callout", test_callout},
+               {"root", test_root}, {"fonts", test_fonts},         {"colors", test_colors}, {"qr", test_qr}, {"steps", test_steps}, {"cut", test_cut}, {"more", test_more}, {"pictures", test_pictures}, {"input", test_input}, {"callout", test_callout},
                {"about", test_about}, {"order", test_order}, {"rtl", test_right_to_left},
                {"golden", test_golden},       {"parity", test_parity}};
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
