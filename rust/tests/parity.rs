@@ -11,8 +11,8 @@ impl Device for Hash {
 }
 
 fn expected() -> u32 {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../test/parity.txt"))
-        .unwrap();
+    let text =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/test/parity.txt")).unwrap();
     u32::from_str_radix(text.trim(), 16).unwrap()
 }
 
