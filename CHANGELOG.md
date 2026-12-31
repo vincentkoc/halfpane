@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.2.0
 
 - **Breaking:** the main header is now `Halfpane.h`, matching the library name. Change `#include "halfpane.h"` or `<halfpane.h>` to `Halfpane.h`. The other headers keep their names
 

@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - run: tools/apt.sh gcc-arm-none-eabi libnewlib-arm-none-eabi
       - run: CC=gcc tools/check.sh
       - run: CC=clang tools/check.sh
       - name: Arduino sketches draw the right pixels
@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - run: tools/apt.sh gcc-arm-none-eabi libnewlib-arm-none-eabi
       - run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt -t thumbv6m-none-eabi && rustup default stable
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
@@ -80,8 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi gcc-riscv64-unknown-elf picolibc-riscv64-unknown-elf
+          tools/apt.sh gcc-arm-none-eabi libnewlib-arm-none-eabi gcc-riscv64-unknown-elf picolibc-riscv64-unknown-elf
           pip install --break-system-packages 'pyelftools>=0.25' ar
           git clone -q --depth 1 --branch v1.26.1 https://github.com/micropython/micropython.git "$MPY_DIR"
           make -s -C "$MPY_DIR/mpy-cross" -j4
@@ -163,7 +162,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -yq gcc-avr avr-libc
+      - run: tools/apt.sh gcc-avr avr-libc
       - run: tools/avr.sh
 
   esp-idf:
@@ -182,7 +181,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -yq clang lld
+      - run: tools/apt.sh clang lld
       - run: node tools/site.mjs --check
       - run: OUT=build/halfpane.wasm tools/wasm.sh
       - run: node test/web.mjs build/halfpane.wasm && node test/web.mjs site/halfpane.wasm

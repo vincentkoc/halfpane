@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-#define HP_VERSION "0.1.0"
+#define HP_VERSION "0.2.0"
 #define HP_NEVER 0xFFFFFFFFu
 #define HP_MAX_DEPTH 6
 #define HP_MAX_WEIGHTS 8
