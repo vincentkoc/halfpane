@@ -185,3 +185,5 @@ jobs:
       - run: node tools/site.mjs --check
       - run: OUT=build/halfpane.wasm tools/wasm.sh
       - run: node test/web.mjs build/halfpane.wasm && node test/web.mjs site/halfpane.wasm
+      - name: Every word on the demo screens has a translation
+        run: for f in site/screens/*.json; do node test/words.mjs site/halfpane.wasm "$f"; done
