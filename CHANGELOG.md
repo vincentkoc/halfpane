@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- `tools/font.py cjk --small-from` fills characters the 8 px font lacks, such as Cyrillic, from another BDF file
+
 ## 0.2.0
 
 - **Breaking:** the main header is now `Halfpane.h`, matching the library name. Change `#include "halfpane.h"` or `<halfpane.h>` to `Halfpane.h`. The other headers keep their names

@@ -1,3 +1,159 @@
+#include "Halfpane.h"
+#include "halfpane_art.h"
+#include "halfpane_icons.h"
+#include "halfpane_smooth.h"
+#include "parrots.h"
+
+#define EXPORT(name) __attribute__((export_name(#name)))
+
+/* The page can give every demo screen its words in another language. It loads pairs of English and translated
+   words, and the widget calls below look each label up. Labels without a translation stay as they are. */
+enum { WORD_BYTES = 32768, WORD_SLOTS = 2048, LIST_ITEMS = 4096, SEEN_BYTES = 32768, FONT_BYTES = 16384 };
+static char word_bytes[WORD_BYTES];
+static struct {
+  uint32_t hash;
+  const char *from, *to;
+} word_slots[WORD_SLOTS];
+static bool words_on, seeing;
+static const char *list_items[LIST_ITEMS];
+static int list_used, seen_used;
+static char seen[SEEN_BYTES];
+static uint8_t page_font[FONT_BYTES];
+static int page_font_len, page_font_slot;
+
+static uint32_t word_hash(const char *s) {
+  uint32_t h = 2166136261u;
+  while (*s) h = (h ^ (uint8_t)*s++) * 16777619u;
+  return h;
+}
+static bool same_word(const char *a, const char *b) {
+  while (*a && *a == *b) a++, b++;
+  return *a == *b;
+}
+static void note_word(const char *s) {
+  for (int at = 0; at < seen_used; at++) {
+    if (same_word(seen + at, s)) return;
+    while (seen[at]) at++;
+  }
+  int n = 0;
+  while (s[n]) n++;
+  if (seen_used + n + 1 > SEEN_BYTES) return;
+  for (int i = 0; i <= n; i++) seen[seen_used + i] = s[i];
+  seen_used += n + 1;
+}
+static const char *word(const char *s) {
+  if (!s || !*s) return s;
+  if (seeing) note_word(s);
+  if (!words_on) return s;
+  uint32_t h = word_hash(s);
+  for (unsigned i = h % WORD_SLOTS; word_slots[i].from; i = (i + 1) % WORD_SLOTS)
+    if (word_slots[i].hash == h && same_word(word_slots[i].from, s)) return word_slots[i].to;
+  return s;
+}
+/* Lists live until the frame ends, so each frame gets fresh room for them. */
+static const char *const *words(const char *const *list, int n) {
+  if (!list || n <= 0 || (!words_on && !seeing)) return list;
+  if (list_used + n > LIST_ITEMS) return list;
+  const char **out = list_items + list_used;
+  list_used += n;
+  for (int i = 0; i < n; i++) out[i] = word(list[i]);
+  return out;
+}
+
+EXPORT(word_buffer) char *word_buffer(void) { return word_bytes; }
+EXPORT(use_words) int use_words(int len) {
+  int count = 0, at = 0;
+  for (int i = 0; i < WORD_SLOTS; i++) word_slots[i].from = 0;
+  words_on = false;
+  if (len <= 0 || len > WORD_BYTES) return 0;
+  while (at < len) {
+    const char *from = word_bytes + at;
+    while (at < len && word_bytes[at]) at++;
+    if (++at >= len) break;
+    const char *to = word_bytes + at;
+    while (at < len && word_bytes[at]) at++;
+    at++;
+    if (!*from || count >= WORD_SLOTS / 2) continue;
+    uint32_t h = word_hash(from);
+    unsigned i = h % WORD_SLOTS;
+    while (word_slots[i].from) i = (i + 1) % WORD_SLOTS;
+    word_slots[i].hash = h;
+    word_slots[i].from = from;
+    word_slots[i].to = to;
+    count++;
+  }
+  words_on = count > 0;
+  return count;
+}
+EXPORT(font_buffer) uint8_t *font_buffer(void) { return page_font; }
+/* The page font takes the place of one of the three demo fonts, so a screen keeps to four fonts. */
+EXPORT(use_font) void use_font(int len, int slot) {
+  page_font_len = len > 0 && len <= FONT_BYTES ? len : 0;
+  page_font_slot = page_font_len ? slot : 0;
+}
+EXPORT(collect) void collect(int on) {
+  seeing = on != 0;
+  seen_used = 0;
+}
+EXPORT(collected) const char *collected(void) { return seen; }
+EXPORT(collected_bytes) int collected_bytes(void) { return seen_used; }
+
+#define hp_group(ui, t) hp_group(ui, word(t))
+#define hp_label(ui, t, ...) hp_label(ui, word(t), __VA_ARGS__)
+#define hp_title(ui, t, ...) hp_title(ui, word(t), __VA_ARGS__)
+#define hp_icon(ui, i, t, ...) hp_icon(ui, i, word(t), __VA_ARGS__)
+#define hp_notice(ui, i, t, ...) hp_notice(ui, i, word(t), __VA_ARGS__)
+#define hp_status(ui, t, items, n, ...) hp_status(ui, word(t), words(items, n), n, __VA_ARGS__)
+#define hp_table(ui, names, values, n, ...) hp_table(ui, words(names, n), words(values, n), n, __VA_ARGS__)
+#define hp_log(ui, lines, n, ...) hp_log(ui, words(lines, n), n, __VA_ARGS__)
+#define hp_hints(ui, names, values, n, ...) hp_hints(ui, words(names, n), values, n, __VA_ARGS__)
+#define hp_timeline(ui, lanes, n, ...) hp_timeline(ui, words(lanes, n), n, __VA_ARGS__)
+#define hp_callout(ui, x, y, names, values, n, ...) hp_callout(ui, x, y, words(names, n), words(values, n), n, __VA_ARGS__)
+#define hp_levels(ui, t, names, values, n, ...) hp_levels(ui, word(t), words(names, n), values, n, __VA_ARGS__)
+#define hp_select(ui, t, names, n, ...) hp_select(ui, word(t), words(names, n), n, __VA_ARGS__)
+#define hp_list(ui, t, names, n, ...) hp_list(ui, word(t), words(names, n), n, __VA_ARGS__)
+#define hp_pads(ui, t, names, n, ...) hp_pads(ui, word(t), words(names, n), n, __VA_ARGS__)
+#define hp_plate(ui, t, big, note, ...) hp_plate(ui, word(t), word(big), word(note), __VA_ARGS__)
+#define hp_balance(ui, t, low, high, ...) hp_balance(ui, word(t), word(low), word(high), __VA_ARGS__)
+#define hp_value(ui, t, ...) hp_value(ui, word(t), __VA_ARGS__)
+#define hp_meter(ui, t, ...) hp_meter(ui, word(t), __VA_ARGS__)
+#define hp_scale(ui, t, ...) hp_scale(ui, word(t), __VA_ARGS__)
+#define hp_spark(ui, t, ...) hp_spark(ui, word(t), __VA_ARGS__)
+#define hp_lamp(ui, t, ...) hp_lamp(ui, word(t), __VA_ARGS__)
+#define hp_gauge(ui, t, ...) hp_gauge(ui, word(t), __VA_ARGS__)
+#define hp_bars(ui, t, ...) hp_bars(ui, word(t), __VA_ARGS__)
+#define hp_time(ui, t, ...) hp_time(ui, word(t), __VA_ARGS__)
+#define hp_change(ui, t, ...) hp_change(ui, word(t), __VA_ARGS__)
+#define hp_count(ui, t, ...) hp_count(ui, word(t), __VA_ARGS__)
+#define hp_compass(ui, t, ...) hp_compass(ui, word(t), __VA_ARGS__)
+#define hp_curve(ui, t, ...) hp_curve(ui, word(t), __VA_ARGS__)
+#define hp_vu(ui, t, ...) hp_vu(ui, word(t), __VA_ARGS__)
+#define hp_wave(ui, t, ...) hp_wave(ui, word(t), __VA_ARGS__)
+#define hp_art(ui, t, ...) hp_art(ui, word(t), __VA_ARGS__)
+#define hp_qr(ui, t, ...) hp_qr(ui, word(t), __VA_ARGS__)
+#define hp_press(ui, t, ...) hp_press(ui, word(t), __VA_ARGS__)
+#define hp_switch(ui, t, ...) hp_switch(ui, word(t), __VA_ARGS__)
+#define hp_steps(ui, t, ...) hp_steps(ui, word(t), __VA_ARGS__)
+#define hp_range(ui, t, ...) hp_range(ui, word(t), __VA_ARGS__)
+#define hp_fader(ui, t, ...) hp_fader(ui, word(t), __VA_ARGS__)
+#define hp_knob(ui, t, ...) hp_knob(ui, word(t), __VA_ARGS__)
+#define hp_ruler(ui, t, ...) hp_ruler(ui, word(t), __VA_ARGS__)
+#define hp_stepper(ui, t, ...) hp_stepper(ui, word(t), __VA_ARGS__)
+#define hp_xy(ui, t, ...) hp_xy(ui, word(t), __VA_ARGS__)
+#define hp_keys(ui, t, ...) hp_keys(ui, word(t), __VA_ARGS__)
+#define hp_scope(ui, t, ...) hp_scope(ui, word(t), __VA_ARGS__)
+#define hp_waterfall(ui, t, ...) hp_waterfall(ui, word(t), __VA_ARGS__)
+#define hp_trail(ui, t, ...) hp_trail(ui, word(t), __VA_ARGS__)
+#define hp_input(ui, t, ...) hp_input(ui, word(t), __VA_ARGS__)
+#define hp_image(ui, t, ...) hp_image(ui, word(t), __VA_ARGS__)
+#define hp_horizon(ui, t, ...) hp_horizon(ui, word(t), __VA_ARGS__)
+#define hp_tape(ui, t, ...) hp_tape(ui, word(t), __VA_ARGS__)
+
+enum { PHOTO_W = 240, PHOTO_H = 180, PREPARED = 6 };
+static uint8_t photo_px[PHOTO_W * PHOTO_H * 2];
+static hp_picture photo_shown;
+#define DEMO_PICTURE (photo_shown.px ? photo_shown : site_parrots)
+
 #include "../examples/demo.h"
 #include "../examples/demo_ja.h"
 #include "../examples/demo_ko.h"
@@ -20,9 +176,6 @@ static screen screens[SCREENS];
 static uint8_t strip[STRIP];
 static uint32_t colors[STRIP / 2];
 
-enum { PHOTO_W = 240, PHOTO_H = 180, PREPARED = 6 };
-static uint8_t photo_px[PHOTO_W * PHOTO_H * 2];
-static hp_picture photo_shown;
 static struct {
   int id, w, h, format;
   uint16_t stamp;
@@ -35,8 +188,6 @@ __attribute__((import_module("env"), import_name("flush"))) void js_flush(int id
 __attribute__((import_module("env"), import_name("refresh"))) void js_refresh(int id, int x, int y, int w, int h,
                                                                          int mode);
 __attribute__((import_module("env"), import_name("busy"))) int js_busy(int id);
-
-#define EXPORT(name) __attribute__((export_name(#name)))
 
 static void on_flush(void *user, const hp_rect *r, const uint8_t *px, size_t len, int plane) {
   js_flush((int)((screen *)user - screens), r->x, r->y, r->w, r->h, px, (int)len, plane);
@@ -76,8 +227,10 @@ EXPORT(open) int open_screen(int id, int w, int h, int format, int flags, int zo
     pocket_init(&s->cards);
   }
   return hp_init(&s->ui, &s->panel, s->memory, sizeof s->memory, strip, sizeof strip) &&
-         hp_font(&s->ui, hp_icons, HP_ICONS_SIZE) && hp_font(&s->ui, hp_smooth, HP_SMOOTH_SIZE) && hp_font(&s->ui, demo_zh, sizeof demo_zh) &&
-         hp_font(&s->ui, demo_ja, sizeof demo_ja) && hp_font(&s->ui, demo_ko, sizeof demo_ko);
+         hp_font(&s->ui, hp_icons, HP_ICONS_SIZE) && hp_font(&s->ui, hp_smooth, HP_SMOOTH_SIZE) &&
+         (page_font_slot == 1 ? hp_font(&s->ui, page_font, (size_t)page_font_len) : hp_font(&s->ui, demo_zh, sizeof demo_zh)) &&
+         (page_font_slot == 2 ? hp_font(&s->ui, page_font, (size_t)page_font_len) : hp_font(&s->ui, demo_ja, sizeof demo_ja)) &&
+         (page_font_slot == 3 ? hp_font(&s->ui, page_font, (size_t)page_font_len) : hp_font(&s->ui, demo_ko, sizeof demo_ko));
 }
 
 EXPORT(expand) const uint32_t *expand(const uint8_t *px, int n) {
@@ -152,7 +305,7 @@ enum {
 
 static void prepare(hp_ui *ui, int id) {
   static int16_t work[HP_DITHER_WORK(PHOTO_W)];
-  hp_picture from = photo_shown.px ? photo_shown : demo_lake;
+  hp_picture from = DEMO_PICTURE;
   const hp_panel *p = &screens[id].panel;
   hp_rect r = hp_peek(ui);
   int w = r.w, h = r.h, at = 0;
@@ -236,7 +389,7 @@ static void one(hp_ui *ui, demo_state *d, pocket_state *p, int which) {
     }
     case ONE_RANGE: hp_range(ui, "LOOP", &d->from, &d->to, 0, 100, NULL); break;
     case ONE_IMAGE: {
-      hp_picture lake = photo_shown.px ? photo_shown : demo_lake;
+      hp_picture lake = DEMO_PICTURE;
       lake.fill = true;
       hp_image(ui, NULL, &lake, NULL);
       break;
@@ -283,6 +436,7 @@ static void one(hp_ui *ui, demo_state *d, pocket_state *p, int which) {
 EXPORT(frame) int frame(int id, int which, uint32_t now) {
   screen *s = &screens[id];
   s->said[0] = 0;
+  list_used = 0;
   hp_rtl(&s->ui, which == MIRRORED);
   hp_begin(&s->ui, now);
   if (which == MIRRORED)
@@ -318,6 +472,7 @@ EXPORT(parity) int parity(int id) {
   temp.decimals = 1;
   temp.unit = "\xC2\xB0" "C";
   ui->smooth = NULL;
+  list_used = 0;
   hp_begin(ui, 0);
   hp_rows(ui, 2, NULL);
   hp_cols(ui, 3, NULL);

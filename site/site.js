@@ -22,6 +22,22 @@ const [words, { instance }] = await Promise.all([
 const t = (text) => words[text] ?? text;
 const ui = instance.exports;
 
+// The demo screens take their words, and the glyphs those words need, from the page language.
+const FONT_SLOT = { "zh-CN": 1, ja: 2, ko: 3, ru: 3 };
+if (lang !== "en") {
+  const [labels, font] = await Promise.all([
+    beside(`screens/${lang}.json`).then((r) => (r.ok ? r.json() : {})),
+    FONT_SLOT[lang] ? beside(`screens/${lang}.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)) : null,
+  ]);
+  const pairs = new TextEncoder().encode(Object.entries(labels).flat().map((w) => w + "\0").join(""));
+  new Uint8Array(ui.memory.buffer, ui.word_buffer(), pairs.length).set(pairs);
+  ui.use_words(pairs.length);
+  if (font) {
+    new Uint8Array(ui.memory.buffer, ui.font_buffer(), font.byteLength).set(new Uint8Array(font));
+    ui.use_font(font.byteLength, FONT_SLOT[lang]);
+  }
+}
+
 const theme = (n) =>
   Array.from(new Uint16Array(ui.memory.buffer, ui.theme(n), 8), (c) => [(c >> 11) * 8.226, ((c >> 5) & 63) * 4.048, (c & 31) * 8.226].map(Math.round));
 const PAPER = [226, 228, 224];
@@ -359,7 +375,7 @@ for (const [w, h, note] of SIZES) {
 
 const shots = document.querySelector("#shots");
 const album = ALBUM.map(([name, kind, w, h, per]) => {
-  const figure = make(`<figure><div class="device"><canvas role="img" aria-label="${t("A lake at sunset")}: ${t(name)}"></canvas></div><figcaption>${t(name)}, ${w * per}×${h * per}</figcaption></figure>`);
+  const figure = make(`<figure><div class="device"><canvas role="img" aria-label="${t("Two parrots")}: ${t(name)}"></canvas></div><figcaption>${t(name)}, ${w * per}×${h * per}</figcaption></figure>`);
   shots.append(figure);
   return new Screen(figure.querySelector("canvas"), kind, 135, () => [w, h, Math.min((room(figure) - BEZEL) / w, 360 / h)], { follow: false, zoom: 2 });
 });

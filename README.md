@@ -146,7 +146,7 @@ To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-MIT. Chinese, Japanese and Korean glyphs come from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) under the [SIL Open Font License](fonts/OFL.txt). The smooth letters come from [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) under the [same licence](fonts/OFL-JetBrainsMono.txt).
+MIT. Chinese, Japanese and Korean glyphs come from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) under the [SIL Open Font License](fonts/OFL.txt). On the website, Cyrillic in the demo screens comes from [Misaki Gothic](https://littlelimit.net/misaki.htm), which is free to use, change and share, and the sample photo is image 23 of the Kodak Lossless True Color Image Suite, released for unrestricted use. The smooth letters come from [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) under the [same licence](fonts/OFL-JetBrainsMono.txt).
 
 If your product uses the smooth letters or the Chinese, Japanese or Korean glyphs, include their licence text with it, for example in the manual or on an about page. The same goes for the MIT licence.
 

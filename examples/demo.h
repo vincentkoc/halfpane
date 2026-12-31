@@ -745,8 +745,11 @@ static inline void demo_trip(hp_ui *ui, demo_state *d) {
   hp_done(ui);
 }
 
+#ifndef DEMO_PICTURE
+#define DEMO_PICTURE demo_lake
+#endif
 static inline void demo_photo(hp_ui *ui, demo_state *d) {
-  hp_picture lake = demo_lake;
+  hp_picture lake = DEMO_PICTURE;
   (void)d;
   lake.fill = true;
   hp_image(ui, NULL, &lake, NULL);

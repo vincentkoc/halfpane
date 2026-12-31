@@ -14,7 +14,8 @@
       Collect the Chinese, Japanese or Korean characters used in your files and
       write just those. Use --text for loose text, --common for the usual set of
       a language, --small to leave out the large drawings, and a .bin output for
-      a file you load yourself.
+      a file you load yourself. --small-from takes the 8 px drawings the font
+      lacks, such as Cyrillic, from another BDF file.
 
 Glyphs come from Fusion Pixel Font by TakWolf, under the SIL Open Font License.
 """
@@ -178,10 +179,10 @@ def bdf(size, lang):
     return path.read_text()
 
 
-def glyphs(size, lang, wanted, cell, baseline):
+def glyphs(size, lang, wanted, cell, baseline, source=None):
     width, height = cell
     found = {}
-    for part in bdf(size, lang).split("STARTCHAR ")[1:]:
+    for part in (source or bdf(size, lang)).split("STARTCHAR ")[1:]:
         lines = part.splitlines()
         code = next(int(x.split()[1]) for x in lines if x.startswith("ENCODING"))
         if code not in wanted:
@@ -221,6 +222,9 @@ def make_cjk(args):
         text += common(args.lang)
     wanted = {ord(c) for c in text if ord(c) > 0xFF and not 0xE000 <= ord(c) <= 0xF8FF}
     small = glyphs(8, args.lang, wanted, SMALL, 6)
+    if args.small_from:
+        text = Path(args.small_from).read_text(encoding="latin-1")
+        small.update(glyphs(8, args.lang, wanted - set(small), SMALL, 6, text))
     large = {} if args.small else glyphs(12, args.lang, wanted, LARGE, 11)
     missing = "".join(chr(c) for c in sorted(wanted - set(small)))
     if missing:
@@ -376,6 +380,7 @@ def main():
     cjk.add_argument("--text", default="")
     cjk.add_argument("--common", action="store_true")
     cjk.add_argument("--small", action="store_true")
+    cjk.add_argument("--small-from", help="an 8 px BDF for characters the small font lacks, such as Misaki Gothic for Cyrillic")
     smooth = sub.add_parser("smooth")
     smooth.add_argument("font", nargs="?")
     args = parser.parse_args()
