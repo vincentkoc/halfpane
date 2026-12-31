@@ -1,5 +1,5 @@
 #include <GxEPD2_BW.h>
-#include <halfpane.h>
+#include <Halfpane.h>
 
 const int PIN_CS = 5, PIN_DC = 17, PIN_RST = 16, PIN_BUSY = 4;
 

@@ -431,7 +431,7 @@ MARKS = [("ce", ce, "CE, for the European Union"), ("ukca", ukca, "UKCA, for Gre
 HEADER = """#ifndef HALFPANE_ART_H
 #define HALFPANE_ART_H
 
-#include "halfpane.h"
+#include "Halfpane.h"
 
 #ifdef __cplusplus
 extern "C" {

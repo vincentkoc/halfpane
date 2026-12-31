@@ -1,4 +1,4 @@
-#include "halfpane.h"
+#include "Halfpane.h"
 #include "halfpane_smooth.h"
 
 static uint8_t photo_px[64 * 48 * 2];

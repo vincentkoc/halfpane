@@ -1,6 +1,6 @@
 #include <stdio.h>
 
-#include "halfpane.h"
+#include "Halfpane.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"

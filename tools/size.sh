@@ -11,7 +11,7 @@ build() {
   local name=$1 extra=$2 body=$3
   read -ra trim <<<"$extra"
   cat >build/size_app.c <<C
-#include "halfpane.h"
+#include "Halfpane.h"
 static hp_ui ui;
 static hp_panel panel;
 static uint32_t memory[256];
