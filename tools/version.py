@@ -12,7 +12,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 NUMBER = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?"
 PLACES = {
-    "src/halfpane.h": rf'(#define HP_VERSION ")({NUMBER})(")',
+    "src/Halfpane.h": rf'(#define HP_VERSION ")({NUMBER})(")',
     "Cargo.toml": rf'(name = "halfpane"\nversion = ")({NUMBER})(")',
     "Cargo.lock": rf'(name = "halfpane"\nversion = ")({NUMBER})(")',
     "library.json": rf'("version": ")({NUMBER})(")',

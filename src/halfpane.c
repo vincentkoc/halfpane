@@ -1,5 +1,5 @@
 /* Halfpane. Copyright (c) 2026 Vincent Koc. SPDX-License-Identifier: MIT */
-#include "halfpane.h"
+#include "Halfpane.h"
 
 #ifndef HP_FORMATS
 #define HP_FORMATS 0xFFu

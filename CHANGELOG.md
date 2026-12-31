@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Breaking:** the main header is now `Halfpane.h`, matching the library name. Change `#include "halfpane.h"` or `<halfpane.h>` to `Halfpane.h`. The other headers keep their names
+
 ## 0.1.0
 
 - Widgets for numbers, graphs, flight, text, pictures and controls

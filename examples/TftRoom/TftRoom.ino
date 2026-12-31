@@ -1,6 +1,6 @@
 #include <Adafruit_ILI9341.h>
 #include <SPI.h>
-#include <halfpane.h>
+#include <Halfpane.h>
 
 const int CS = 10, DC = 9, NEXT = 2, OK = 3;
 

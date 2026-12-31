@@ -2,7 +2,7 @@
 #ifndef HALFPANE_ICONS_H
 #define HALFPANE_ICONS_H
 
-#include "halfpane.h"
+#include "Halfpane.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -1,6 +1,6 @@
 fn main() {
     println!("cargo:rerun-if-changed=src/halfpane.c");
-    println!("cargo:rerun-if-changed=src/halfpane.h");
+    println!("cargo:rerun-if-changed=src/Halfpane.h");
     println!("cargo:rerun-if-changed=src/halfpane_art.c");
     println!("cargo:rerun-if-changed=src/halfpane_icons.c");
     println!("cargo:rerun-if-changed=src/halfpane_smooth.c");

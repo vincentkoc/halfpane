@@ -6,7 +6,7 @@
   "repository": { "type": "git", "url": "https://github.com/vincentkoc/halfpane.git" },
   "authors": [{ "name": "Vincent Koc", "url": "https://vincent.build", "maintainer": true }],
   "license": "MIT AND OFL-1.1",
-  "headers": ["halfpane.h", "halfpane_art.h", "halfpane_icons.h", "halfpane_smooth.h"],
+  "headers": ["Halfpane.h", "halfpane_art.h", "halfpane_icons.h", "halfpane_smooth.h"],
   "frameworks": "*",
   "platforms": "*",
   "build": { "srcDir": "src", "includeDir": "src" },
