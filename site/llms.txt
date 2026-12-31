@@ -1,0 +1,23 @@
+# Halfpane
+
+> An interface kit for e-paper, OLED and TFT screens on microcontrollers. You describe each screen with one line of C per widget; Halfpane works out how much detail fits, which pixels changed, and when an e-paper panel should refresh. The core is one C99 file with no dependencies, no heap and no floats. Rust, Go, TinyGo and MicroPython use the same core. MIT licence.
+
+Every demo on https://halfpane.com/ is the same C file, compiled to WebAssembly and running in the browser.
+
+## Getting started
+
+- [README](https://raw.githubusercontent.com/vincentkoc/halfpane/main/README.md): Install for Arduino, PlatformIO, ESP-IDF, Rust, Go and MicroPython, a first screen, supported boards and sizes.
+- [Guide](https://raw.githubusercontent.com/vincentkoc/halfpane/main/docs/guide.md): Memory, the screen loop, every widget, input, e-paper refresh, fonts and making programs smaller.
+- [C API](https://raw.githubusercontent.com/vincentkoc/halfpane/main/src/Halfpane.h): The public header, with every function and option.
+
+## Other languages
+
+- [Rust](https://raw.githubusercontent.com/vincentkoc/halfpane/main/rust/README.md): The `halfpane` crate.
+- [Go and TinyGo](https://pkg.go.dev/github.com/vincentkoc/halfpane/go): The Go package.
+- [MicroPython](https://raw.githubusercontent.com/vincentkoc/halfpane/main/docs/releasing.md#micropython): Installing the native module with `mip`.
+
+## Optional
+
+- [Changelog](https://raw.githubusercontent.com/vincentkoc/halfpane/main/CHANGELOG.md): Changes by version.
+- [Releases](https://github.com/vincentkoc/halfpane/releases): Downloads, including the plain C ZIP.
+- [Examples](https://github.com/vincentkoc/halfpane/tree/main/examples): Arduino sketches, ESP-IDF, MagTag and XIAO e-paper programs.
