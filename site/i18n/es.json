@@ -268,5 +268,6 @@
  "Made by <a class=\"web\" href=\"https://vincent.build/\">Vincent Koc</a>, get <a class=\"github\" href=\"https://github.com/vincentkoc/halfpane\">Halfpane on GitHub</a>. Free to use under the MIT licence.": "Hecho por <a class=\"web\" href=\"https://vincent.build/\">Vincent Koc</a>. Consigue <a class=\"github\" href=\"https://github.com/vincentkoc/halfpane\">Halfpane en GitHub</a>. Uso gratuito con la licencia MIT.",
  "Made to work with boards from these makers. It has run on an ESP32-S3 board, an Adafruit MagTag and Seeed’s 7.5-inch e-paper panel so far.": "Pensado para funcionar con placas de estos fabricantes. Hasta ahora ha funcionado en una placa ESP32-S3, un Adafruit MagTag y el panel de papel electrónico de 7,5 pulgadas de Seeed.",
  "All names belong to their owners, who have no part in Halfpane.": "Todos los nombres pertenecen a sus dueños, que no tienen relación con Halfpane.",
- "E-paper panels": "Paneles de papel electrónico"
+ "E-paper panels": "Paneles de papel electrónico",
+ "Halfpane wordmark beside live meter, gauge, radar, knob, bar and compass widgets": "Logotipo de Halfpane junto a widgets en vivo: medidor, indicador, radar, mando, barras y brújula"
 }

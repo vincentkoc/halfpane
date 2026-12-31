@@ -268,5 +268,6 @@
  "Made by <a class=\"web\" href=\"https://vincent.build/\">Vincent Koc</a>, get <a class=\"github\" href=\"https://github.com/vincentkoc/halfpane\">Halfpane on GitHub</a>. Free to use under the MIT licence.": "由 <a class=\"web\" href=\"https://vincent.build/\">Vincent Koc</a> 制作，前往 <a class=\"github\" href=\"https://github.com/vincentkoc/halfpane\">GitHub 上的 Halfpane</a> 获取。以 MIT 许可证免费使用。",
  "Made to work with boards from these makers. It has run on an ESP32-S3 board, an Adafruit MagTag and Seeed’s 7.5-inch e-paper panel so far.": "适用于以下厂商的开发板。目前已在一块 ESP32-S3 开发板、Adafruit MagTag 和 Seeed 7.5 英寸电子纸屏上实际运行。",
  "All names belong to their owners, who have no part in Halfpane.": "所有名称归各自所有者所有，他们与 Halfpane 无关。",
- "E-paper panels": "电子纸屏"
+ "E-paper panels": "电子纸屏",
+ "Halfpane wordmark beside live meter, gauge, radar, knob, bar and compass widgets": "Halfpane 字标，旁边是仪表、指针表、雷达、旋钮、柱状图和指南针等实时组件"
 }

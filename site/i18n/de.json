@@ -268,5 +268,6 @@
  "Made by <a class=\"web\" href=\"https://vincent.build/\">Vincent Koc</a>, get <a class=\"github\" href=\"https://github.com/vincentkoc/halfpane\">Halfpane on GitHub</a>. Free to use under the MIT licence.": "Gemacht von <a class=\"web\" href=\"https://vincent.build/\">Vincent Koc</a>, erhältlich als <a class=\"github\" href=\"https://github.com/vincentkoc/halfpane\">Halfpane auf GitHub</a>. Kostenlos nutzbar unter der MIT-Lizenz.",
  "Made to work with boards from these makers. It has run on an ESP32-S3 board, an Adafruit MagTag and Seeed’s 7.5-inch e-paper panel so far.": "Gemacht für Boards dieser Hersteller. Bisher lief es auf einem ESP32-S3-Board, einem Adafruit MagTag und dem 7,5-Zoll-E-Paper-Panel von Seeed.",
  "All names belong to their owners, who have no part in Halfpane.": "Alle Namen gehören ihren Inhabern, die nichts mit Halfpane zu tun haben.",
- "E-paper panels": "E-Paper-Panels"
+ "E-paper panels": "E-Paper-Panels",
+ "Halfpane wordmark beside live meter, gauge, radar, knob, bar and compass widgets": "Halfpane-Schriftzug neben lebendigen Widgets: Messanzeige, Zeigerinstrument, Radar, Drehregler, Balken und Kompass"
 }
