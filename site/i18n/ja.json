@@ -268,5 +268,6 @@
  "Made by <a class=\"web\" href=\"https://vincent.build/\">Vincent Koc</a>, get <a class=\"github\" href=\"https://github.com/vincentkoc/halfpane\">Halfpane on GitHub</a>. Free to use under the MIT licence.": "制作：<a class=\"web\" href=\"https://vincent.build/\">Vincent Koc</a>。入手先：<a class=\"github\" href=\"https://github.com/vincentkoc/halfpane\">GitHub の Halfpane</a>。MIT ライセンスで無料で使えます。",
  "Made to work with boards from these makers. It has run on an ESP32-S3 board, an Adafruit MagTag and Seeed’s 7.5-inch e-paper panel so far.": "次のメーカーのボードで使えるように作っています。これまでに ESP32-S3 ボード、Adafruit MagTag、Seeed の 7.5 インチ電子ペーパーで動作しました。",
  "All names belong to their owners, who have no part in Halfpane.": "名称はすべて各所有者のものです。各社は Halfpane に関わっていません。",
- "E-paper panels": "電子ペーパー"
+ "E-paper panels": "電子ペーパー",
+ "Halfpane wordmark beside live meter, gauge, radar, knob, bar and compass widgets": "Halfpane のロゴと、メーター、ゲージ、レーダー、ノブ、バー、コンパスの動くウィジェット"
 }

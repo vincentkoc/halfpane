@@ -1,0 +1,10 @@
+{
+  "en": [["An interface kit for", "e-paper and small screens"], "One C file · 50 widgets · MIT"],
+  "zh-CN": [["适用于电子纸和", "小屏幕的界面套件"], "一个 C 文件 · 50 个组件 · MIT"],
+  "ja": [["電子ペーパーと小さな", "画面のための UI キット"], "C ファイル 1 つ · 50 種のウィジェット · MIT"],
+  "ko": [["전자종이와 작은 화면을 위한", "인터페이스 키트"], "C 파일 하나 · 위젯 50개 · MIT"],
+  "es": [["Un kit de interfaz para", "papel electrónico y", "pantallas pequeñas"], "Un archivo C · 50 widgets · MIT"],
+  "fr": [["Un kit d’interface pour", "papier électronique", "et petits écrans"], "Un fichier C · 50 widgets · MIT"],
+  "de": [["Ein UI-Baukasten für", "E-Paper und", "kleine Displays"], "Eine C-Datei · 50 Widgets · MIT"],
+  "ru": [["Набор интерфейса для", "электронной бумаги", "и маленьких экранов"], "Один файл на C · 50 виджетов · MIT"]
+}
