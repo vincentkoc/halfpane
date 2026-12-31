@@ -1,4 +1,4 @@
 dependencies:
   vincentkoc/halfpane:
-    version: ">=0.1.0"
+    version: ">=0.2.0"
     override_path: "../../.."
