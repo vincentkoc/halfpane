@@ -6,7 +6,8 @@ const read = (path) => readFileSync(new URL(path, root), "utf8");
 const page = read("index.html");
 const LANGS = [...page.matchAll(/<a href="[^"]+" lang="([^"]+)"/g)].map((m) => m[1]).filter((l) => l !== "en");
 const TEXT = /<(title|h1|h2|h3|p|li|a|dt|dd|figcaption|legend|button|span|label)\b([^>]*)>([^<]*(?:<(?:span|a)\b[^>]*>[^<]*<\/(?:span|a)>[^<]*)*)<\/\1>|(<label class="pick">.*?>)([^<]+)(<\/label>)/g;
-const NAMED = /(<meta name="description" content="|<meta property="og:title" content="|aria-label=")([^"]+)"/g;
+const NAMED = /(<meta name="description" content="|<meta property="og:(?:title|description)" content="|<meta name="twitter:(?:title|description)" content="|aria-label=")([^"]+)"/g;
+const LOCALE = { de: "de_DE", es: "es_ES", fr: "fr_FR", ja: "ja_JP", ko: "ko_KR", ru: "ru_RU", "zh-CN": "zh_CN" };
 const wanted = new Set();
 const translate = (html, say) =>
   html
@@ -52,6 +53,7 @@ for (const lang of LANGS) {
     .replace('<script src="detect.js"></script>\n', "")
     .replace('rel="canonical" href="https://halfpane.com/"', `rel="canonical" href="https://halfpane.com/${lang}/"`)
     .replace('property="og:url" content="https://halfpane.com/"', `property="og:url" content="https://halfpane.com/${lang}/"`)
+    .replace('property="og:locale" content="en_US"', `property="og:locale" content="${LOCALE[lang]}"`)
     .replace(/(href|src)="(?!https?:|#|data:)([^"]*)"/g, (_, name, path) => `${name}="../${path.replace(/^\.\//, "")}"`)
     .replace(`<a href="../${lang}/"`, `<a href="./" aria-current="page"`);
   const at = `${lang}/index.html`;
@@ -66,5 +68,20 @@ for (const lang of LANGS) {
     writeFileSync(new URL(at, root), out);
   }
 }
+for (const lang of LANGS) if (!LOCALE[lang]) problem(`${lang}: no og:locale`);
+const pages = [["x-default", ""], ["en", ""], ...LANGS.map((lang) => [lang, `${lang}/`])];
+const links = pages.map(([lang, path]) => `    <xhtml:link rel="alternate" hreflang="${lang}" href="https://halfpane.com/${path}"/>`).join("\n");
+const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${pages.slice(1).map(([, path]) => `  <url>\n    <loc>https://halfpane.com/${path}</loc>\n${links}\n  </url>`).join("\n")}
+</urlset>
+`;
+if (check) {
+  let now = "";
+  try {
+    now = read("sitemap.xml");
+  } catch {}
+  if (now !== sitemap) problem("sitemap.xml is out of date. Run node tools/site.mjs");
+} else writeFileSync(new URL("sitemap.xml", root), sitemap);
 console.log(`${wanted.size} texts, ${LANGS.length} translations, ${problems} problems`);
 process.exit(problems ? 1 : 0);
